@@ -29,6 +29,13 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Ajustes no faturamento:** área a mais e desconto a mais, com observação interna obrigatória. O orçamento é atualizado junto, inclusive as formas de pagamento reais.
   - **Alterar faturamento** exige um motivo e guarda o histórico (antes e depois). O orçamento também é atualizado.
   - **Excluir faturamento** exige um motivo. O orçamento volta para PDF baixado ou Rascunho e pode ser faturado de novo; a exclusão fica registrada na planilha.
+- **Simulações taxa**: quanto cada forma de pagamento custa e aprovação pelo gestor.
+  - O valor pode ser digitado ou puxado de um **orçamento do cliente** (cliente, área total, valor, desconto e cômodos).
+  - Tabela com todas as formas (PIX, Cartão 1x a 12x, Boleto, Transferência, Dinheiro): taxa, parcela do cliente, total, quanto a SOMMAR recebe e **quanto perde**. As taxas vêm da tabela vigente do Painel da Diretoria.
+  - Chave **SOMMAR absorve / Repassar ao cliente**: na segunda, o preço sobe para a SOMMAR receber o valor cheio.
+  - **Simulações A e B** lado a lado, cada uma dividida em partes (por % ou R$) com uma forma de pagamento por parte, e a diferença de perda entre elas.
+  - Cabeçalho com os dados do cliente, **Baixar PDF** e **Imprimir** para mandar ao gestor.
+  - **Enviar para aprovação**: o vendedor escolhe o gestor (usuários da Diretoria). O gestor vê a demanda com o orçamento original ao lado, ajusta as formas de pagamento, coloca desconto e aprova ou recusa com um comentário. O menu mostra um aviso para o gestor (pendentes) e para o vendedor (respondidas e ainda não vistas).
 - **Comissões**: o vendedor vê só os dele; a Diretoria vê todos e um resumo por vendedor.
   - Gráfico das comissões por mês de faturamento.
   - Formas de pagamento mais usadas.
@@ -57,7 +64,7 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 4. Copie a URL do App da Web (termina em `/exec`) e coloque em [`config.js`](config.js), no campo `apiUrl`.
 5. Abra o site. No primeiro acesso você cria o usuário da **Diretoria**. Depois, cadastre os vendedores no Painel da Diretoria.
 
-As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais` e `Correcoes` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
+As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes` e `Simulacoes` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
 Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implantações → editar → Nova versão** para a URL continuar a mesma. Se o Google pedir uma nova autorização (por exemplo, acesso ao Drive para os materiais em PDF), aceite.
 
 **Modo demonstração:** abra o site com `?demo=1` no fim do endereço. Ele usa o mesmo código do servidor, mas com uma planilha simulada salva só no navegador.
@@ -73,7 +80,7 @@ O login é feito por nome + PIN. O PIN é guardado com hash e sal, e a sessão u
 
 ## Arquivos
 
-- `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `comissoes.js` e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
+- `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js` e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
 - `backend/Codigo.js`: o servidor do Apps Script, que também traz os cálculos de comissão e m² usados pelo site
 - `dev/gas-mock.js`: simulação da planilha para o modo demonstração
 - `assets.js`: logos, QR Code e fonte embutidos

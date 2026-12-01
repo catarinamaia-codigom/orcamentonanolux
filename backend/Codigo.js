@@ -10,7 +10,7 @@
  *  4. Copie a URL do App da Web (termina em /exec) e coloque em config.js no GitHub.
  *  5. Abra o site: no primeiro acesso você cria o usuário Diretor(a).
  *
- * As abas da planilha (Usuarios, Orcamentos, Faturamentos, Config) são criadas sozinhas.
+ * As abas da planilha (Usuarios, Orcamentos, Faturamentos, Config, Materiais, Correcoes, Simulacoes) são criadas sozinhas.
  * A última coluna de cada aba ("json") guarda os dados completos — não edite à mão.
  * Ao alterar este código depois: Implantar → Gerenciar implantações → editar → Nova versão.
  */
@@ -199,7 +199,20 @@ var NX_CALC = (function () {
     });
     return out;
   }
-  return { FORMAS: FORMAS, CONFIG_PADRAO: CONFIG_PADRAO, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
+  /* Simulação de taxas: quanto cada parte custa. modo 'absorve' = cliente paga o valor e a taxa sai do que a SOMMAR recebe;
+     'repassa' = o preço sobe para a SOMMAR receber o valor cheio. partes = [{forma, valor}] */
+  function custoForma(cfg, forma, valor, modo, data) {
+    var t = taxa(cfg, forma, data), n = eCartao(forma) ? parcelas(forma) : 1, v = r2(num(valor)), cliente, perda, recebe;
+    if (modo === 'repassa' && t < 1) { cliente = r2(v / (1 - t)); perda = r2(cliente - v); recebe = v; }
+    else { cliente = v; perda = r2(v * t); recebe = r2(v - perda); }
+    return { forma: forma, valor: v, taxaPct: r2(t * 100), n: n, cliente: cliente, parcela: r2(cliente / n), perda: perda, recebe: recebe };
+  }
+  function simularPartes(cfg, partes, modo, data) {
+    var itens = (partes || []).filter(function (p) { return p && p.forma && num(p.valor) > 0; }).map(function (p) { return custoForma(cfg, p.forma, p.valor, modo, data); });
+    var soma = function (k) { return r2(itens.reduce(function (s, x) { return s + x[k]; }, 0)); };
+    return { partes: itens, valor: soma('valor'), cliente: soma('cliente'), perda: soma('perda'), recebe: soma('recebe') };
+  }
+  return { FORMAS: FORMAS, CONFIG_PADRAO: CONFIG_PADRAO, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
 })();
 
 /* ===================== SERVIDOR ===================== */
@@ -209,7 +222,8 @@ var NX_ABAS = {
   Faturamentos: ['id', 'orcamento', 'numero', 'vendedor', 'cliente', 'telefone', 'valorFinal', 'comissao', 'primeiroPagamento', 'faturadoEm', 'json'],
   Config: ['chave', 'json'],
   Materiais: ['id', 'nome', 'tipo', 'ativo', 'tamanho', 'arquivo', 'criadoEm', 'json'],
-  Correcoes: ['id', 'em', 'por', 'pagina', 'status', 'texto', 'json']
+  Correcoes: ['id', 'em', 'por', 'pagina', 'status', 'texto', 'json'],
+  Simulacoes: ['id', 'criadoEm', 'vendedor', 'gestor', 'status', 'cliente', 'numero', 'valor', 'respondidoEm', 'json']
 };
 
 function doGet() {
@@ -241,6 +255,9 @@ function nxRotear(req) {
   if (a === 'excluirOrcamento') return nxComTrava(function () { return nxExcluirOrcamento(u, req); });
   if (a === 'registrarCorrecao') return nxComTrava(function () { return nxRegistrarCorrecao(u, req); });
   if (a === 'atualizarCorrecao') { nxExigirDiretor(u); return nxComTrava(function () { return nxAtualizarCorrecao(u, req); }); }
+  if (a === 'enviarSimulacao') return nxComTrava(function () { return nxEnviarSimulacao(u, req); });
+  if (a === 'responderSimulacao') { nxExigirDiretor(u); return nxComTrava(function () { return nxResponderSimulacao(u, req); }); }
+  if (a === 'simulacaoVista') return nxComTrava(function () { return nxSimulacaoVista(u, req); });
   if (a === 'baixarMaterial') return nxBaixarMaterial(req);
   if (a === 'enviarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxEnviarMaterial(u, req); }); }
   if (a === 'salvarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarMaterial(req); }); }
@@ -352,7 +369,10 @@ function nxCarregar(u) {
   var usuarios = dir ? nxLer('Usuarios').map(nxPublico) : [nxPublico(u)];
   var materiais = nxLer('Materiais').filter(function (m) { return !m.removido && (dir || m.ativo !== false); }).sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
   var correcoes = nxLer('Correcoes').filter(function (c) { return dir || c.porId === u.id; });
-  return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes, agora: new Date().toISOString() };
+  var simulacoes = nxLer('Simulacoes').filter(function (x) { return !x.removida && (dir || x.vendedorId === u.id); });
+  var gestores = nxLer('Usuarios').filter(function (x) { return x.ativo && x.papel === 'diretor'; }).map(function (x) { return { id: x.id, nome: x.nome }; });
+  return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes,
+           simulacoes: simulacoes, gestores: gestores, agora: new Date().toISOString() };
 }
 function nxResumo(o, cfg) {
   var d = o.dados || {}, a = NX_CALC.analise(d, cfg);
@@ -544,6 +564,67 @@ function nxAtualizarCorrecao(u, req) {
   c.resolvidoEm = c.status === 'resolvida' ? new Date().toISOString() : ''; c.resolvidoPor = c.status === 'resolvida' ? u.nome : '';
   nxGravar('Correcoes', c);
   return { ok: true, correcao: c };
+}
+/* ---------- simulações de taxa enviadas ao gestor ---------- */
+function nxTexto(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }
+function nxPartesValidas(partes) {
+  return (partes || []).filter(function (p) { return p && NX_CALC.FORMAS.indexOf(p.forma) >= 0 && NX_CALC.num(p.valor) > 0; })
+    .slice(0, 12).map(function (p) { return { forma: p.forma, valor: NX_CALC.r2(NX_CALC.num(p.valor)) }; });
+}
+function nxEnviarSimulacao(u, req) {
+  var cfg = nxConfig(), d = req.simulacao || {}, agora = new Date().toISOString(), hoje = agora.slice(0, 10);
+  var valor = NX_CALC.r2(NX_CALC.num(d.valor));
+  if (!(valor > 0)) throw new Error('Informe o valor a simular.');
+  var g = nxLer('Usuarios').filter(function (x) { return x.id === d.gestorId && x.ativo && x.papel === 'diretor'; })[0];
+  if (!g) throw new Error('Escolha o gestor que vai aprovar.');
+  var modo = d.modo === 'repassa' ? 'repassa' : 'absorve';
+  var sims = (d.sims || []).slice(0, 2).map(function (x, i) {
+    var r = NX_CALC.simularPartes(cfg, nxPartesValidas(x.partes), modo, hoje);
+    return { letra: i === 0 ? 'A' : 'B', partes: r.partes, valor: r.valor, cliente: r.cliente, perda: r.perda, recebe: r.recebe };
+  }).filter(function (x) { return x.partes.length && Math.abs(x.valor - valor) < 0.02; });
+  if (!sims.length) throw new Error('Distribua o valor todo em pelo menos uma simulação.');
+  var origem = d.origem || {}, orc = null;
+  if (origem.orcamentoId) {
+    orc = nxLer('Orcamentos').filter(function (x) { return x.id === origem.orcamentoId && !x.excluido; })[0];
+    if (!orc || (u.papel !== 'diretor' && orc.vendedorId !== u.id)) throw new Error('Orçamento não encontrado.');
+  }
+  var comodos = orc ? ((orc.dados || {}).itens || []).map(function (it) {
+    return { nome: nxTexto(it.area || it.nome, 120), item: nxTexto(it.nome, 120), qtd: NX_CALC.num(it.qtd), unidade: nxTexto(it.unidade, 20), sub: NX_CALC.r2(NX_CALC.num(it.qtd) * NX_CALC.num(it.valor)), contaArea: !!it.contaArea };
+  }) : [];
+  var s = {
+    id: Utilities.getUuid(), criadoEm: agora, vendedorId: u.id, vendedor: u.nome, gestorId: g.id, gestor: g.nome, status: 'pendente',
+    valor: valor, modo: modo, obs: nxTexto(d.obs, 2000), sims: sims,
+    orcamentoId: orc ? orc.id : '', numero: orc ? orc.numero : '', versao: orc ? (nxTexto((orc.dados || {}).versao, 20) || ('V' + (orc.versao || 1))) : '',
+    cliente: orc ? orc.cliente : nxTexto(d.cliente, 120), telefone: orc ? orc.telefone : nxTexto(d.telefone, 40), projeto: orc ? orc.projeto : nxTexto(d.projeto, 200),
+    local: orc ? orc.local : '', area: orc ? orc.area : NX_CALC.num(d.area), totalOrcamento: orc ? orc.total : 0, descontoOrcamento: orc ? orc.desconto : 0,
+    valorOrcamento: orc ? orc.valorFinal : 0, comodos: comodos, tabelaDesde: NX_CALC.tabelaEm(cfg, hoje).desde
+  };
+  nxGravar('Simulacoes', s);
+  return { ok: true, simulacao: s };
+}
+function nxResponderSimulacao(u, req) {
+  var s = nxLer('Simulacoes').filter(function (x) { return x.id === req.id && !x.removida; })[0];
+  if (!s) throw new Error('Simulação não encontrada.');
+  var r = req.resposta || {}, aprovar = r.decisao !== 'recusada', comentario = nxTexto(r.comentario, 4000), cfg = nxConfig(), hoje = new Date().toISOString().slice(0, 10);
+  var resp = { em: new Date().toISOString(), por: u.nome, porId: u.id, decisao: aprovar ? 'aprovada' : 'recusada', comentario: comentario };
+  if (aprovar) {
+    var desconto = NX_CALC.r2(Math.max(0, Math.min(s.valor, NX_CALC.num(r.desconto))));
+    var final = NX_CALC.r2(s.valor - desconto), sim = NX_CALC.simularPartes(cfg, nxPartesValidas(r.partes), s.modo, hoje);
+    if (!sim.partes.length) throw new Error('Informe a forma de pagamento aprovada.');
+    if (Math.abs(sim.valor - final) > 0.02) throw new Error('As partes do pagamento aprovado (' + sim.valor.toFixed(2) + ') precisam somar o valor com desconto (' + final.toFixed(2) + ').');
+    resp.base = r.base === 'B' ? 'B' : 'A'; resp.descontoTipo = r.descontoTipo === 'pct' ? 'pct' : 'valor'; resp.descontoValor = NX_CALC.num(r.descontoValor);
+    resp.desconto = desconto; resp.valorAprovado = final; resp.partes = sim.partes; resp.cliente = sim.cliente; resp.perda = sim.perda; resp.recebe = sim.recebe;
+  } else if (comentario.length < 3) throw new Error('Escreva no comentário por que a simulação foi recusada.');
+  s.status = resp.decisao; s.resposta = resp; s.respondidoEm = resp.em; s.vistoEm = '';
+  s.historico = s.historico || []; s.historico.push(resp);
+  nxGravar('Simulacoes', s);
+  return { ok: true, simulacao: s };
+}
+function nxSimulacaoVista(u, req) {
+  var s = nxLer('Simulacoes').filter(function (x) { return x.id === req.id; })[0];
+  if (!s || s.vendedorId !== u.id) throw new Error('Simulação não encontrada.');
+  if (!s.vistoEm) { s.vistoEm = new Date().toISOString(); nxGravar('Simulacoes', s); }
+  return { ok: true, simulacao: s };
 }
 /* ---------- biblioteca de PDFs (capas e materiais), guardados no Google Drive ---------- */
 function nxPastaMateriais() {
