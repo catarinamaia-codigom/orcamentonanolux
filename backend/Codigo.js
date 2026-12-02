@@ -41,6 +41,8 @@ var NX_CALC = (function () {
       exDesconto: 'Ex.: Desconto à vista'
     },
     asanaUrl: 'https://app.asana.com/',
+    nfseUrl: 'https://www.nfse.gov.br/EmissorNacional',
+    whatsappNF: '',
     whatsapp: '558130403895',
     produtos: {
       nanolux: { rotulo: 'Aplicação completa da resina Nanolux', nome: 'Aplicação completa da resina Nanolux', desc: 'Tratamento e esterilização do vidro, isolamento da área e das esquadrias, aplicação do revestimento térmico Nanolux e garantia conforme condições contratuais.', unidade: 'm²', valor: 395, ref: 320, contaArea: true, tipos: ['final'] },
@@ -386,6 +388,9 @@ function nxRotear(req) {
   if (a === 'baixarMaterial') return nxBaixarMaterial(req);
   if (a === 'enviarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxEnviarMaterial(u, req); }); }
   if (a === 'salvarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarMaterial(req); }); }
+  if (a === 'solicitarNF') return nxComTrava(function () { return nxSolicitarNF(u, req); });
+  if (a === 'registrarNF') return nxComTrava(function () { return nxRegistrarNF(u, req); });
+  if (a === 'baixarNF') return nxBaixarNF(u, req);
   if (a === 'salvarCliente') return nxComTrava(function () { return nxSalvarCliente(u, req); });
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
@@ -514,8 +519,9 @@ function nxCarregar(u) {
   var gestores = nxLer('Usuarios').filter(function (x) { return x.ativo && x.papel === 'diretor'; }).map(function (x) { return { id: x.id, nome: x.nome }; });
   var meus = {}; orcs.forEach(function (o) { if (o.dados && o.dados.clienteId) meus[o.dados.clienteId] = true; });
   var clientes = nxLer('Clientes').filter(function (c) { return !c.excluido && (dir || c.vendedorId === u.id || meus[c.id]); });
+  var notas = !dir && nxPodeNotas(u) ? nxLer('Faturamentos').filter(function (f) { return !f.excluido && f.nf; }).map(function (f) { return nxNotaResumo(f); }) : [];
   return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes,
-           simulacoes: simulacoes, gestores: gestores, clientes: clientes, agora: new Date().toISOString() };
+           simulacoes: simulacoes, gestores: gestores, clientes: clientes, notas: notas, agora: new Date().toISOString() };
 }
 function nxResumo(o, cfg, vend) {
   var d = o.dados || {}, a = NX_CALC.analise(d, cfg, null, vend || nxUsuario(o.vendedorId));
@@ -630,6 +636,67 @@ function nxRegrasValidas(regras) {
     return { tipo: NX_CALC.TIPOS.indexOf(r.tipo) >= 0 ? r.tipo : '*', descDe: NX_CALC.num(r.descDe), descAte: r.descAte === '' || r.descAte == null ? '' : NX_CALC.num(r.descAte),
              pct: r.pct === '' || r.pct == null ? '' : NX_CALC.num(r.pct), base: r.base === 'final' ? 'final' : 'liquida' };
   });
+}
+
+/* ---------- notas fiscais ---------- */
+function nxPodeNotas(u) { return u.papel === 'diretor' || (u.modulos || []).indexOf('notas') >= 0; }
+/* prazo da nota: até o último dia do mês do faturamento */
+function nxFimDoMes(iso) { var p = String(iso || '').slice(0, 10).split('-'); if (p.length < 2) return ''; var d = new Date(+p[0], +p[1], 0); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function nxDataLocal(iso) { var d = iso ? new Date(iso) : new Date(); return Utilities.formatDate(d, 'America/Recife', 'yyyy-MM-dd'); }
+/* o que quem emite a nota precisa ver (sem comissão) */
+function nxNotaResumo(f) {
+  var o = nxLer('Orcamentos').filter(function (x) { return x.id === f.orcamentoId; })[0], c = o && o.dados && o.dados.clienteId ? nxLer('Clientes').filter(function (x) { return x.id === o.dados.clienteId; })[0] : null;
+  return { id: f.id, orcamentoId: f.orcamentoId, numero: f.numero, versao: f.versao, cliente: f.cliente, telefone: f.telefone, local: f.local, vendedor: f.vendedor, vendedorId: f.vendedorId,
+           valorFinal: f.valorFinal, faturadoEm: f.faturadoEm, primeiroPagamento: f.primeiroPagamento, pagamentos: (f.pagamentos || []).map(function (p) { return { forma: p.forma, valor: p.valor, data: p.data }; }),
+           nf: f.nf, clienteCad: c ? { nome: c.nome, documento: c.documento, email: c.email, endereco: c.endereco, bairro: c.bairro, cidade: c.cidade, uf: c.uf, cep: c.cep, telefone: c.telefone } : null };
+}
+function nxFatDe(u, id, paraEmitir) {
+  var f = nxLer('Faturamentos').filter(function (x) { return x.id === id && !x.excluido; })[0];
+  if (!f || !(u.papel === 'diretor' || f.vendedorId === u.id || (paraEmitir && nxPodeNotas(u)))) throw new Error('Faturamento não encontrado.');
+  return f;
+}
+function nxSolicitarNF(u, req) {
+  var f = nxFatDe(u, req.id, true), agora = new Date().toISOString();
+  if (req.cancelar) {
+    if (!f.nf || f.nf.status === 'emitida') throw new Error('Não há solicitação de nota para cancelar.');
+    f.nfHistorico = (f.nfHistorico || []).concat([{ em: agora, por: u.nome, acao: 'cancelada', nf: f.nf }]); delete f.nf;
+  } else {
+    if (f.nf) throw new Error(f.nf.status === 'emitida' ? 'A nota fiscal já foi emitida.' : 'A nota fiscal já foi solicitada.');
+    f.nf = { status: 'solicitada', solicitadaEm: agora, solicitadaPor: u.nome, solicitadaPorId: u.id, prazo: nxFimDoMes(nxDataLocal(f.faturadoEm)), obs: String(req.obs || '').trim().slice(0, 1000) };
+  }
+  nxGravar('Faturamentos', f);
+  return { ok: true, faturamento: nxPodeNotas(u) || f.vendedorId === u.id ? f : nxNotaResumo(f), nota: nxNotaResumo(f) };
+}
+function nxPastaNotas() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_NOTAS');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var pasta = DriveApp.createFolder('Nanolux · Notas fiscais');
+  p.setProperty('NX_PASTA_NOTAS', pasta.getId());
+  return pasta;
+}
+function nxRegistrarNF(u, req) {
+  if (!nxPodeNotas(u)) throw new Error('Você não tem acesso para emitir notas fiscais.');
+  var f = nxFatDe(u, req.id, true), agora = new Date().toISOString(), numero = String(req.numero || '').trim();
+  if (!numero) throw new Error('Informe o número da nota fiscal.');
+  var nf = f.nf || { status: 'solicitada', solicitadaEm: agora, solicitadaPor: u.nome, solicitadaPorId: u.id, prazo: nxFimDoMes(nxDataLocal(f.faturadoEm)) };
+  if (req.base64) {
+    var bytes = Utilities.base64Decode(req.base64);
+    if (bytes.length < 5 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') throw new Error('O arquivo da nota precisa ser um PDF.');
+    var nomeArq = ('NF ' + numero.replace(/^nf[\s.º°nº-]*/i, '') + ' - ' + (f.cliente || '') + ' - ' + (f.numero || '')).replace(/[\\\/:*?"<>|]+/g, '-').slice(0, 120) + '.pdf';
+    if (nf.arquivoId) { try { DriveApp.getFileById(nf.arquivoId).setTrashed(true); } catch (e) {} }
+    var arq = nxPastaNotas().createFile(Utilities.newBlob(bytes, 'application/pdf', nomeArq));
+    nf.arquivoId = arq.getId(); nf.nomeArquivo = nomeArq; nf.tamanho = bytes.length;
+  } else if (!nf.arquivoId) throw new Error('Anexe o PDF da nota fiscal.');
+  nf.status = 'emitida'; nf.numero = numero; nf.emitidaEm = agora; nf.emitidaPor = u.nome; nf.emitidaPorId = u.id;
+  if (req.obsEmissao != null) nf.obsEmissao = String(req.obsEmissao).trim().slice(0, 1000);
+  f.nf = nf; nxGravar('Faturamentos', f);
+  return { ok: true, faturamento: u.papel === 'diretor' || f.vendedorId === u.id ? f : null, nota: nxNotaResumo(f) };
+}
+function nxBaixarNF(u, req) {
+  var f = nxFatDe(u, req.id, true);
+  if (!f.nf || !f.nf.arquivoId) throw new Error('A nota fiscal ainda não foi anexada.');
+  var arq = DriveApp.getFileById(f.nf.arquivoId);
+  return { ok: true, nome: f.nf.nomeArquivo || 'Nota fiscal.pdf', base64: Utilities.base64Encode(arq.getBlob().getBytes()) };
 }
 
 /* ---------- clientes ---------- */

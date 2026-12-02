@@ -18,10 +18,16 @@ var IC = {
   seta: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
 };
 
+function avisosComerciais() {
+  var l = [], pend = NX.notasPendentes ? NX.notasPendentes() : [], cob = NX.notasParaCobrar && !NX.eDiretor() ? NX.notasParaCobrar() : [];
+  if (pend.length) l.push(pend.length + (pend.length === 1 ? ' nota fiscal para emitir' : ' notas fiscais para emitir'));
+  if (cob.length) l.push(cob.length + (cob.length === 1 ? ' nota fiscal perto do prazo' : ' notas fiscais perto do prazo'));
+  return l.length ? '<div class="hub-cnt">● ' + esc(l.join(' · ')) + '</div>' : '';
+}
 NX.paginas.hub = function (root) {
   var u = S.user, prim = String(u.nome || '').trim().split(/\s+/)[0];
   var blocos = [
-    { id: 'orc', ic: IC.orc, eyebrow: 'Setor comercial', t: 'Plataforma de orçamentos', d: 'Propostas Nanolux, clientes, histórico, comissões e tabelas.', href: '#/inicio', ok: NX.pode('proposta') || NX.pode('historico') || NX.eDiretor() },
+    { id: 'orc', ic: IC.orc, eyebrow: 'Setor comercial', t: 'Plataforma de orçamentos', d: 'Propostas Nanolux, clientes, histórico, comissões e tabelas.', href: '#/inicio', ok: NX.pode('proposta') || NX.pode('historico') || NX.eDiretor(), extra: avisosComerciais() },
     { id: 'mkt', ic: IC.mkt, eyebrow: 'Marketing e materiais', t: 'Materiais para o cliente', d: 'Catálogos, apresentações e PDFs prontos para baixar e enviar.', href: '#/materiais', ok: NX.pode('materiais') },
     { id: 'trc', ic: IC.trc, eyebrow: 'Treinamento', t: 'Treinamento comercial', d: 'Vídeos, materiais e provas para o time comercial.', breve: true },
     { id: 'trt', ic: IC.trt, eyebrow: 'Treinamento', t: 'Treinamento técnico', d: 'Aplicação, ficha técnica e certificação Nanolux.', breve: true }

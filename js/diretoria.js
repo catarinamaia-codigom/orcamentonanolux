@@ -48,9 +48,11 @@ NX.paginas.diretoria = function (view) {
         '</div>', false) +
       dobra('motivos', 'Motivos de exclusão de orçamento', '',
         '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Aparecem como opções quando alguém exclui um orçamento. Um por linha. A opção “Outro (escrever)” sempre aparece no fim.</p><label class="f full"><textarea id="dMotivos" rows="5" placeholder="Proposta repetida"></textarea></label>', false) +
-      dobra('links', 'Links', 'Asana e WhatsApp', '<div class="grid">' +
+      dobra('links', 'Links', 'Asana, WhatsApp e notas fiscais', '<div class="grid">' +
         '<label class="f full">Asana da SOMMAR (botão do menu)<input type="url" id="dAsana" placeholder="https://app.asana.com/…"></label>' +
-        '<label class="f full">WhatsApp do botão “negociar” no PDF <span class="hint">(só números, com DDI)</span><input type="text" inputmode="numeric" id="dWa"></label></div>', false) +
+        '<label class="f full">WhatsApp do botão “negociar” no PDF <span class="hint">(só números, com DDI)</span><input type="text" inputmode="numeric" id="dWa"></label>' +
+        '<label class="f full">Emissor de NFS-e <span class="hint">(abre ao emitir a nota)</span><input type="url" id="dNfse" placeholder="https://www.nfse.gov.br/EmissorNacional"></label>' +
+        '<label class="f full">WhatsApp para cobrar notas fiscais <span class="hint">(link do grupo, ex.: https://chat.whatsapp.com/…, ou número com DDI)</span><input type="text" id="dWaNF" placeholder="https://chat.whatsapp.com/…"></label></div>', false) +
     '</div><div style="display:flex;flex-direction:column;gap:16px">' +
       dobra('corr', 'Correções informadas', '<span id="dCorrN"></span>', '<div id="dCorr"></div>', true) +
       dobra('materiais', 'Materiais em PDF', 'capas e materiais do PDF completo',
@@ -62,7 +64,7 @@ NX.paginas.diretoria = function (view) {
     '</div></div>' +
     '<div class="savebar"><div class="inner"><span class="muted" id="dMsg" style="font-size:12.5px">Textos padrão, motivos e links.</span><button class="btn primary" id="dSalvar" type="button">Salvar configurações</button></div></div></div>';
   NX.dobras(view, 'diretoria');
-  $('#dAsana').value = cfg.asanaUrl || ''; $('#dWa').value = cfg.whatsapp || '';
+  $('#dAsana').value = cfg.asanaUrl || ''; $('#dWa').value = cfg.whatsapp || ''; $('#dNfse').value = cfg.nfseUrl || ''; $('#dWaNF').value = cfg.whatsappNF || '';
   var tx = cfg.textos || {};
   $('#tIntro').value = tx.intro || ''; $('#tObs').value = tx.obs || ''; $('#tPagR').value = tx.pagResumo || ''; $('#tPagD').value = tx.pagDetalhe || '';
   $('#tPrazo').value = tx.prazo || ''; $('#tExec').value = tx.execucao || ''; $('#tInfos').value = (tx.infos || []).join('\n');
@@ -97,6 +99,7 @@ NX.paginas.diretoria = function (view) {
 };
 function salvarCfg() {
   cfg.asanaUrl = $('#dAsana').value.trim(); cfg.whatsapp = NX.digitos($('#dWa').value);
+  cfg.nfseUrl = $('#dNfse').value.trim() || C.CONFIG_PADRAO.nfseUrl; cfg.whatsappNF = $('#dWaNF').value.trim();
   cfg.motivosExclusao = $('#dMotivos').value.split('\n').map(function (x) { return x.trim(); }).filter(function (x, i, l) { return x && l.indexOf(x) === i; });
   cfg.textos = { intro: $('#tIntro').value.trim(), obs: $('#tObs').value.trim(), pagResumo: $('#tPagR').value.trim(), pagDetalhe: $('#tPagD').value.trim(),
     prazo: $('#tPrazo').value.trim(), execucao: $('#tExec').value.trim(), infos: $('#tInfos').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean),

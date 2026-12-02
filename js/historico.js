@@ -26,10 +26,15 @@ NX.periodo = function (k) {
   return ['', ''];
 };
 
-var F = { q: '', de: '', ate: '', per: 'todos', status: '', sit: '', vend: '' };
+var F = { q: '', de: '', ate: '', per: 'todos', status: '', sit: '', vend: '' }, aba = 'todos';
+function abas() {
+  var pend = S.fats.filter(function (f) { var k = NX.notaStatus(f).k; return k === 'nao' || k === 'atrasada' || k === 'vence'; }).length;
+  return '<div class="sub-tabs" id="hAbas"><button type="button" data-aba="todos" class="' + (aba === 'todos' ? 'on' : '') + '">Orçamentos</button><button type="button" data-aba="faturados" class="' + (aba === 'faturados' ? 'on' : '') + '">Faturados <span class="n">' + S.fats.length + '</span>' + (pend ? '<span class="n warn" title="Notas não solicitadas ou perto do prazo">' + pend + ' NF</span>' : '') + '</button></div>';
+}
 NX.paginas.historico = function (view) {
+  if (aba === 'faturados') return faturados(view);
   view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Histórico de orçamentos</h1><div class="sub">Versões do mesmo cliente ficam agrupadas no mesmo bloco de cor.</div></div>' +
-    '<div class="actions"><button class="btn ghost" id="hRec" type="button">Atualizar lista</button><button class="btn primary" id="hNovo" type="button">+ Novo orçamento</button></div></div>' +
+    '<div class="actions"><button class="btn ghost" id="hRec" type="button">Atualizar lista</button><button class="btn primary" id="hNovo" type="button">+ Novo orçamento</button></div></div>' + abas() +
     '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="filters">' +
       '<label class="f grow">Buscar<input type="search" id="fq" placeholder="Nome, telefone, cidade ou nº do orçamento" value="' + esc(F.q) + '"></label>' +
       '<label class="f">Emissão de<input type="date" id="fde" value="' + F.de + '"></label><label class="f">até<input type="date" id="fate" value="' + F.ate + '"></label>' +
@@ -47,6 +52,7 @@ NX.paginas.historico = function (view) {
     $$('#fper button').forEach(function (x) { x.classList.toggle('on', x === b); }); upd();
   });
   $('#hNovo').onclick = function () { NX.proposta.novo(); };
+  $('#hAbas').addEventListener('click', function (e) { var b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; NX.paginas.historico(view); });
   $('#hRec').onclick = function () { var b = this; b.disabled = true; NX.recarregar().then(function () { b.disabled = false; tabela(); NX.toast('Lista atualizada'); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
   $('#hTbl').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-a]'); if (!b) return;
@@ -165,6 +171,40 @@ NX.excluirOrcamento = function (id, depois) {
       };
     });
 };
+
+/* ---------- aba Faturados: projetos faturados e notas fiscais ---------- */
+var FF = { q: '', nf: '' };
+function faturados(view) {
+  var dir = NX.eDiretor();
+  view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Histórico de orçamentos</h1><div class="sub">Projetos faturados e a nota fiscal de cada um. Prazo da nota: até o último dia do mês do faturamento.</div></div>' +
+    '<div class="actions">' + (NX.podeNotas() ? '<a class="btn ghost" href="#/notas">Notas fiscais para emitir</a>' : '') + '</div></div>' + abas() +
+    '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="inline" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><div class="chips" id="ffNf" style="gap:8px">' +
+      [['', 'Todos'], ['nao', 'NF não solicitada'], ['pendente', 'NF solicitada'], ['atrasada', 'NF atrasada'], ['emitida', 'NF emitida']].map(function (x) { return '<button type="button" class="chip' + (FF.nf === x[0] ? ' on' : '') + '" data-nf-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+      '</div><input type="search" id="ffQ" placeholder="Buscar cliente, nº ou nota" value="' + esc(FF.q) + '" style="max-width:320px"></div></div>' +
+    '<div class="card" style="padding:0;overflow:hidden"><div class="tbl-wrap" id="ffTab"></div></div></div>';
+  $('#hAbas').addEventListener('click', function (e) { var b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; NX.paginas.historico(view); });
+  $('#ffNf').addEventListener('click', function (e) { var b = e.target.closest('[data-nf-f]'); if (!b) return; FF.nf = b.dataset.nfF; faturados(view); });
+  $('#ffQ').oninput = function () { FF.q = this.value; tabelaFat(); };
+  $('#ffTab').addEventListener('click', function (e) { var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); });
+  tabelaFat();
+}
+function tabelaFat() {
+  var q = NX.norm(FF.q), dir = NX.eDiretor();
+  var l = S.fats.filter(function (f) {
+    var k = NX.notaStatus(f).k;
+    if (FF.nf === 'pendente' && !(k === 'pendente' || k === 'vence')) return false;
+    if (FF.nf && FF.nf !== 'pendente' && k !== FF.nf) return false;
+    return !q || NX.norm([f.cliente, f.numero, f.vendedor, f.nf && f.nf.numero].join(' ')).indexOf(q) >= 0;
+  }).sort(function (a, b) { return String(b.faturadoEm).localeCompare(String(a.faturadoEm)); });
+  $('#ffTab').innerHTML = l.length ? '<table class="t"><thead><tr><th>Faturado em</th><th>Cliente</th><th>Orçamento</th>' + (dir ? '<th>Vendedor(a)</th>' : '') + '<th class="right">Valor final</th><th>Pagamento</th><th>Nota fiscal</th><th></th></tr></thead><tbody>' + l.map(function (f) {
+    var st = NX.notaStatus(f);
+    return '<tr><td class="nowrap">' + NX.dataBR(String(f.faturadoEm).slice(0, 10)) + '</td><td><b>' + esc(f.cliente || '') + '</b><div class="muted" style="font-size:12px">' + esc(f.telefone || '') + '</div></td>' +
+      '<td class="nowrap">' + esc(f.numero || '') + '</td>' + (dir ? '<td>' + esc(f.vendedor || '') + '</td>' : '') + '<td class="right nowrap">' + brl(f.valorFinal) + '</td>' +
+      '<td style="font-size:12.5px">' + (f.pagamentos || []).map(function (p) { return esc(p.forma); }).join(' + ') + '</td>' +
+      '<td><span class="tag ' + st.cls + '">' + esc(st.t) + '</span>' + (f.nf && f.nf.status !== 'emitida' && f.nf.prazo ? '<div class="muted" style="font-size:12px">prazo ' + NX.dataBR(f.nf.prazo) + '</div>' : '') + '</td>' +
+      '<td class="nowrap"><span class="acts">' + NX.botoesNF(f) + '<button class="btn tiny ghost" type="button" data-verfat="' + f.id + '">Ver faturamento</button></span></td></tr>';
+  }).join('') + '</tbody></table>' : '<p class="muted" style="padding:18px;margin:0">Nenhum projeto faturado neste filtro.</p>';
+}
 
 /* ---------- vínculo com o Asana ---------- */
 NX.vincularAsana = function (id, depois) {

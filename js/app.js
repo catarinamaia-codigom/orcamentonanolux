@@ -83,6 +83,7 @@ var IC = NX.IC = {
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
   materiais: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
+  notas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7M9 9h2"/></svg>',
   hub: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
   tabelas: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></svg>',
   guia: '<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 0 6 21.5h13M9 7h6M9 11h4"/></svg>',
@@ -112,7 +113,7 @@ NX.api = function (acao, dados) {
 NX.recarregar = function () {
   return NX.api('carregar').then(function (r) {
     S.user = r.usuario; S.cfg = C.mesclar(r.config); S.orcs = r.orcamentos || []; S.fats = r.faturamentos || []; S.users = r.usuarios || [];
-    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.carregadoEm = Date.now();
+    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.notas = r.notas || []; S.carregadoEm = Date.now();
     S.simServidor = Array.isArray(r.simulacoes); S.simulacoes = r.simulacoes || []; S.gestores = r.gestores || [];
     return r;
   });
@@ -161,7 +162,7 @@ window.addEventListener('beforeunload', function (e) {
   if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
 });
 NX.sair = function (silencioso) {
-  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; cascaMontada = false; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
+  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; cascaMontada = false; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();
   else setTimeout(NX.telaLogin, 0);
 };
@@ -187,6 +188,31 @@ NX.clienteResumo = function (c) {
   return { orcs: os, grupos: Object.keys(gs).length, versoes: os.length, fats: fats, faturados: fats.length, valorFaturado: fats.reduce(function (s, f) { return s + (f.valorFinal || 0); }, 0),
            areaFaturada: fats.reduce(function (s, f) { return s + (f.area || 0); }, 0), ultimo: ult };
 };
+/* ---------- notas fiscais ---------- */
+NX.podeNotas = function () { return NX.eDiretor() || NX.pode('notas'); };
+/* situação da nota de um faturamento: não solicitada, solicitada (no prazo / vence logo / atrasada) ou emitida */
+NX.notaStatus = function (f) {
+  var nf = f && f.nf; if (!nf) return { k: 'nao', t: 'NF não solicitada', cls: 'invalido' };
+  if (nf.status === 'emitida') return { k: 'emitida', t: 'NF emitida' + (nf.numero ? ' nº ' + nf.numero : ''), cls: 'ok' };
+  var d = NX.dias(NX.hoje(), nf.prazo);
+  if (d == null) return { k: 'pendente', t: 'NF solicitada', cls: 'alerta' };
+  if (d < 0) return { k: 'atrasada', t: 'NF atrasada · ' + (-d) + (d === -1 ? ' dia' : ' dias'), cls: 'vencido', d: d };
+  return { k: d <= 1 ? 'vence' : 'pendente', t: d === 0 ? 'NF vence hoje' : d === 1 ? 'NF vence amanhã' : 'NF até ' + NX.dataBR(nf.prazo), cls: d <= 1 ? 'vencido' : 'alerta', d: d };
+};
+/* fila de quem emite: a Diretoria vê os faturamentos; quem tem a permissão recebe a lista do servidor */
+NX.listaNotas = function () { return (NX.eDiretor() ? S.fats : (S.notas || [])).filter(function (f) { return f.nf; }); };
+NX.notasPendentes = function () { return NX.podeNotas() ? NX.listaNotas().filter(function (f) { return f.nf.status !== 'emitida'; }) : []; };
+/* para quem vendeu: notas pendentes a partir da véspera do prazo (hora de cobrar o gestor) */
+NX.notasParaCobrar = function () {
+  return S.fats.filter(function (f) { if (f.vendedorId !== S.user.id || !f.nf || f.nf.status === 'emitida') return false; var d = NX.dias(NX.hoje(), f.nf.prazo); return d != null && d <= 1; });
+};
+NX.badgeNotas = function () {
+  var b = NX.$('#nfBadge'); if (!b) return;
+  var l = NX.notasPendentes(), atr = l.filter(function (f) { return NX.notaStatus(f).k === 'atrasada'; }).length;
+  b.textContent = l.length ? l.length + ' p/ emitir' : ''; b.hidden = !l.length; b.classList.toggle('red', atr > 0);
+};
+NX.atualizarFat = function (f) { if (!f) return; var i = S.fats.findIndex(function (x) { return x.id === f.id; }); if (i >= 0) S.fats[i] = f; else if (f.vendedorId === S.user.id || NX.eDiretor()) S.fats.push(f); };
+NX.atualizarNota = function (n) { if (!n) return; S.notas = S.notas || []; var i = S.notas.findIndex(function (x) { return x.id === n.id; }); if (i >= 0) S.notas[i] = n; else if (!NX.eDiretor() && NX.pode('notas')) S.notas.push(n); };
 NX.atualizarLocal = function (o) {
   var i = S.orcs.findIndex(function (x) { return x.id === o.id; });
   if (i >= 0) S.orcs[i] = o; else S.orcs.push(o);
@@ -224,6 +250,7 @@ var ROTAS = [
   { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes' },
   { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes' },
   { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes' },
+  { id: 'notas', t: 'Notas fiscais', ic: 'notas', mod: 'notas' },
   { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas' },
   { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia' },
   { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais' },
@@ -239,7 +266,7 @@ function montarCasca() {
       '<button class="collapse-btn" id="collapse" title="Recolher/expandir menu">' + IC.chev + '</button>' +
       '<a class="brandbox" href="#/hub" title="Voltar ao HUB SOMMAR"><div><div class="logo">SOMMAR</div><div class="logo-sub">Plataforma de orçamentos</div></div></a>' +
       '<nav><a class="nav-a hub-link" href="#/hub" title="HUB SOMMAR">' + IC.hub + '<span class="label">HUB SOMMAR</span></a>' + ROTAS.filter(function (r) { return (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
-        return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : '') + '</a>';
+        return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : r.id === 'notas' ? '<span class="soon badge-sim" id="nfBadge" hidden></span>' : '') + '</a>';
       }).join('') +
       '<div class="sect">Asana</div>' +
       '<a class="nav-a" href="' + NX.esc(asana) + '" target="_blank" rel="noopener" title="Asana da SOMMAR (vendas)">' + IC.asana + '<span class="label">Asana SOMMAR</span></a>' +
@@ -258,7 +285,7 @@ function montarCasca() {
   NX.$('#scrim').onclick = function () { document.body.classList.remove('menu'); };
   NX.$('#btnSair').onclick = NX.pedirSair;
   NX.$('#btnCorrecao').onclick = function () { document.body.classList.remove('menu'); NX.informarCorrecao(); };
-  NX.badgeCorrecoes(); NX.badgeSimulacoes();
+  NX.badgeCorrecoes(); NX.badgeSimulacoes(); NX.badgeNotas();
   var sd = NX.$('#sairDemo'); if (sd) sd.onclick = function () { try { localStorage.removeItem('nx-demo'); localStorage.removeItem('nx-token'); } catch (e) {} location.href = location.pathname; };
 }
 NX.rotaAtual = function () { var h = (location.hash || '').replace(/^#\/?/, '').split('?')[0]; return h === 'hub' || !h ? 'hub' : ROTAS.some(function (r) { return r.id === h; }) ? h : 'inicio'; };
@@ -437,6 +464,7 @@ NX.paginas.inicio = function (view) {
       tile('Conversão', String(conv).replace('.', ',') + '%', 'faturados ÷ orçamentos') +
       tile('Tempo médio de conversão', tmed == null ? '—' : tmed + (tmed === 1 ? ' dia' : ' dias'), 'da criação ao 1º pagamento') +
     '</div>' +
+    NX.cardAlertasNF() +
     '<div class="home-grid"><div class="card alert-card"><h2>' + IC.alerta.replace('<svg', '<svg width="18" height="18" style="stroke:currentColor;fill:none;stroke-width:2"') + ' Alertas de validade</h2>' +
       (alertas.length ? '<p style="margin:-6px 0 12px;color:#8a4600;font-size:13px">Hein! Será que esqueceu de cutucar esses clientes para fazer novas ofertas?</p><div class="alert-list">' + alertas.slice(0, 8).map(function (a) {
         return '<div class="alert-item"><div class="t"><b>' + NX.esc(a.o.cliente || 'Sem nome') + '</b><span>' + NX.esc(a.o.numero || '') + ' · ' + NX.brl(a.o.valorFinal) + ' · ' + a.t + '</span></div>' +

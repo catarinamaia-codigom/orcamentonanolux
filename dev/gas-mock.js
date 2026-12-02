@@ -80,6 +80,7 @@
     DigestAlgorithm: { SHA_256: 'SHA_256' },
     getUuid: function () { return (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36)); },
     computeDigest: function (alg, s) { return sha256(utf8(s)); },
+    formatDate: function (d, tz, fmt) { var p = function (n) { return ('0' + n).slice(-2); }; return String(fmt || 'yyyy-MM-dd').replace('yyyy', d.getFullYear()).replace('MM', p(d.getMonth() + 1)).replace('dd', p(d.getDate())).replace('HH', p(d.getHours())).replace('mm', p(d.getMinutes())); },
     computeHmacSha256Signature: function (v, k) { return hmac(v, k); },
     base64EncodeWebSafe: b64ws,
     base64DecodeWebSafe: b64wsDecode,
