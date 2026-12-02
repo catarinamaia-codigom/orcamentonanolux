@@ -3,7 +3,47 @@
 'use strict';
 var NX = window.NX, C = window.NX_CALC, S = NX.S;
 var $ = NX.$, $$ = NX.$$, esc = NX.esc, num = NX.num, f2 = NX.f2, brl = NX.brl, pad = NX.pad;
-var F = { q: '', de: '', ate: '', per: 'todos', vend: '' };
+var F = { q: '', de: '', ate: '', per: 'todos', vend: '' }, TRI = '';
+
+/* ---------- bônus do trimestre ---------- */
+var MESES3 = ['jan–mar', 'abr–jun', 'jul–set', 'out–dez'];
+function triNome(t) { var m = /^(\d{4})-T(\d)$/.exec(t || ''); return m ? m[2] + 'º trimestre de ' + m[1] + ' (' + MESES3[+m[2] - 1] + ')' : t; }
+function triCurto(t) { var m = /^(\d{4})-T(\d)$/.exec(t || ''); return m ? m[2] + 'º tri ' + m[1] : t; }
+function trimestres() { var ym = NX.ym(NX.hoje()), out = []; for (var k = 0; k < 4; k++) out.push(C.trimestre(C.somaMes(ym, -3 * k) + '-01')); return out; }
+function projetosBonus(lista) {
+  return lista.filter(function (f) { return num(f.area) > 0 && num(f.ref) > 0; }).map(function (f) {
+    return { area: num(f.area), base: num(f.m2Efetivo) * num(f.area), minimoValor: num(f.ref) * num(f.area), sub: num(f.m2Efetivo) < num(f.ref) - 0.004 };
+  });
+}
+function bonusDe(uid, tri) {
+  var u = NX.usuarioPorId(uid) || { id: uid }, pf = NX.perfil(u);
+  var lista = S.fats.filter(function (f) { return f.vendedorId === uid && C.trimestre(String(f.faturadoEm || '').slice(0, 10)) === tri; });
+  return { u: u, pf: pf, b: C.bonusTrimestre(pf, projetosBonus(lista)) };
+}
+function cardBonus() {
+  var dir = NX.eDiretor(), tris = trimestres(); if (!TRI || tris.indexOf(TRI) < 0) TRI = tris[0];
+  var chips = '<div class="chips" id="bTri" style="gap:6px;margin:-4px 0 12px">' + tris.map(function (t) { return '<button type="button" class="chip' + (t === TRI ? ' on' : '') + '" data-tri="' + t + '">' + esc(triCurto(t)) + '</button>'; }).join('') + '</div>';
+  if (dir) {
+    var ids = S.users.filter(function (u) { var b = NX.perfil(u).bonus; return u.ativo !== false && b && b.ativo; }).map(function (u) { return u.id; });
+    if (!ids.length) return '';
+    return '<div class="card"><h2>Bônus do trimestre <span class="opt">' + esc(triNome(TRI)) + '</span></h2>' + chips +
+      '<div class="tbl-wrap"><table class="t"><thead><tr><th>Pessoa</th><th class="right">m² contados</th><th>Zona média</th><th class="right">Bônus</th><th>Próxima faixa</th><th class="right">Fora da soma</th></tr></thead><tbody>' +
+      ids.map(function (id) { var x = bonusDe(id, TRI), b = x.b; return '<tr><td><b>' + esc(x.u.nome || '') + '</b></td><td class="right">' + f2(b.m2) + ' m²</td><td>' + (b.zona ? esc(b.zona.nome) + ' <span class="muted">(+' + f2(b.acima) + '%)</span>' : '—') + '</td><td class="right"><b>' + brl(b.valor) + '</b></td><td>' + (b.proxima ? 'faltam ' + f2(b.faltaM2) + ' m²' : '—') + '</td><td class="right">' + (b.excluidos ? b.excluidos + ' subsidiado' + (b.excluidos > 1 ? 's' : '') : '—') + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  }
+  var x = bonusDe(S.user.id, TRI), b = x.b; if (!b.ativo) return '';
+  var alvo = b.proxima ? num(b.proxima.m2) : (b.faixa ? num(b.faixa.m2) : 0), pctBar = alvo ? Math.min(100, b.m2 / alvo * 100) : 100;
+  var proxValor = b.proxima && b.zona ? num(b.proxima[b.zona.id]) : 0;
+  return '<div class="card bonus-card"><h2>Seu bônus do trimestre <a class="opt" href="#/tabelas">como funciona</a></h2>' + chips +
+    '<div class="tiles" style="margin-bottom:12px">' +
+      '<div class="tile hero"><div class="k">Bônus ' + esc(triCurto(TRI)) + '</div><div class="v">' + brl(b.valor) + '</div><div class="s">' + (b.faixa ? 'faixa de ' + f2(num(b.faixa.m2)) + ' m²' + (b.zona ? ' · zona ' + esc(b.zona.nome) : '') : 'ainda abaixo da primeira faixa') + '</div></div>' +
+      '<div class="tile"><div class="k">m² faturados</div><div class="v">' + f2(b.m2) + ' m²</div><div class="s">' + b.contados + ' projeto' + (b.contados === 1 ? '' : 's') + ' na soma</div></div>' +
+      '<div class="tile"><div class="k">Zona média</div><div class="v">' + (b.zona ? esc(b.zona.nome) : '—') + '</div><div class="s">' + (b.zona ? 'm² efetivo ' + f2(b.acima) + '% acima do mínimo' : 'sem projetos no trimestre') + '</div></div>' +
+      '<div class="tile"><div class="k">Próxima faixa</div><div class="v">' + (b.proxima ? 'faltam ' + f2(b.faltaM2) + ' m²' : '—') + '</div><div class="s">' + (b.proxima ? 'a partir de ' + f2(num(b.proxima.m2)) + ' m²' + (proxValor ? ': ' + brl(proxValor) + ' nesta zona' : '') : (b.faixa ? 'você está na faixa mais alta' : '')) + '</div></div>' +
+    '</div>' +
+    '<div class="bonus-bar"><div class="fill" style="width:' + pctBar.toFixed(1) + '%"></div></div>' +
+    (b.excluidos ? '<p class="muted" style="font-size:12.5px;margin:8px 0 0">' + b.excluidos + ' projeto' + (b.excluidos > 1 ? 's' : '') + ' abaixo do mínimo (com subsídio da SOMMAR) ficou fora da soma.</p>' : '') + '</div>';
+}
 
 function niceMax(v) { if (v <= 0) return 1; var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
 function kfmt(v) { return v >= 1000 ? 'R$ ' + (Math.round(v / 100) / 10).toString().replace('.', ',') + ' mil' : 'R$ ' + Math.round(v); }
@@ -48,7 +88,7 @@ NX.paginas.comissoes = function (view) {
   $$('.filters input, .filters select', view).forEach(function (el) { el.addEventListener('input', function () { if (el.type === 'date') { F.per = ''; $$('#cper button').forEach(function (b) { b.classList.remove('on'); }); } upd(); }); });
   $('#cper').addEventListener('click', function (e) { var b = e.target.closest('[data-per]'); if (!b) return; F.per = b.dataset.per; var p = NX.periodo(F.per); $('#cde').value = p[0]; $('#cate').value = p[1]; $$('#cper button').forEach(function (x) { x.classList.toggle('on', x === b); }); upd(); });
   $('#cRec').onclick = function () { var b = this; b.disabled = true; NX.recarregar().then(function () { b.disabled = false; corpo(); NX.toast('Dados atualizados'); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
-  view.addEventListener('click', function (e) { var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); var c = e.target.closest('[data-altfat]'); if (c) NX.alterarFaturamento(c.dataset.altfat); var d = e.target.closest('[data-delfat]'); if (d) NX.excluirFaturamento(d.dataset.delfat); });
+  view.addEventListener('click', function (e) { var t = e.target.closest('[data-tri]'); if (t) { TRI = t.dataset.tri; corpo(); return; } var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); var c = e.target.closest('[data-altfat]'); if (c) NX.alterarFaturamento(c.dataset.altfat); var d = e.target.closest('[data-delfat]'); if (d) NX.excluirFaturamento(d.dataset.delfat); });
   corpo();
 };
 
@@ -94,6 +134,7 @@ function corpo() {
     tile('Área média', fats.length ? f2(areaMed) + ' m²' : '—', 'dos projetos fechados') +
     tile('Tempo médio', tmed == null ? '—' : tmed + (tmed === 1 ? ' dia' : ' dias'), 'do orçamento ao 1º pagamento') +
   '</div>' +
+  cardBonus() +
   '<div class="chart-grid"><div class="card"><h2>Comissões por mês de faturamento</h2><div class="muted" style="font-size:12.5px;margin:-8px 0 10px">Mês em que o pagamento foi recebido. Barras claras: meses futuros (parcelas e pagamentos agendados).</div><div class="chart" id="cChart"></div></div>' +
   '<div class="card"><h2>Formas de pagamento adotadas</h2><div class="muted" style="font-size:12.5px;margin:-8px 0 10px">Participação no valor faturado.</div>' +
     (fl.length ? fl.map(function (x) {

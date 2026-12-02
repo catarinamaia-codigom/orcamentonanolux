@@ -15,6 +15,7 @@ function TT(tipo) { var o = T(), x = TIPO(tipo).textos || {}, k; for (k in x) if
 function produtosDoTipo(tipo) { var ps = PRESETS(); return Object.keys(ps).filter(function (k) { return C.tiposDoProduto(ps[k], k).indexOf(tipo) >= 0; }); }
 function itensPadrao(tipo) {
   if (tipo === 'final' || !tipo) return [item('protocolo', { area: '' }), item('nanolux', { area: '', qtd: '10' })];
+  if (tipo === 'estoque' && PRESETS()['aplicacao-estoque']) return [item('aplicacao-estoque', { area: '', qtd: '10' })].concat(PRESETS()['nanolux-estoque'] ? [item('nanolux-estoque', { qtd: '1' })] : []);
   var ks = produtosDoTipo(tipo).filter(function (k) { return k !== 'outro'; });
   return [item(ks[0] || 'outro', { qtd: '1' })];
 }
@@ -41,7 +42,7 @@ function padrao(tipo) {
     cliente: '', telefone: '', projeto: '', local: '', asanaUrl: '', numero: novoNumero(e), emissao: e, validadeDias: String(S.cfg.validadePadrao || 10),
     representante: (S.user && S.user.nome) || 'Equipe SOMMAR', versao: 'V01', anteriores: 'Primeira proposta',
     prazo: tx.prazo, pagResumo: tx.pagResumo, pagDetalhe: tx.pagDetalhe,
-    turnos: tipo === 'final' ? (tx.turnos || []).slice() : [], execucao: tx.execucao, obs: tx.obs, intro: tx.intro,
+    turnos: TIPO(tipo).usaArea !== false ? (tx.turnos || []).slice() : [], execucao: tx.execucao, obs: tx.obs, intro: tx.intro,
     descNome: '', descTipo: 'valor', descValor: '',
     simulacao: [{ forma: C.formaDoTexto(tx.pagResumo) || 'PIX', pct: '100' }], capaId: '', materiaisSel: [],
     itens: itensPadrao(tipo)
@@ -138,8 +139,17 @@ function calc() {
   var em = NX.parseISO(state.emissao) || new Date(), vd = Math.max(0, Math.round(num(state.validadeDias)));
   var val = new Date(em.getFullYear(), em.getMonth(), em.getDate() + vd);
   var qtdItens = linhas.reduce(function (s, l) { return s + (l.q > 0 ? l.q : 0); }, 0);
-  return { linhas: linhas, total: t.total, area: t.area, desc: t.desc, nomeDesc: t.nomeDesc, final: t.final, emissao: NX.dataBR(em), validade: NX.dataBR(val), vd: vd, turnos: (state.turnos || []).join(', '), qtdItens: Math.round(qtdItens * 100) / 100 };
+  /* estoque aprovisionado: o PDF separa a compra do produto (antecipada) da aplicação e das taxas */
+  var estoque = eEstoque(), produto = t.produto || 0, servico = Math.round((t.total - produto - t.desc) * 100) / 100;
+  if (estoque) {
+    var ehProd = function (l) { var p = PRESETS()[l.it.preset] || {}; return p.parte === 'produto' || l.it.parte === 'produto'; };
+    var lp = linhas.filter(ehProd), ls = linhas.filter(function (l) { return !ehProd(l); });
+    linhas = [{ grupo: 'produto', titulo: '1 · Produto Nanolux · compra antecipada (estoque aprovisionado)', sub: produto }].concat(lp)
+      .concat([{ grupo: 'servico', titulo: '2 · Serviço de aplicação e taxas', sub: Math.round((t.total - produto) * 100) / 100 }]).concat(ls);
+  }
+  return { linhas: linhas, estoque: estoque, produto: produto, servico: servico, total: t.total, area: t.area, desc: t.desc, nomeDesc: t.nomeDesc, final: t.final, emissao: NX.dataBR(em), validade: NX.dataBR(val), vd: vd, turnos: (state.turnos || []).join(', '), qtdItens: Math.round(qtdItens * 100) / 100 };
 }
+function eEstoque() { return state.tipo === 'estoque' && state.itens.some(function (it) { return it.contaArea; }); }
 function fq(l) { return f2(l.q) + (l.it.unidade ? ' ' + l.it.unidade : ''); }
 
 /* ---------- páginas ---------- */
@@ -162,6 +172,7 @@ function header(){
 function pnum(i, n){ return '<div class="a pnum">' + pad(i) + ' / ' + pad(n) + '   |   ' + esc(state.numero) + '</div>'; }
 function rowsHTML(ls){
   return ls.map(function(l){
+    if (l.grupo) return '<div class="tr row grp ' + l.grupo + '"><div class="td gt">' + esc(l.titulo) + '</div><div class="td c6">' + brl(l.sub) + '</div></div>';
     return '<div class="tr row"><div class="td c1">' + esc(l.it.nome) + '</div><div class="td c2">' + esc(l.it.area) + '</div><div class="td c3">' + esc(l.it.desc) +
       '</div><div class="td c4">' + esc(fq(l)) + '</div><div class="td c5">' + brl(l.v) + '</div><div class="td c6">' + brl(l.sub) + '</div></div>';
   }).join('');
@@ -190,7 +201,8 @@ function page1(c, ls, i, n){
   if ((state.execucao || '').trim()) obs.push('Modalidade de execução prevista: ' + state.execucao.trim().replace(/\.$/, '') + '.');
   if ((state.obs || '').trim()) obs.push(state.obs.trim());
   var pag = [state.pagResumo, state.pagDetalhe].filter(function(s){ return (s || '').trim(); }).join(': ');
-  return '<div class="pg" data-kind="p1">' + header() +
+  if (c.estoque) pag = 'produto Nanolux ' + brl(c.produto) + ' + aplicação e taxas ' + brl(c.servico) + '. ' + ((state.pagDetalhe || '').trim() || state.pagResumo || '');
+  return '<div class="pg" data-kind="p1">' + header() + (c.estoque ? tagEstoque(585, 146) : '') +
     '<div class="a b" style="left:68px;top:118.2px;font-size:12.9px;color:#079dbb">PROPOSTA PERSONALIZADA' + (state.tipo && state.tipo !== 'final' ? ' · ' + esc(TIPO().nome).toUpperCase() : '') + '</div>' +
     '<div class="a b" style="left:68px;top:140.2px;font-size:47.9px;color:#111719">Proposta comercial</div>' +
     infoCol(89, 205, 'CLIENTE', NX.clienteRotulo(state)) + '<div class="a vline" style="left:302.1px;top:208.3px;height:39.6px"></div>' +
@@ -211,8 +223,9 @@ function page1(c, ls, i, n){
     (obs.length ? '<div class="a note" style="left:531px">Observações do projeto: ' + esc(obs.join(' • ')) + '</div>' : '') +
     invBox(c) + pnum(i, n) + '</div>';
 }
+function tagEstoque(x, y) { return '<div class="a tag-est" style="left:' + x + 'px;top:' + y + 'px">ESTOQUE APROVISIONADO</div>'; }
 function pageCont(ls, i, n){
-  return '<div class="pg" data-kind="cont">' + header() +
+  return '<div class="pg" data-kind="cont">' + header() + (eEstoque() ? tagEstoque(585, 146) : '') +
     '<div class="a b" style="left:68px;top:118.2px;font-size:12.9px;color:#079dbb">PROPOSTA PERSONALIZADA · CONTINUAÇÃO</div>' +
     '<div class="a b" style="left:68px;top:140.2px;font-size:47.9px;color:#111719">Itens da proposta</div>' +
     '<div class="flow" style="top:215px">' + tableHTML(ls) + '</div>' + pnum(i, n) + '</div>';
@@ -225,13 +238,15 @@ function page2(c, i, n){
   var infos = ['Validade desta proposta: ' + c.vd + ' dias a partir da data de emissão.'].concat((T().infos || []).filter(function (x) { return String(x).trim(); }));
   if (c.turnos) infos.push('Turnos autorizados para execução: ' + c.turnos + '.');
   if ((state.execucao || '').trim()) infos.push('Modalidade de execução prevista: ' + state.execucao.trim().replace(/\.$/, '') + '.');
+  if (c.estoque) infos.splice(1, 0, 'Estoque aprovisionado: o produto Nanolux (' + brl(c.produto) + ') é pago antecipadamente, pelas regras de importação; aplicação e taxas seguem a condição combinada.');
+  if (state.tipo === 'kit') infos.splice(1, 0, 'Venda exclusiva para aplicador certificado SOMMAR. Na primeira compra de Nanolux, o kit inicial de aplicação é obrigatório.');
   infos = infos.slice(0, 7);
   var passo = infos.length > 5 ? Math.max(30, 227 / (infos.length - 1)) : 45.4;
   var li = infos.map(function(t, k){
     var y = 522.9 + k * passo;
     return '<div class="a dot" style="left:118.8px;top:' + y + 'px"><img src="' + I.check + '"></div><div class="a itx" style="top:' + (y + 1.8).toFixed(1) + 'px">' + esc(t) + '</div>';
   }).join('');
-  return '<div class="pg" data-kind="p2">' + header() +
+  return '<div class="pg" data-kind="p2">' + header() + (c.estoque ? tagEstoque(700, 132) : '') +
     '<div class="a b" style="left:68px;top:124.3px;font-size:45.8px;color:#111719">Resumo e próximos passos</div>' +
     '<div class="a dpan"></div><div class="a dbar"></div>' +
     '<div class="a b" style="left:102px;top:202.4px;font-size:10px;color:#147d70">PAINEL DE DECISÃO</div>' +
@@ -247,7 +262,7 @@ function page2(c, i, n){
     '<div class="a b" style="left:102px;top:313.9px;font-size:18.8px;color:#1f2e35">Painel técnico do projeto</div>' +
     '<div class="a" style="left:739.6px;top:304.2px;width:191.7px;height:33.3px;border-radius:5.6px;background:#e2f5f2;display:flex;align-items:center;justify-content:center;font-size:9.4px;font-weight:700;color:#147d70">PRONTO PARA REVISÃO</div>' +
     kcard(87.5, '#079dbb', rotArea(c).k, rotArea(c).v, true) + kcard(303.1, '#55be4b', esc(TIPO().rotuloPrazoCurto || 'Prazo').toUpperCase(), state.prazo, String(state.prazo || '').length < 22) +
-    kcard(518.8, '#079dbb', 'PAGAMENTO', state.pagResumo, false) + kcard(734.4, '#55be4b', 'EXECUÇÃO', state.execucao, false) +
+    kcard(518.8, '#079dbb', 'PAGAMENTO', state.pagResumo, false) + (c.estoque ? kcard(734.4, '#e8890c', 'PRODUTO ANTECIPADO', brl(c.produto), false) : kcard(734.4, '#55be4b', 'EXECUÇÃO', state.execucao, false)) +
     '<div class="a icard"></div>' +
     '<div class="a b" style="left:131px;top:486px;font-size:16.3px;color:#26343b">Informações gerais deste orçamento</div>' + li +
     '<div class="a ccard"><img class="bg" src="' + I.cardbg + '"><div class="white"></div>' +
@@ -283,11 +298,13 @@ function render() {
   if (!preview || !document.body.contains(preview)) return;
   var c = calc(), resto = c.linhas.slice(), grupos = [], k;
   preview.innerHTML = box(page1(c, resto, 1, 2)); aplicarEscala();
-  k = resto.length ? Math.max(1, cabem(preview.querySelector('.pg'), 583)) : 0;
+  /* título de grupo (estoque) não fica sozinho no fim da página */
+  var semOrfao = function (k) { return k > 1 && k < resto.length && resto[k - 1].grupo ? k - 1 : k; };
+  k = resto.length ? semOrfao(Math.max(1, cabem(preview.querySelector('.pg'), 583))) : 0;
   grupos.push(resto.splice(0, k));
   while (resto.length) {
     preview.innerHTML = box(pageCont(resto, 2, 3)); aplicarEscala();
-    k = Math.max(1, cabem(preview.querySelector('.pg'), 790));
+    k = semOrfao(Math.max(1, cabem(preview.querySelector('.pg'), 790)));
     grupos.push(resto.splice(0, k));
   }
   var n = grupos.length + 1, html = box(page1(c, grupos[0], 1, n));
@@ -299,7 +316,7 @@ function render() {
   $('#totals').innerHTML = c.desc > 0
     ? '<div class="r old"><span>Valor total</span><span>' + brl(c.total) + '</span></div><div class="r"><span>' + esc(c.nomeDesc) + '</span><span>− ' + brl(c.desc) + '</span></div><div class="r big"><span>Valor atualizado</span><span>' + brl(c.final) + '</span></div>'
     : '<div class="r big" style="border:0;padding:0;margin:0"><span>Investimento total</span><span>' + brl(c.total) + '</span></div>';
-  c.linhas.forEach(function (l) { var el = document.querySelector('[data-sub="' + l.it.id + '"]'); if (el) el.textContent = brl(l.sub); });
+  c.linhas.forEach(function (l) { if (!l.it) return; var el = document.querySelector('[data-sub="' + l.it.id + '"]'); if (el) el.textContent = brl(l.sub); });
 }
 var tmr;
 function agendar(semCalc) { if (meta) { meta.sujo = true; if (salvando) meta.sujoDepois = true; } clearTimeout(tmr); tmr = setTimeout(function () { salvarLocal(); render(); barra(); }, 130); if (!semCalc) calculadora(); }
@@ -318,7 +335,7 @@ NX.paginas.proposta = function (view) {
     '<div class="status-bar" id="pStatus"></div><div id="pAnt"></div>' +
     '<details class="card calc" id="calc" open><summary><span class="n" style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--grad);color:#fff;font-size:12px">R$</span> Calculadora de m² e comissão <span class="hint" style="font-size:12.5px">simule as formas de pagamento — fica salva com o orçamento</span></summary>' +
       '<div class="calc-grid">' +
-        '<div class="cbox"><h3>Formas de pagamento (simulação)</h3><div id="simRows"></div>' +
+        '<div class="cbox"><h3>Formas de pagamento (simulação)</h3><div class="cond-chips" id="condChips"></div><div id="simRows"></div>' +
           '<div class="inline" style="justify-content:space-between;margin-top:6px"><button class="btn add tiny" id="simAdd" type="button">+ forma de pagamento</button><span class="sumline" id="simSum"></span></div>' +
           '<div id="simAviso"></div><div class="muted" id="simTab" style="font-size:11.5px;margin-top:8px"></div>' +
           '<button class="linkbtn" id="simPag" type="button" style="margin-top:8px">usar esta simulação na “Condição de pagamento” do PDF</button></div>' +
@@ -513,7 +530,7 @@ function renderTipo() {
   if ($('#catBox')) $('#catBox').hidden = !usa;
   if ($('#areaBox')) $('#areaBox').hidden = !usa;
   if ($('#prazoTxt')) $('#prazoTxt').textContent = TIPO().rotuloPrazo || 'Prazo';
-  var ps = PRESETS(), ks = produtosDoTipo(atual).filter(function (k) { return k !== 'outro'; }).slice(0, 5);
+  var ps = PRESETS(), ks = produtosDoTipo(atual).filter(function (k) { return k !== 'outro'; }).slice(0, 8);
   if ($('#addRow')) $('#addRow').innerHTML = ks.map(function (k) { return '<button class="btn add small" type="button" data-add="' + esc(k) + '">+ ' + esc((ps[k].rotulo || ps[k].nome || k).replace(/^Aplicação completa da resina /, 'Aplicação ')) + '</button>'; }).join('') +
     '<button class="btn add small" type="button" data-add="outro">+ Outro item</button>';
 }
@@ -525,7 +542,7 @@ function trocarTipo(novo) {
   var tx = TT(novo);
   state.tipo = novo; state.itens = itensPadrao(novo);
   ['prazo', 'pagResumo', 'pagDetalhe', 'execucao', 'obs', 'intro'].forEach(function (k) { state[k] = tx[k]; });
-  state.turnos = novo === 'final' ? (tx.turnos || []).slice() : [];
+  state.turnos = TIPO(novo).usaArea !== false ? (tx.turnos || []).slice() : [];
   state.simulacao = [{ forma: C.formaDoTexto(state.pagResumo) || 'PIX', pct: '100' }];
   sim = { preco: null, desc: null };
   preencher(); agendar();
@@ -548,12 +565,40 @@ function renderItens() {
       '<div class="grid3"><label class="f">Quantidade<input type="text" inputmode="decimal" data-k="qtd" value="' + esc(it.qtd) + '"></label>' +
       '<label class="f">Unidade<input type="text" list="unidades" data-k="unidade" value="' + esc(it.unidade) + '"></label>' +
       '<label class="f">Valor unitário (R$)<input type="text" inputmode="decimal" data-k="valor" value="' + esc(it.valor) + '"></label></div>' +
-      '<div class="item-foot">' + (TIPO().usaArea !== false ? '<label class="chk"><input type="checkbox" data-k="contaArea"' + (it.contaArea ? ' checked' : '') + '> Somar na área total</label>' : '<span class="muted" style="font-size:12px">' + (num((PRESETS()[it.preset] || {}).minimo) > 0 ? 'Preço mínimo: ' + brl(num(PRESETS()[it.preset].minimo)) + '/' + esc(it.unidade || 'un') : '') + '</span>') +
+      '<div class="item-foot">' + (pdt(it) ? '<span class="part-tag">Produto · pago antecipadamente</span>' + (num((PRESETS()[it.preset] || {}).rendimento) > 0 ? '<button class="linkbtn" type="button" data-act="rend">' + rendTxt(it) + '</button>' : '') :
+        TIPO().usaArea !== false ? '<label class="chk"><input type="checkbox" data-k="contaArea"' + (it.contaArea ? ' checked' : '') + '> Somar na área total</label>' : '<span class="muted" style="font-size:12px">' + (num((PRESETS()[it.preset] || {}).minimo) > 0 ? 'Preço mínimo: ' + brl(num(PRESETS()[it.preset].minimo)) + '/' + esc(it.unidade || 'un') : '') + '</span>') +
       '<span class="sub">Subtotal: <b data-sub="' + it.id + '">' + brl(num(it.qtd) * num(it.valor)) + '</b></span></div></div></div>';
   }).join('') || '<p class="sub" style="margin:0 0 12px">Nenhum item. Adicione abaixo.</p>';
+  $('#itens').insertAdjacentHTML('beforeend', avisoKit());
+}
+function pdt(it) { var p = PRESETS()[it.preset] || {}; return state.tipo === 'estoque' && (p.parte === 'produto' || it.parte === 'produto'); }
+function areaTotal() { return state.itens.reduce(function (s, it) { return s + (it.contaArea ? num(it.qtd) : 0); }, 0); }
+function rendQtd(it) { var r = num((PRESETS()[it.preset] || {}).rendimento), a = areaTotal(); return r > 0 && a > 0 ? Math.max(1, Math.ceil(a / r - 1e-9)) : 0; }
+function rendTxt(it) { var r = num((PRESETS()[it.preset] || {}).rendimento), q = rendQtd(it); return q ? 'calcular pela área: ' + f2(areaTotal()) + ' m² ÷ ' + f2(r) + ' m²/' + esc(it.unidade || 'un') + ' = ' + q : 'rende ' + f2(r) + ' m² por ' + esc(it.unidade || 'un'); }
+/* kit: Nanolux sem o kit inicial de aplicação */
+function avisoKit() {
+  if (state.tipo !== 'kit') return '';
+  var ps = PRESETS(), exige = state.itens.some(function (it) { return (ps[it.preset] || {}).exigeKit && num(it.qtd) > 0; }), tem = state.itens.some(function (it) { return (ps[it.preset] || {}).kitInicial; });
+  if (!exige || tem) return '';
+  var kid = Object.keys(ps).filter(function (k) { return ps[k].kitInicial; })[0];
+  return '<div class="verdict no" style="margin:4px 0 12px;font-size:12.5px">' + NX.IC.alerta + '<span>Na primeira compra de Nanolux, o <b>kit inicial de aplicação é obrigatório</b>. Se o aplicador já comprou o kit antes, ignore este aviso.' + (kid ? ' <button class="linkbtn" type="button" data-add="' + esc(kid) + '">Adicionar ' + esc(ps[kid].rotulo || 'kit inicial') + '</button>' : '') + '</span></div>';
 }
 function formasOpts(sel) { return C.FORMAS.map(function (f) { return '<option' + (f === sel ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join(''); }
+function condicoes() { return ((S.cfg && S.cfg.condicoes) || C.CONFIG_PADRAO.condicoes || []).filter(function (c) { return !c.tipos || !c.tipos.length || c.tipos.indexOf(state.tipo || 'final') >= 0; }); }
+function renderCond() {
+  var el = $('#condChips'); if (!el) return;
+  var cs = condicoes();
+  el.innerHTML = cs.length ? '<span class="muted">Condições prontas:</span>' + cs.map(function (c) { return '<button type="button" class="chip' + (String(state.pagResumo || '').trim() === String(c.resumo || '').trim() ? ' on' : '') + '" data-cond="' + esc(c.id) + '" title="' + esc(c.detalhe || '') + '">' + esc(c.nome) + '</button>'; }).join('') : '';
+}
+function aplicarCond(id) {
+  var c = condicoes().filter(function (x) { return x.id === id; })[0]; if (!c) return;
+  state.pagResumo = c.resumo || c.nome; state.pagDetalhe = c.detalhe || '';
+  if (c.formas && c.formas.length) state.simulacao = c.formas.map(function (f) { return { forma: f.forma, pct: String(f.pct).replace('.', ',') }; });
+  var r = $('[data-f="pagResumo"]'), d = $('[data-f="pagDetalhe"]'); if (r) r.value = state.pagResumo; if (d) d.value = state.pagDetalhe;
+  renderSim(); agendar(); NX.toast('Condição de pagamento: ' + c.nome);
+}
 function renderSim() {
+  renderCond();
   if (!state.simulacao || !state.simulacao.length) state.simulacao = [{ forma: 'PIX', pct: '100' }];
   $('#simRows').innerHTML = state.simulacao.map(function (p, i) {
     return '<div class="payrow" data-s="' + i + '"><select data-sk="forma">' + formasOpts(p.forma) + '</select><div class="pct-wrap"><input type="text" inputmode="decimal" data-sk="pct" value="' + esc(p.pct) + '"></div>' +
@@ -591,12 +636,28 @@ function faixaTxt(fx) { return fx.ate === '' ? 'acima de ' + f2(fx.de) + ' m²' 
 NX.faixaTxt = faixaTxt;
 /* "Regra: Cliente final · desconto de 5% até 10% → 8% da base líquida" */
 function regraTxt(a) {
+  if (a.modelo === 'excedente' && a.exc) {
+    var e = a.exc;
+    if (e.sub) return 'Abaixo do mínimo (subsídio da SOMMAR): ' + f2(e.pctMinimo) + '% sobre a base efetiva de ' + brl(e.base) + '. Não conta para o bônus do trimestre.';
+    return f2(e.pctMinimo) + '% sobre o mínimo (' + brl(e.minimoValor) + ') + ' + f2(e.zona.pct) + '% sobre o excedente (' + brl(e.excedente) + ') · zona <b>' + esc(e.zona.nome) + '</b>' + ' <a href="#/tabelas" class="opt">como funciona</a>';
+  }
   var r = a.regra || {}, tipos = S.cfg.tipos || {}, partes = [];
   partes.push(r.tipo && r.tipo !== '*' ? (tipos[r.tipo] || {}).curto || r.tipo : 'Todos os tipos');
   var de = num(r.descDe), ate = r.descAte === '' || r.descAte == null ? null : num(r.descAte);
   if (de > 0 || ate != null) partes.push('desconto ' + (de > 0 ? 'acima de ' + f2(de) + '%' : '') + (de > 0 && ate != null ? ' e ' : '') + (ate != null ? 'até ' + f2(ate) + '%' : ''));
   var pct = r.pct === '' || r.pct == null ? f2(a.comissaoPct) + '% (tabela de vigência)' : f2(num(r.pct)) + '%';
   return 'Regra' + (r.indice < 0 ? ' padrão' : '') + ': ' + esc(partes.join(' · ')) + ' → ' + pct + (a.baseCalculo === 'final' ? ' do valor final' : ' da base líquida');
+}
+/* zona do m² (modelo do representante): onde está e quanto falta para a próxima */
+function zonaHTML(a) {
+  var pf = NX.perfil(vendAtual()); if (pf.modelo !== 'excedente' || !a.exc) return '';
+  var e = a.exc, zs = ((pf.excedente || {}).zonas || []).slice().sort(function (x, y) { return num(x.de) - num(y.de); });
+  var un = a.usaArea ? '/m²' : '', ref = a.usaArea ? a.ref : a.minimoPedido;
+  var barra = '<div class="zonas">' + zs.map(function (z) { return '<span class="z z-' + esc(z.id) + (e.zona && e.zona.id === z.id ? ' on' : '') + '">' + esc(z.nome) + '<small>' + (num(z.de) > 0 ? '+' + f2(num(z.de)) + '%' : 'mínimo') + ' · ' + f2(num(z.pct)) + '%</small></span>'; }).join('') + '</div>';
+  var prox = e.sub ? zs[0] : zs.filter(function (z) { return num(z.de) > e.acima + 1e-9; })[0];
+  var txt = e.sub ? 'Abaixo do mínimo: comissão de ' + f2(e.pctMinimo) + '% sobre a base efetiva e o projeto não conta para o bônus.'
+    : 'Zona <b>' + esc(e.zona.nome) + '</b>: ' + (a.usaArea ? 'm² efetivo ' : 'pedido ') + f2(e.acima) + '% acima do mínimo.' + (prox ? ' Para a zona ' + esc(prox.nome) + ': a partir de <b>' + brl(ref * (1 + num(prox.de) / 100)) + un + '</b> efetivo.' : '');
+  return '<div class="zona-box">' + barra + '<div class="muted" style="font-size:12px;margin-top:6px">' + txt + '</div></div>';
 }
 function fmtDesc(v) { return state.descTipo === 'pct' ? String(Math.round(v * 10) / 10).replace('.', ',') + '%' : brl(v); }
 function calculadora() {
@@ -614,23 +675,29 @@ function calculadora() {
   var pctMostrado = NX.eDiretor() ? a.comissaoPct : a.comissaoPctExibido, baseMostrada = NX.eDiretor() || a.baseExibida === 'calculo' ? a.baseCalculo : a.baseExibida;
   $('#fin').innerHTML = (simulando ? '<div class="sim-tag">Valores com a simulação das barras</div>' : '') +
     '<div class="kv"><span>Valor total</span><b>' + brl(a.total) + '</b></div>' +
-    (a.usaArea ? '<div class="kv"><span>Custos fixos <small class="muted">(VT01 e itens fora da área + fixo)</small></span><b>− ' + brl(a.fixos) + '</b></div>' : '') +
+    (a.usaArea ? '<div class="kv"><span>Custos fixos <small class="muted">(VT01 e itens fora da área + fixo' + (a.produto > 0 ? '; o produto não entra' : '') + ')</small></span><b>− ' + brl(a.fixos - (a.deslocamento ? a.deslocamento.falta : 0)) + '</b></div>' : '') +
+    (a.deslocamento && a.deslocamento.falta > 0 ? '<div class="kv"><span>Deslocamento SOMMAR <small class="muted">(projeto abaixo de ' + f2(num(a.deslocamento.ateM2)) + ' m²' + (a.deslocamento.cobrado > 0 ? ', cobrado ' + brl(a.deslocamento.cobrado) : ', não cobrado') + ')</small></span><b>− ' + brl(a.deslocamento.falta) + '</b></div>' : '') +
     (a.desc > 0 ? '<div class="kv"><span>Desconto <small class="muted">(' + f2(a.descPct) + '%)</small></span><b>− ' + brl(a.desc) + '</b></div>' : '') +
     '<div class="kv"><span>Taxas da forma de pagamento</span><b>− ' + brl(a.taxas) + '</b></div>' +
     '<div class="kv"><span><b>Base líquida</b> <small class="muted">(total' + (a.usaArea ? ' − fixos' : '') + ' − desconto − taxas)</small></span><b>' + brl(a.baseLiquida) + '</b></div>' +
+    (a.exc ? (a.exc.repasse > 0 ? '<div class="kv"><span>Repasses <small class="muted">(frete, deslocamento)</small></span><b>− ' + brl(a.exc.repasse) + '</b></div>' : '') +
+      '<div class="kv"><span>' + f2(a.exc.pctMinimo) + '% sobre ' + (a.exc.sub ? 'a base efetiva' : 'o mínimo ' + brl(a.exc.minimoValor)) + '</span><b>' + brl(a.exc.parteMinimo) + '</b></div>' +
+      (a.exc.sub ? '' : '<div class="kv"><span>' + f2(a.exc.zona.pct) + '% sobre o excedente ' + brl(a.exc.excedente) + '</span><b>' + brl(a.exc.parteExcedente) + '</b></div>') : '') +
     '<div class="kv" style="font-size:14px"><span><b>' + (outro ? 'Comissão de ' + esc(vend.nome) : 'Sua comissão') + '</b> <small class="muted">(' + f2(pctMostrado) + '% ' + nomeBase(baseMostrada) + ')</small></span><b style="color:#126e64;font-size:16px">' + brl(a.comissao) + '</b></div>' +
     '<div class="regra-linha">' + regraTxt(a) + (NX.eDiretor() && a.baseExibida !== 'calculo' && Math.abs(a.comissaoPctExibido - a.comissaoPct) > 0.004 ? '<br>A pessoa vê: <b>' + f2(a.comissaoPctExibido) + '% ' + nomeBase(a.baseExibida) + '</b> (mesmo valor em R$).' : '') + '</div>' +
     '<div class="kv" style="font-size:12px;color:var(--muted)"><span>Valor final ao cliente</span><span>' + brl(a.final) + '</span></div>';
   var m2h = $('#m2h'), m2n = $('#m2nota'), v = $('#verdict'), temLimite = a.usaArea ? !!a.ref : a.minimoPedido > 0;
   if (a.usaArea) {
-    m2h.textContent = 'm² efetivo';
+    m2h.textContent = a.produto > 0 ? 'm² efetivo (produto + aplicação)' : 'm² efetivo';
     $('#m2v').textContent = temArea ? brl(a.m2ef) : '—';
     $('#m2r').innerHTML = temArea ? '<span class="m2-pair"><span>m² base<b>' + brl(a.baseM2) + '</b></span><span class="min">mínimo efetivo<br>autorizado<b>' + brl(a.ref) + '</b></span></span>' : '';
-    if (m2n) m2n.innerHTML = temArea ? '= (' + brl(a.total) + ' − ' + brl(a.fixos) + ' − ' + brl(a.desc) + ' − ' + brl(a.taxas) + ') ÷ ' + f2(a.area) + ' m²' + (a.faixa ? '<br>Faixa ' + faixaTxt(a.faixa) + ' · ' + esc(catNome(a.faixa.categoria)) + ' (tabela ' + esc(NX.perfil(vendAtual()).nome) + ')' : '') : '';
+    if (m2n) m2n.innerHTML = temArea ? '= (' + brl(a.total) + ' − ' + brl(a.fixos) + ' − ' + brl(a.desc) + ' − ' + brl(a.taxas) + ') ÷ ' + f2(a.area) + ' m²' + (a.faixa ? '<br>Faixa ' + faixaTxt(a.faixa) + ' · ' + esc(catNome(a.faixa.categoria)) + ' (tabela ' + esc(NX.perfil(vendAtual()).nome) + ')' : '') +
+      (a.reducaoMinimo > 0 ? '<br>Estoque aprovisionado: mínimo e base ' + f2(a.reducaoMinimo) + '% menores que a aplicação completa.' : '') + (a.deslocamento && a.deslocamento.falta > 0 ? '<br>Inclui ' + brl(a.deslocamento.falta) + ' de deslocamento não cobrado.' : '') : '';
     if (!temArea) v.innerHTML = '<div class="verdict ok" style="background:var(--soft);color:var(--muted)">Adicione um item que some na área total para calcular o m² efetivo.</div>';
     else if (!a.ref) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Sem valor de referência cadastrado para este produto.</span></div>';
     else if (a.precisaAutorizacao) v.innerHTML = '<div class="verdict no">' + NX.IC.alerta + '<span>m² efetivo abaixo do mínimo: <b>este valor precisa de autorização da Diretoria</b> para ser ofertado ao cliente.</span></div>';
     else v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Acima do mínimo — pode ofertar sem autorização.</span></div>';
+    if (temArea && a.ref) v.innerHTML += zonaHTML(a);
   } else {
     m2h.textContent = 'Preço mínimo do pedido';
     $('#m2v').textContent = brl(a.recebe);
@@ -639,6 +706,7 @@ function calculadora() {
     if (!a.minimoPedido) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Nenhum produto com preço mínimo cadastrado.</span></div>';
     else if (a.precisaAutorizacao) v.innerHTML = '<div class="verdict no">' + NX.IC.alerta + '<span>Abaixo do preço mínimo: <b>este valor precisa de autorização da Diretoria</b> para ser ofertado.</span></div>';
     else v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Acima do preço mínimo — pode ofertar sem autorização.</span></div>';
+    if (a.minimoPedido > 0) v.innerHTML += zonaHTML(a);
   }
   $('#simBar').hidden = !simulando;
   var areaItens = a.usaArea ? state.itens.filter(function (it) { return it.contaArea; }) : [];
@@ -655,7 +723,9 @@ function calculadora() {
   var sa = $('#slApl'); sa.hidden = sim.preco == null || Math.abs(p - aplicado) < 0.005; sa.textContent = 'Aplicar ' + brl(p) + '/m²';
   var mt = $('#minTxt'), mb = $('#minApl');
   var bt = $('#baseTxt'), bb = $('#baseApl');
-  bt.innerHTML = a.baseM2 ? 'm² base' + (a.faixa && a.faixa.base ? ' da faixa' : '') + ': <b>' + brl(a.baseM2) + '/m²</b>' : ''; bb.hidden = !a.baseM2 || Math.abs(aplicado - a.baseM2) < 0.005; bb.dataset.v = a.baseM2;
+  /* estoque: o m² base é tudo incluído; a aplicação fica com o m² base menos o produto por m² */
+  var baseApl = a.produto > 0 && a.area > 0 ? Math.max(0, Math.round((a.baseM2 - a.produto / a.area) * 100) / 100) : a.baseM2;
+  bt.innerHTML = a.baseM2 ? 'm² base' + (a.faixa && a.faixa.base ? ' da faixa' : '') + (a.produto > 0 ? ' (tudo incluído)' : '') + ': <b>' + brl(a.baseM2) + '/m²</b>' + (a.produto > 0 ? ' → aplicação ' + brl(baseApl) + '/m²' : '') : ''; bb.hidden = !a.baseM2 || Math.abs(aplicado - baseApl) < 0.005; bb.dataset.v = baseApl;
   if (min != null) { mt.innerHTML = 'Mínimo sem autorização: <b>' + brl(min) + '/m²</b>'; mb.hidden = Math.abs(aplicado - min) < 0.005 && sim.preco == null; mb.dataset.v = min; }
   else { mt.textContent = a.ref ? 'Nem com m² alto sai da autorização: revise o desconto ou a forma de pagamento.' : ''; mb.hidden = true; }
   }
@@ -702,7 +772,7 @@ function ligar(view) {
   form.addEventListener('input', function (e) {
     sim = { preco: null, desc: null };
     var t = e.target, f = t.dataset.f, k = t.dataset.k;
-    if (f) { state[f] = t.value; if (f === 'cliente') { sug.i = -1; mostrarSug(); marcaLigado(); } agendar(); return; }
+    if (f) { state[f] = t.value; if (f === 'cliente') { sug.i = -1; mostrarSug(); marcaLigado(); } if (f === 'categoria') renderMateriais(); agendar(); return; }
     if (t.dataset.turno) { state.turnos = $$('[data-turno]', form).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.turno; }); agendar(); return; }
     if (k) {
       var it = state.itens[+t.closest('.item').dataset.i];
@@ -724,7 +794,7 @@ function ligar(view) {
   $('#cliSug', view).addEventListener('mousedown', function (e) { var it = e.target.closest('[data-si]'); if (!it) return; e.preventDefault(); escolherSug(+it.dataset.si); });
   form.addEventListener('change', function (e) {
     var t = e.target;
-    if (t.dataset.k === 'qtd' || t.dataset.k === 'valor') { var it = state.itens[+t.closest('.item').dataset.i]; if (String(t.value).trim()) { it[t.dataset.k] = t.value = f2(num(t.value)); agendar(); } }
+    if (t.dataset.k === 'qtd' || t.dataset.k === 'valor') { var it = state.itens[+t.closest('.item').dataset.i]; if (String(t.value).trim()) { it[t.dataset.k] = t.value = f2(num(t.value)); agendar(); } if (t.dataset.k === 'qtd' && (state.tipo === 'kit' || state.tipo === 'estoque')) renderItens(); }
     if (t.dataset.f === 'cliente' || t.dataset.f === 'telefone') { renderAnteriores(); checarCliente(); }
     if (t.dataset.f === 'descValor' && String(t.value).trim()) { state.descValor = t.value = state.descTipo === 'pct' ? String(num(t.value)).replace('.', ',') : f2(num(t.value)); agendar(); }
   });
@@ -746,6 +816,7 @@ function ligar(view) {
     else if (act === 'up' && i > 0) arr.splice(i - 1, 0, arr.splice(i, 1)[0]);
     else if (act === 'down' && i < arr.length - 1) arr.splice(i + 1, 0, arr.splice(i, 1)[0]);
     else if (act === 'rdesc') { var p = PRESETS()[arr[i].preset]; if (p && p.desc) arr[i].desc = p.desc; }
+    else if (act === 'rend') { var q = rendQtd(arr[i]); if (!q) { NX.toast('Informe a área da aplicação primeiro.', true); return; } arr[i].qtd = f2(q); NX.toast('Quantidade calculada pela área: ' + f2(q) + ' ' + (arr[i].unidade || '')); }
     renderItens(); agendar();
   });
   var calcEl = $('#calc', view);
@@ -769,11 +840,14 @@ function ligar(view) {
     else if (b.id === 'sdApl') { definirDesconto(sim.desc); sim.desc = null; agendar(); NX.toast('Desconto aplicado ao orçamento'); }
     else if (b.id === 'simTudo') { if (sim.preco != null) definirPrecoArea(sim.preco); if (sim.desc != null) definirDesconto(sim.desc); sim = { preco: null, desc: null }; agendar(); NX.toast('Simulação aplicada ao orçamento'); }
     else if (b.id === 'simReset') { sim = { preco: null, desc: null }; calculadora(); }
+    else if (b.dataset.cond) aplicarCond(b.dataset.cond);
     else if (b.id === 'simComoPdf') { state.simulacao = [{ forma: b.dataset.forma, pct: '100' }]; renderSim(); agendar(); NX.toast('Simulação ajustada para ' + b.dataset.forma); }
     else if (b.id === 'simPag') {
       var a = C.analise(state, S.cfg);
       state.pagResumo = a.pagamentos.map(function (p) { return (state.simulacao.length > 1 ? String(p.pct).replace('.', ',') + '% ' : '') + p.forma; }).join(' + ');
-      state.pagDetalhe = a.pagamentos.map(function (p) { return p.forma + ': ' + brl(p.valor); }).join(' · ') + '.';
+      state.pagDetalhe = a.pagamentos.map(function (p) { return p.forma + ': ' + brl(p.valor); }).join(' · ') + '.' +
+        (a.pagamentos.some(function (p) { return /^Cart/.test(p.forma); }) ? ' O pagamento no cartão é feito antes, no ato da marcação do serviço.' : '') +
+        (eEstoque() ? ' Produto Nanolux (' + brl(a.produto) + '): antecipado na confirmação do pedido, pelas regras de importação.' : '');
       $('[data-f="pagResumo"]').value = state.pagResumo; $('[data-f="pagDetalhe"]').value = state.pagDetalhe; agendar();
       NX.toast('Condição de pagamento atualizada no PDF');
     }
@@ -997,7 +1071,7 @@ async function baixarPDF(completo) {
         var m = (S.materiais || []).filter(function (x) { return x.id === ids[i]; })[0];
         $('#ovtxt').textContent = 'Baixando ' + (m ? '“' + m.nome + '”' : 'material') + ' (' + (i + 1) + ' de ' + ids.length + ')…';
         var src = await L.PDFDocument.load(await bytesMaterial(ids[i]), { ignoreEncryption: true });
-        (await out.copyPages(src, src.getPageIndices())).forEach(function (pg) { out.addPage(pg); });
+        await anexarPaginas(L, out, src);
       }
       $('#ovtxt').textContent = 'Montando o PDF completo…';
       var orc = await L.PDFDocument.load(pdf.output('arraybuffer'));
@@ -1020,18 +1094,53 @@ async function baixarPDF(completo) {
 }
 P.baixarPDF = baixarPDF;
 
+/* todas as páginas do PDF completo no tamanho do orçamento (720 × 405 pt): páginas de outro tamanho ou girada
+   são reduzidas proporcionalmente e centralizadas, sem cortar nada */
+var PW = 720, PH = 405;
+async function anexarPaginas(L, out, src) {
+  var n = src.getPageCount();
+  for (var i = 0; i < n; i++) {
+    var pg = src.getPage(i), cb = pg.getCropBox(), rot = (((pg.getRotation().angle || 0) % 360) + 360) % 360;
+    var rw = rot % 180 ? cb.height : cb.width, rh = rot % 180 ? cb.width : cb.height;
+    if (!rot && Math.abs(rw - PW) < 1 && Math.abs(rh - PH) < 1) { out.addPage((await out.copyPages(src, [i]))[0]); continue; }
+    var e;
+    try { e = await out.embedPage(pg, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }); }
+    catch (err) { console.warn('página ' + (i + 1) + ' sem ajuste de tamanho', err); out.addPage((await out.copyPages(src, [i]))[0]); continue; }
+    var sc = Math.min(PW / rw, PH / rh), dw = rw * sc, dh = rh * sc, bx = (PW - dw) / 2, by = (PH - dh) / 2;
+    var np = out.addPage([PW, PH]), o = { xScale: sc, yScale: sc };
+    if (rot === 90) { o.x = bx; o.y = by + dh; o.rotate = L.degrees(-90); }
+    else if (rot === 180) { o.x = bx + dw; o.y = by + dh; o.rotate = L.degrees(180); }
+    else if (rot === 270) { o.x = bx + dw; o.y = by; o.rotate = L.degrees(90); }
+    else { o.x = bx; o.y = by; }
+    np.drawPage(e, o);
+  }
+}
+P.anexarPaginas = anexarPaginas;
 /* quadro "PDF completo": capa + materiais */
 function renderMateriais() {
   var box = $('#matBox'); if (!box) return;
   var ms = (S.materiais || []).filter(function (m) { return m.ativo !== false; }), capas = ms.filter(function (m) { return m.tipo === 'capa'; }), mats = ms.filter(function (m) { return m.tipo !== 'capa'; });
   var sel = state.materiaisSel || [], tam = function (m) { return m.tamanho ? (m.tamanho > 1048576 ? NX.f2(m.tamanho / 1048576) + ' MB' : Math.max(1, Math.round(m.tamanho / 1024)) + ' KB') : ''; };
   box.innerHTML = '<label class="f">Capa<select id="capaSel"><option value="">Sem capa</option>' + capas.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === state.capaId ? ' selected' : '') + '>' + esc(m.nome) + '</option>'; }).join('') + '</select></label>' +
-    '<div class="f" style="margin-top:12px">Materiais <span class="hint">(entram na ordem definida pela Diretoria)</span></div>' +
-    (mats.length ? '<div class="mat-list">' + mats.map(function (m) {
-      return '<label class="mat-it"><input type="checkbox" data-mat="' + esc(m.id) + '"' + (sel.indexOf(m.id) >= 0 ? ' checked' : '') + '><span>' + esc(m.nome) + '</span><small>' + (m.paginas ? m.paginas + ' pág. · ' : '') + tam(m) + '</small></label>';
-    }).join('') + '</div>' : '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Nenhum material cadastrado ainda.</p>') +
+    '<div class="f" style="margin-top:12px">Materiais <span class="hint">(escolha a opção de cada espaço; entram na ordem definida pela Diretoria)</span></div>' +
+    (mats.length ? gruposMat(mats).map(function (g) {
+      return '<div class="mat-g">' + (g.nome ? '<div class="mat-gh">' + esc(g.nome) + (g.sugerido ? ' <span class="tag ok">sugerido</span>' : '') + '</div>' : '') + '<div class="mat-list">' + g.itens.map(function (m) {
+        return '<label class="mat-it"><input type="checkbox" data-mat="' + esc(m.id) + '"' + (sel.indexOf(m.id) >= 0 ? ' checked' : '') + '><span>' + esc(m.nome) + '</span><small>' + (m.paginas ? m.paginas + ' pág. · ' : '') + tam(m) + '</small></label>';
+      }).join('') + '</div></div>';
+    }).join('') : '<p class="muted" style="margin:6px 0 0;font-size:12.5px">Nenhum material cadastrado ainda.</p>') +
     '<p class="muted" id="matOrdem" style="font-size:12.5px;margin:10px 0 0"></p>';
   ordemTxt();
+}
+/* materiais agrupados pelos espaços da Diretoria; "sugerido" = espaço ligado à categoria ou ao tipo do orçamento */
+function gruposMat(mats) {
+  var esps = (S.cfg.materiaisEspacos || []), ids = esps.map(function (x) { return x.id; }), usa = TIPO().usaArea !== false, out = [];
+  esps.forEach(function (x) {
+    var l = mats.filter(function (m) { return m.espaco === x.id; });
+    if (l.length) out.push({ nome: x.nome, itens: l, sugerido: (usa && x.categoria && x.categoria === state.categoria) || (x.tipo && x.tipo === state.tipo) });
+  });
+  var soltos = mats.filter(function (m) { return !m.espaco || ids.indexOf(m.espaco) < 0; });
+  if (soltos.length) out.push({ nome: out.length ? 'Outros materiais' : '', itens: soltos });
+  return out;
 }
 function ordemTxt() {
   var el = $('#matOrdem'); if (!el) return;

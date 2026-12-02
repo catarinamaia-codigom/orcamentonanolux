@@ -76,7 +76,8 @@ NX.paginas.tabelas = function (view) {
         '<div class="chips" id="tFiltro" style="margin-bottom:10px"></div><div id="tProd"></div><button class="btn add small" id="tProdAdd" type="button" style="margin-top:10px">+ Produto</button>', true) +
       '<div class="perfil-bar card"><div><b>Tabelas do perfil</b><span class="muted">As faixas de m² e as regras de comissão abaixo são de um perfil. Cada pessoa usa o perfil escolhido na Diretoria → Usuários.</span></div><div class="seg" id="tPerfis"></div></div>' +
       dobra('m2', 'm² base e mínimo por faixa de área', '<span class="pnome"></span>', '<div id="tM2"></div>', true) +
-      dobra('comissao', 'Regras de comissão', '<span class="pnome"></span>', '<div id="tCom"></div>', true) +
+      dobra('comissao', 'Comissão, deslocamento e bônus', '<span class="pnome"></span>', '<div id="tCom"></div>', true) +
+      dobra('previa', 'O que a pessoa lê', '<span class="pnome"></span> · explicações da página Tabelas (com os valores atuais)', '<div id="tPrevia"></div>', false) +
       dobra('taxas', 'Taxas das formas de pagamento e % padrão de comissão', 'com vigência por data',
         '<p class="muted tb-p">As taxas incidem sobre o valor pago em cada forma (ex.: 50% no PIX e 50% em 12x → a taxa de 12x incide só sobre os 50%). Cada tabela vale <b>a partir da data</b> indicada até a véspera da próxima. Orçamentos usam a tabela da data de emissão; faturamentos usam a da <b>data de cada pagamento</b>. A “% padrão” é usada pelas regras de comissão com a % em branco.</p>' +
         '<div class="grid" style="margin-bottom:12px"><label class="f full">Cartão parcelado<select id="dModo"><option value="integral">Comissão integral (mês seguinte à 1ª parcela)</option><option value="parcelas">Dividida pelos meses das parcelas</option></select></label></div>' +
@@ -105,6 +106,7 @@ function desenharTipos() {
       '<label class="f">Nome<input type="text" data-tf="nome" value="' + esc(t.nome) + '"></label><label class="f">Nome curto<input type="text" data-tf="curto" value="' + esc(t.curto) + '"></label>' +
       '<label class="f full">O que é <span class="hint">(aparece no cartão de escolha da proposta)</span><textarea data-tf="desc" rows="2">' + esc(t.desc) + '</textarea></label>' +
       '<label class="f">Rótulo do prazo no PDF<input type="text" data-tf="rotuloPrazo" value="' + esc(t.rotuloPrazo) + '"></label><label class="f">Rótulo curto (pág. 2)<input type="text" data-tf="rotuloPrazoCurto" value="' + esc(t.rotuloPrazoCurto) + '"></label>' +
+      (k === 'estoque' ? '<label class="f">m² mínimo e base menores em <span class="hint">(% sobre a aplicação completa)</span><input type="text" inputmode="decimal" data-tf="reducaoMinimo" value="' + f2(num(t.reducaoMinimo)) + '"></label><p class="muted" style="margin:0;font-size:12.5px;align-self:end">O estoque aprovisionado é por m² (produto + aplicação). O produto é pago antecipadamente e não conta como custo fixo.</p>' : '') +
       (final ? '<p class="muted full" style="margin:0;font-size:12.5px">Os textos do projeto para cliente final são os <b>Textos padrão da proposta</b> (Diretoria).</p>' :
         '<label class="f full">Texto de apresentação<textarea data-tt="intro" rows="3">' + esc(tx.intro || '') + '</textarea></label>' +
         '<label class="f">Prazo padrão<input type="text" data-tt="prazo" value="' + esc(tx.prazo || '') + '"></label><label class="f">Execução / entrega<input type="text" data-tt="execucao" value="' + esc(tx.execucao || '') + '"></label>' +
@@ -116,7 +118,7 @@ function desenharTipos() {
 function lerTipos() {
   $$('#tTipos [data-tk]').forEach(function (el) {
     var t = cfg.tipos[el.dataset.tk];
-    $$('[data-tf]', el).forEach(function (i) { t[i.dataset.tf] = i.value.trim(); });
+    $$('[data-tf]', el).forEach(function (i) { t[i.dataset.tf] = i.dataset.tf === 'reducaoMinimo' ? num(i.value) : i.value.trim(); });
     t.textos = t.textos || {};
     $$('[data-tt]', el).forEach(function (i) { t.textos[i.dataset.tt] = i.value.trim(); });
   });
@@ -126,7 +128,7 @@ function lerTipos() {
 function desenharProdutos() {
   $('#tFiltro').innerHTML = ['todos'].concat(C.TIPOS).map(function (k) { return '<button type="button" class="chip' + (filtroTipo === k ? ' on' : '') + '" data-ft="' + k + '">' + (k === 'todos' ? 'Todos' : esc(curtoTipo(k, cfg))) + '</button>'; }).join('');
   var ks = Object.keys(cfg.produtos).filter(function (k) { return filtroTipo === 'todos' || C.tiposDoProduto(cfg.produtos[k], k).indexOf(filtroTipo) >= 0; });
-  $('#tProd').innerHTML = '<div class="tbl-wrap"><table class="t prod-tbl"><thead><tr><th>Produto / serviço</th><th>Unid.</th><th title="Preço que entra no orçamento. Em produto por m², é o m² base.">Preço padrão<br><small>(m² base)</small></th><th title="Projeto por m²: menor m² efetivo que pode ser ofertado sem autorização">m² mínimo efetivo<br><small>autorizado</small></th><th title="Kit e estoque: preço mínimo por unidade sem autorização">Mínimo/un.</th><th title="Soma na área total (preço por m²)">Soma área</th><th>Tipos</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
+  $('#tProd').innerHTML = '<div class="tbl-wrap"><table class="t prod-tbl"><thead><tr><th>Produto / serviço</th><th>Unid.</th><th title="Preço que entra no orçamento. Em produto por m², é o m² base.">Preço padrão<br><small>(m² base)</small></th><th title="Projeto por m²: menor m² efetivo que pode ser ofertado sem autorização">m² mínimo efetivo<br><small>autorizado</small></th><th title="Kit e estoque: preço mínimo por unidade sem autorização">Mínimo/un.</th><th title="Soma na área total (preço por m²)">Soma área</th><th>Tipos</th><th title="Como o item entra no cálculo">Função</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
     var p = cfg.produtos[k], ts = C.tiposDoProduto(p, k);
     return '<tr data-pk="' + esc(k) + '"><td style="min-width:200px"><input type="text" data-pf="nome" value="' + esc(p.nome || p.rotulo || '') + '" placeholder="' + (k === 'outro' ? '(em branco: personalizado)' : '') + '"><textarea data-pf="desc" rows="2" style="margin-top:6px;font-size:12.5px;min-height:0" placeholder="Descrição padrão">' + esc(p.desc || '') + '</textarea></td>' +
       '<td style="width:84px"><input type="text" list="unidades" data-pf="unidade" value="' + esc(p.unidade || '') + '"></td>' +
@@ -135,15 +137,26 @@ function desenharProdutos() {
       '<td style="width:96px"><input type="text" inputmode="decimal" data-pf="minimo" value="' + f2(num(p.minimo)) + '"></td>' +
       '<td style="width:62px;text-align:center"><input type="checkbox" data-pf="contaArea"' + (p.contaArea ? ' checked' : '') + ' class="ck"></td>' +
       '<td style="width:150px"><div class="tchips">' + C.TIPOS.map(function (t) { return '<label class="chk sm"><input type="checkbox" data-ptipo="' + t + '"' + (ts.indexOf(t) >= 0 ? ' checked' : '') + '> ' + esc(curtoTipo(t, cfg)) + '</label>'; }).join('') + '</div></td>' +
+      '<td style="width:150px"><select data-pf="funcao">' + FUNCOES.map(function (f) { return '<option value="' + f[0] + '"' + (funcaoDe(p) === f[0] ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select>' +
+        '<label class="rend" title="Estoque: quantos m² cada unidade rende (para calcular a quantidade pela área)">rende <input type="text" inputmode="decimal" data-pf="rendimento" value="' + (num(p.rendimento) ? f2(num(p.rendimento)) : '') + '" placeholder="—"> m²/un</label></td>' +
       '<td style="width:40px"><button class="ibtn del" type="button" data-pdel="' + esc(k) + '" title="Remover">✕</button></td></tr>';
   }).join('') + '</tbody></table></div>' + (ks.length ? '' : '<p class="muted">Nenhum produto neste tipo.</p>');
 }
+/* função do item no cálculo (uma por produto) */
+var FUNCOES = [['', 'Normal'], ['produto', 'Produto antecipado (estoque)'], ['deslocamento', 'Deslocamento (repasse)'], ['repasse', 'Repasse, sem comissão'], ['kitInicial', 'Kit inicial obrigatório'], ['exigeKit', 'Nanolux (exige kit inicial)']];
+function funcaoDe(p) { return p.parte === 'produto' ? 'produto' : p.deslocamento ? 'deslocamento' : p.kitInicial ? 'kitInicial' : p.exigeKit ? 'exigeKit' : p.repasse ? 'repasse' : ''; }
 function lerProdutos() {
   $$('#tProd tr[data-pk]').forEach(function (tr) {
     var k = tr.dataset.pk, g = function (f) { return $('[data-pf="' + f + '"]', tr); }, nome = g('nome').value.trim();
     var tipos = $$('[data-ptipo]', tr).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.ptipo; });
-    cfg.produtos[k] = { rotulo: nome || (k === 'outro' ? 'Outro (personalizado)' : 'Produto'), nome: nome, desc: g('desc').value.trim(), unidade: g('unidade').value.trim() || 'un',
-      valor: num(g('valor').value), ref: num(g('ref').value), minimo: num(g('minimo').value), contaArea: g('contaArea').checked, tipos: tipos.length ? tipos : ['final'] };
+    /* mantém os outros campos do produto (rendimento, versão…); só a função é reescrita */
+    var o = JSON.parse(JSON.stringify(cfg.produtos[k] || {})), fn = g('funcao') ? g('funcao').value : funcaoDe(o);
+    ['parte', 'deslocamento', 'repasse', 'kitInicial', 'exigeKit'].forEach(function (f) { delete o[f]; });
+    if (fn === 'produto') o.parte = 'produto'; else if (fn === 'deslocamento') { o.deslocamento = true; o.repasse = true; } else if (fn) o[fn] = true;
+    var rd = g('rendimento') ? num(g('rendimento').value) : num(o.rendimento); if (rd > 0) o.rendimento = rd; else delete o.rendimento;
+    o.rotulo = nome || (k === 'outro' ? 'Outro (personalizado)' : 'Produto'); o.nome = nome; o.desc = g('desc').value.trim(); o.unidade = g('unidade').value.trim() || 'un';
+    o.valor = num(g('valor').value); o.ref = num(g('ref').value); o.minimo = num(g('minimo').value); o.contaArea = g('contaArea').checked; o.tipos = tipos.length ? tipos : ['final'];
+    cfg.produtos[k] = o;
   });
 }
 
@@ -151,7 +164,13 @@ function lerProdutos() {
 function desenharPerfis() {
   $('#tPerfis').innerHTML = Object.keys(cfg.perfis).map(function (k) { return '<button type="button" data-perfil="' + k + '" class="' + (k === perfilSel ? 'on' : '') + '">' + esc(cfg.perfis[k].nome || k) + '</button>'; }).join('');
   $$('.pnome').forEach(function (e) { e.textContent = '· ' + (cfg.perfis[perfilSel].nome || perfilSel); });
-  desenharM2(); desenharCom();
+  desenharM2(); desenharCom(); previa();
+}
+function blocosHTML(bs) { return bs.map(function (b) { return '<div class="exp-bloco" id="exp-' + b.id + '"><h3>' + esc(b.titulo) + '</h3>' + b.html + '</div>'; }).join(''); }
+function previa() {
+  var el = $('#tPrevia'); if (!el) return;
+  try { lerExc(); lerProdutos(); lerTipos(); var c2 = C.mesclar(cfg), pf = C.perfilDe(c2, { perfil: perfilSel }); el.innerHTML = blocosHTML(NX.explicacoes(pf, c2, pf.tipos)) || '<p class="muted">Nada a explicar neste perfil.</p>'; }
+  catch (e) { el.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; }
 }
 function desenharM2() {
   var p = cfg.perfis[perfilSel], cats = cfg.categorias, nano = cfg.produtos.nanolux;
@@ -193,31 +212,76 @@ function testeM2() {
   var pb = num((cfg.produtos.nanolux || {}).valor);
   el.innerHTML = v > 0 ? 'm² base <b>' + brl(b || pb) + '</b>' + (b ? '' : ' <span class="muted">(preço padrão)</span>') + ' · m² mínimo efetivo autorizado <b>' + brl(v) + '</b> <span class="muted">(faixa ' + NX.faixaTxt(fx) + ')</span>' : '<span class="muted">sem valor nesta faixa: vale o m² mínimo da Tabela de preços</span>';
 }
+function zonaLinha(z) {
+  return '<div class="zn-row" data-zid="' + esc(z.id) + '"><span class="zn-dot z-' + esc(z.id) + '"></span><input type="text" data-zf="nome" value="' + esc(z.nome) + '" style="max-width:170px">' +
+    '<label class="rg-f">a partir de<span><input type="text" inputmode="decimal" data-zf="de" value="' + f2(num(z.de)) + '"' + (z.id === 'ruim' ? ' disabled title="Começa no mínimo"' : '') + '>% acima do mínimo</span></label>' +
+    '<label class="rg-f">comissão sobre o excedente<span><input type="text" inputmode="decimal" data-zf="pct" value="' + f2(num(z.pct)) + '">%</span></label></div>';
+}
+function bonusLinha(f, i) {
+  return '<tr data-bi="' + i + '"><td><span class="inline" style="gap:4px">a partir de <input type="text" inputmode="decimal" data-bf="m2" value="' + f2(num(f.m2)) + '" style="width:80px"> m²</span></td>' +
+    ['otima', 'ok', 'ruim'].map(function (z) { return '<td><input type="text" inputmode="decimal" data-bf="' + z + '" value="' + (num(f[z]) ? f2(num(f[z])) : '') + '" placeholder="0,00"></td>'; }).join('') +
+    '<td style="width:40px"><button class="ibtn del" type="button" data-bdel="' + i + '" title="Remover">✕</button></td></tr>';
+}
+function desenharExc(p) {
+  var ex = p.excedente || JSON.parse(JSON.stringify(C.CONFIG_PADRAO.perfis.representante.excedente)), dsl = p.deslocamento || { ativo: false, ateM2: 120, custo: 600 }, bo = p.bonus || { ativo: false, faixas: [] };
+  var zn = {}; (ex.zonas || []).forEach(function (z) { zn[z.id] = z.nome; });
+  return '<div class="grid" style="margin-bottom:10px"><label class="f">Modelo de comissão<select id="cModelo"><option value="excedente"' + (p.modelo === 'excedente' ? ' selected' : '') + '>% sobre o mínimo + % sobre o excedente (zonas)</option><option value="regras"' + (p.modelo !== 'excedente' ? ' selected' : '') + '>Regras por tipo e desconto</option></select></label>' +
+      '<p class="muted" style="margin:0;font-size:12.5px;align-self:end">Pessoas com regras próprias (Diretoria → Usuários) usam as regras delas.</p></div>' +
+    '<div id="cExc"' + (p.modelo === 'excedente' ? '' : ' hidden') + '>' +
+      '<div class="com-how"><p><b>Comissão = ' + '<input type="text" inputmode="decimal" id="cPctMin" value="' + f2(num(ex.pctMinimo)) + '" style="width:64px;display:inline-block"> % sobre o valor mínimo</b> (m² mínimo efetivo × área; em kit, a soma dos mínimos) <b>+ a % da zona sobre o que passar do mínimo</b>. Abaixo do mínimo (subsídio), só a % fixa sobre o valor efetivo.</p></div>' +
+      '<div id="cZonas">' + (ex.zonas || []).map(zonaLinha).join('') + '</div>' +
+      '<div class="sub-sec"><b>Deslocamento em projetos pequenos</b><div class="grid" style="margin-top:8px"><label class="chk full"><input type="checkbox" id="cDslOn"' + (dsl.ativo ? ' checked' : '') + '> Descontar do m² efetivo o deslocamento não cobrado</label>' +
+        '<label class="f">Projetos abaixo de (m²)<input type="text" inputmode="decimal" id="cDslM2" value="' + f2(num(dsl.ateM2)) + '"></label><label class="f">Custo do deslocamento (R$)<input type="text" inputmode="decimal" id="cDslR" value="' + f2(num(dsl.custo)) + '"></label></div></div>' +
+      '<div class="sub-sec"><b>Bônus do trimestre</b> <span class="muted">(m² faturados no trimestre, sem projetos subsidiados, × zona média)</span><label class="chk" style="margin:8px 0"><input type="checkbox" id="cBonOn"' + (bo.ativo ? ' checked' : '') + '> Mostrar e calcular o bônus para este perfil</label>' +
+        '<div class="tbl-wrap"><table class="t"><thead><tr><th>m² no trimestre</th><th>Zona ' + esc(zn.otima || 'Ótima') + ' (R$)</th><th>Zona ' + esc(zn.ok || 'Ok') + ' (R$)</th><th>Zona ' + esc(zn.ruim || 'Ruim') + ' (R$)</th><th></th></tr></thead><tbody id="cBon">' +
+        (bo.faixas || []).map(bonusLinha).join('') + '</tbody></table></div><button class="btn add small" id="cBonAdd" type="button" style="margin-top:8px">+ Faixa de bônus</button></div>' +
+    '</div>';
+}
+function lerExc() {
+  var p = cfg.perfis[perfilSel]; if (!$('#cModelo')) return;
+  p.modelo = $('#cModelo').value;
+  var ex = p.excedente || JSON.parse(JSON.stringify(C.CONFIG_PADRAO.perfis.representante.excedente));
+  ex.pctMinimo = num($('#cPctMin').value);
+  ex.zonas = $$('#cZonas [data-zid]').map(function (r) { var g = function (k) { return $('[data-zf="' + k + '"]', r).value; }; return { id: r.dataset.zid, nome: g('nome').trim() || r.dataset.zid, de: r.dataset.zid === 'ruim' ? 0 : num(g('de')), pct: num(g('pct')) }; });
+  p.excedente = ex;
+  p.deslocamento = { ativo: $('#cDslOn').checked, ateM2: num($('#cDslM2').value), custo: num($('#cDslR').value) };
+  p.bonus = { ativo: $('#cBonOn').checked, faixas: $$('#cBon tr[data-bi]').map(function (tr) { var o = {}; $$('[data-bf]', tr).forEach(function (i) { o[i.dataset.bf] = num(i.value); }); return o; }).filter(function (f) { return f.m2 > 0; }) };
+}
 function desenharCom() {
   var p = cfg.perfis[perfilSel], pctTab = C.pctComissao(cfg, NX.hoje()), proprios = S.users.filter(function (u) { return u.comissaoPropria && (u.perfil || (u.papel === 'representante' ? 'representante' : 'vendedor')) === perfilSel; });
-  $('#tCom').innerHTML = '<div class="com-how"><p><b>Como funciona:</b> vale a <b>primeira regra da lista</b> que combina com o tipo do orçamento e com o desconto concedido (em % do valor total). ' +
+  $('#tCom').innerHTML = desenharExc(p) + '<div id="cRegras"' + (p.modelo === 'excedente' ? ' hidden' : '') + '><div class="com-how"><p><b>Como funciona:</b> vale a <b>primeira regra da lista</b> que combina com o tipo do orçamento e com o desconto concedido (em % do valor total). ' +
       'Comissão em branco = usa a % padrão da tabela de vigência (hoje <b>' + f2(pctTab) + '%</b>).</p>' +
       '<p><b>Base líquida</b> = valor total − custos fixos − desconto − taxas da forma de pagamento. <b>Valor final</b> = o que o cliente paga (já com desconto, antes das taxas).</p></div>' +
-    '<div id="rgBox">' + R.html(p.regras) + '</div>' +
+    '<div id="rgBox">' + R.html(p.regras) + '</div></div>' +
     '<div class="grid" style="margin-top:14px"><label class="f">% que a pessoa vê<select id="cBaseEx"><option value="calculo">A mesma % do cálculo</option><option value="liquida">Convertida para a base líquida</option><option value="final">Convertida para o valor final</option></select></label>' +
       '<p class="muted" style="margin:0;font-size:12.5px;align-self:end">O valor em R$ é sempre o mesmo. Ex.: 4% do valor final pode aparecer para a pessoa como ~5% da base líquida. A Diretoria sempre vê a % do cálculo.</p></div>' +
     '<div class="com-sim"><b>Simular:</b> <select id="csTipo">' + C.TIPOS.map(function (t) { return '<option value="' + t + '">' + esc(curtoTipo(t, cfg)) + '</option>'; }).join('') + '</select>' +
-      ' valor total <input type="text" inputmode="decimal" id="csTot" value="10.000,00" style="width:110px"> desconto <input type="text" inputmode="decimal" id="csDesc" value="5" style="width:56px">% em <select id="csForma">' + C.FORMAS.map(function (f) { return '<option' + (f === 'PIX' ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' +
+      ' valor total <input type="text" inputmode="decimal" id="csTot" value="40.000,00" style="width:110px"> em <input type="text" inputmode="decimal" id="csArea" value="100" style="width:60px" title="Área (projeto por m²)"> m², desconto <input type="text" inputmode="decimal" id="csDesc" value="5" style="width:56px">% em <select id="csForma">' + C.FORMAS.map(function (f) { return '<option' + (f === 'PIX' ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' +
       '<div id="csRes" class="cs-res"></div></div>' +
     (proprios.length ? '<p class="muted" style="font-size:12.5px;margin:12px 0 0">Com regras próprias (Diretoria → Usuários): ' + proprios.map(function (u) { return '<b>' + esc(u.nome) + '</b>'; }).join(', ') + '.</p>' : '');
   $('#cBaseEx').value = p.baseExibida || 'calculo';
   R.ligar($('#rgBox'), simCom);
   simCom();
 }
-function lerCom() { var p = cfg.perfis[perfilSel]; if (!$('#rgBox')) return; p.regras = R.ler($('#rgBox')); p.baseExibida = $('#cBaseEx').value; }
+function lerCom() { var p = cfg.perfis[perfilSel]; if (!$('#rgBox')) return; p.regras = R.ler($('#rgBox')); p.baseExibida = $('#cBaseEx').value; lerExc(); }
 /* simulação com um orçamento de exemplo: m² a R$ 395 (ou 1 item de kit), desconto em % e uma forma de pagamento */
 function simCom() {
   var out = $('#csRes'); if (!out) return;
   lerCom(); lerProdutos(); lerTabelas(); lerCustos();
   var tipo = $('#csTipo').value, tot = num($('#csTot').value), d = { tipo: tipo, emissao: NX.hoje(), descTipo: 'pct', descValor: String(num($('#csDesc').value)), simulacao: [{ forma: $('#csForma').value, pct: 100 }] };
-  if (tipo === 'final') { var vt = num((cfg.produtos.protocolo || {}).valor); d.itens = [{ preset: 'protocolo', qtd: '1', valor: String(vt), contaArea: false }, { preset: 'nanolux', qtd: '1', valor: String(Math.max(0, tot - vt)), contaArea: true }]; }
+  var area = Math.max(1, num($('#csArea').value) || 100);
+  if (tipo === 'final') { var vt = num((cfg.produtos.protocolo || {}).valor); d.itens = [{ preset: 'protocolo', qtd: '1', valor: String(vt), contaArea: false }, { preset: 'nanolux', qtd: String(area), valor: String(Math.max(0, (tot - vt) / area)), contaArea: true }]; }
   else d.itens = [{ preset: 'outro', qtd: '1', valor: String(tot), contaArea: false }];
+  if (tipo !== 'kit') d.categoria = (cfg.categorias[0] || {}).id;
+  if (tipo === 'estoque') { var pe = cfg.produtos['nanolux-estoque'], ap = cfg.produtos['aplicacao-estoque']; if (pe && ap) { var lt = Math.max(1, Math.ceil(area / (num(pe.rendimento) || 40))); d.itens = [{ preset: 'nanolux-estoque', qtd: String(lt), valor: String(num(pe.valor)), contaArea: false }, { preset: 'aplicacao-estoque', qtd: String(area), valor: String(Math.max(0, (tot - lt * num(pe.valor)) / area)), contaArea: true }]; } }
   var c2 = C.mesclar(cfg), a = C.analise(d, c2, null, { perfil: perfilSel, papel: perfilSel === 'representante' ? 'representante' : 'vendedor' });
+  if (a.exc) {
+    var e = a.exc;
+    out.innerHTML = (a.usaArea ? 'Área ' + f2(a.area) + ' m² · m² efetivo ' + brl(a.m2ef) + ' · mínimo ' + brl(a.ref) + '/m²' : 'Mínimo do pedido ' + brl(e.minimoValor)) + (a.deslocamento && a.deslocamento.falta ? ' · deslocamento não cobrado −' + brl(a.deslocamento.falta) : '') +
+      '<br>' + (e.sub ? 'Abaixo do mínimo: ' + f2(e.pctMinimo) + '% sobre ' + brl(e.base) : f2(e.pctMinimo) + '% × ' + brl(e.minimoValor) + ' = ' + brl(e.parteMinimo) + ' + ' + f2(e.zona.pct) + '% × excedente ' + brl(e.excedente) + ' = ' + brl(e.parteExcedente) + ' · zona <b>' + esc(e.zona.nome) + '</b> (' + f2(e.acima) + '% acima)') +
+      '<br><b>Comissão ' + brl(a.comissao) + '</b> = ' + f2(a.comissaoPct) + '% da base líquida · ' + f2(a.final ? a.comissao / a.final * 100 : 0) + '% do valor final';
+    return;
+  }
   out.innerHTML = 'Regra ' + (a.regra.indice >= 0 ? a.regra.indice + 1 : 'padrão') + ' · ' + R.texto(a.regra, c2) +
     '<br>Valor final ' + brl(a.final) + ' · taxas ' + brl(a.taxas) + (a.fixos ? ' · fixos ' + brl(a.fixos) : '') + ' · base líquida ' + brl(a.baseLiquida) +
     '<br><b>Comissão ' + brl(a.comissao) + '</b> = ' + f2(a.comissaoPct) + '% ' + NX.nomeBase(a.baseCalculo) +
@@ -272,6 +336,7 @@ function ligar() {
     if (confirm('Remover este produto da tabela? Orçamentos já salvos não mudam.')) { delete cfg.produtos[b.dataset.pdel]; desenharProdutos(); }
   });
   $('#tPerfis').addEventListener('click', function (e) { var b = e.target.closest('[data-perfil]'); if (!b) return; lerM2(); lerCom(); perfilSel = b.dataset.perfil; desenharPerfis(); });
+  var pv = $('details[data-fold="previa"]'); if (pv) pv.addEventListener('toggle', function () { if (pv.open) previa(); });
   var m2 = $('#tM2');
   m2.addEventListener('change', function (e) {
     if (e.target.id === 'mUsar') { lerM2(); var p = cfg.perfis[perfilSel]; if (p.usarFaixas && !(p.faixas || []).length) p.faixas = JSON.parse(JSON.stringify(C.CONFIG_PADRAO.perfis.representante.faixas)); desenharM2(); }
@@ -286,8 +351,16 @@ function ligar() {
     else if (b.dataset.cdel != null) { lerM2(); var c = cfg.categorias[+b.dataset.cdel]; if (confirm('Remover a categoria “' + c.nome + '”? Os valores dela nas faixas de todos os perfis somem.')) { cfg.categorias.splice(+b.dataset.cdel, 1); desenharM2(); } }
   });
   var com = $('#tCom');
-  com.addEventListener('change', function (e) { if (/^cs|^cBaseEx/.test(e.target.id)) simCom(); });
-  com.addEventListener('input', function (e) { if (/^cs/.test(e.target.id)) simCom(); });
+  com.addEventListener('change', function (e) {
+    if (e.target.id === 'cModelo') { $('#cExc').hidden = e.target.value !== 'excedente'; $('#cRegras').hidden = e.target.value === 'excedente'; }
+    simCom(); previa();
+  });
+  com.addEventListener('input', function (e) { if (/^cs|^cPctMin|^cDsl/.test(e.target.id) || e.target.dataset.zf) simCom(); });
+  com.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'cBonAdd') { lerExc(); var bo = cfg.perfis[perfilSel].bonus, ult = (bo.faixas || []).map(function (f) { return num(f.m2); }).sort(function (a, c) { return a - c; }).pop() || 0; bo.faixas.push({ m2: ult + 300, otima: 0, ok: 0, ruim: 0 }); $('#cBon').innerHTML = bo.faixas.map(bonusLinha).join(''); }
+    else if (b.dataset.bdel != null) { lerExc(); cfg.perfis[perfilSel].bonus.faixas.splice(+b.dataset.bdel, 1); $('#cBon').innerHTML = cfg.perfis[perfilSel].bonus.faixas.map(bonusLinha).join(''); }
+  });
   $('#dTabAdd').onclick = function () {
     lerTabelas();
     var ult = tabelas.slice().sort(function (a, b) { return a.desde.localeCompare(b.desde); }).pop(), d = NX.somaDias(NX.hoje(), 1);
@@ -333,7 +406,7 @@ function leitura(view) {
         var q = ps[k], mn = q.contaArea ? (p.usarFaixas && fx.length ? 'pela faixa de m² (abaixo)' : (num(q.ref) ? brl(num(q.ref)) + '/m²' : '—')) : (num(q.minimo) ? brl(num(q.minimo)) + '/' + esc(q.unidade || 'un') : '—');
         return '<tr><td><b>' + esc(q.nome || q.rotulo) + '</b>' + (q.desc ? '<div class="muted" style="font-size:12px">' + esc(q.desc) + '</div>' : '') + '</td><td>' + C.tiposDoProduto(q, k).filter(function (t) { return tipos.indexOf(t) >= 0; }).map(function (t) { return esc(curtoTipo(t)); }).join(', ') + '</td><td>' + esc(q.unidade || '') + '</td><td class="right nowrap">' + brl(num(q.valor)) + '</td><td class="right">' + mn + '</td></tr>';
       }).join('') + '</tbody></table></div>', true) +
-    (tipos.indexOf('final') >= 0 ? dobra('m2', 'm² mínimo sem autorização', 'projeto para cliente final',
+    (tipos.indexOf('final') >= 0 || tipos.indexOf('estoque') >= 0 ? dobra('m2', 'm² mínimo sem autorização', 'projeto por m²' + (tipos.indexOf('estoque') >= 0 && num(ts.estoque.reducaoMinimo) ? ' · no estoque aprovisionado, ' + f2(num(ts.estoque.reducaoMinimo)) + '% menor' : ''),
       p.usarFaixas && fx.length ? '<p class="muted tb-p">Para cada faixa de área total e categoria do projeto: o <b>m² base</b> para ofertar e, ao lado, o <b>m² mínimo efetivo autorizado</b>. Abaixo do mínimo, o orçamento precisa de autorização da Diretoria.</p>' +
         '<div class="tbl-wrap"><table class="t m2-tbl"><thead><tr><th rowspan="2">Área total</th>' + S.cfg.categorias.map(function (c) { return '<th colspan="2" class="cat-h">' + esc(c.nome) + '</th>'; }).join('') + '</tr>' +
         '<tr>' + S.cfg.categorias.map(function () { return '<th class="sub-h right">m² base</th><th class="sub-h min right">mínimo efetivo</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -343,10 +416,11 @@ function leitura(view) {
         }).join('') + '</tbody></table></div>'
       : '<div class="m2-par"><div><span>m² base</span><b>' + brl(num((ps.nanolux || {}).valor)) + '</b></div><div class="min"><span>m² mínimo efetivo autorizado</span><b>' + brl(num((ps.nanolux || {}).ref)) + '</b></div></div>' +
         '<p class="muted" style="margin:10px 0 0;font-size:12.5px">Aplicação Nanolux. Abaixo do mínimo efetivo, o orçamento precisa de autorização da Diretoria.</p>', true) : '') +
-    dobra('comissao', 'Sua comissão', '', mostraRegras ?
+    (p.modelo === 'excedente' && !u.comissaoPropria ? '' : dobra('comissao', 'Sua comissão', '', mostraRegras ?
       '<p class="muted tb-p">Vale a primeira regra que combina com o tipo do orçamento e com o desconto concedido. A comissão de cada orçamento aparece na calculadora da proposta.</p><ol class="regras-lista">' + regras.map(function (r) { return '<li>' + R.texto(r) + '</li>'; }).join('') + '</ol>' +
       '<p class="muted" style="font-size:12.5px;margin:8px 0 0">Base líquida = valor total − custos fixos (VT01) − desconto − taxas da forma de pagamento. Valor final = o que o cliente paga.</p>'
-      : '<p style="margin:0">A % e o valor da sua comissão aparecem em cada orçamento, na calculadora da proposta, e no faturamento. Quanto maior o desconto, menor pode ser a comissão.</p>', true) +
+      : '<p style="margin:0">A % e o valor da sua comissão aparecem em cada orçamento, na calculadora da proposta, e no faturamento. Quanto maior o desconto, menor pode ser a comissão.</p>', true)) +
+    NX.explicacoes(u.comissaoPropria ? Object.assign({}, p, { modelo: 'regras' }) : p, S.cfg, tipos).map(function (b, i) { return dobra('exp-' + b.id, esc(b.titulo), esc(b.sub || ''), b.html, i < 2); }).join('') +
     dobra('taxas', 'Taxas das formas de pagamento', 'vigentes hoje', '<div class="taxgrid ro">' + C.FORMAS.map(function (f) { return '<div class="f"><span>' + esc(f) + '</span><b>' + f2(num(tab.taxas[f])) + '%</b></div>'; }).join('') + '</div>', false) +
     '</div></div>';
   NX.dobras(view, 'tabelas-ro');
@@ -363,12 +437,13 @@ NX.paginas.guia = function (view) {
       '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Cada tipo tem os seus produtos, os seus textos no PDF e as suas regras de comissão. Trocar o tipo troca os itens e os textos padrão.</p></div>' +
     '<div class="card gsteps">' +
       passo(2, 'Dados do cliente', '<p>Nome, telefone, projeto e local. Ao digitar um cliente que já existe, o sistema pergunta se é um projeto novo ou uma nova versão. Em projeto para cliente final, escolha também a <b>categoria do projeto</b>' + (faixas ? ' — ela define o seu m² mínimo junto com a área' : '') + '.</p>') +
-      passo(3, 'Itens', '<p><b>Cliente final:</b> Protocolo técnico (VT01) + Aplicação Nanolux com a área em m² (quantidade). <b>Kit / estoque:</b> os produtos com a quantidade de cada um. Use “+ Outro item” para algo fora da tabela.</p>') +
+      passo(3, 'Itens', '<p><b>Cliente final:</b> Protocolo técnico (VT01) + Aplicação Nanolux com a área em m² (quantidade)' + (num(((p.deslocamento || {}).ateM2)) && (p.deslocamento || {}).ativo ? '; abaixo de ' + f2(num(p.deslocamento.ateM2)) + ' m², decida se cobra o deslocamento' : '') + '. <b>Estoque aprovisionado:</b> aplicação por m² + produto Nanolux (use “calcular pela área” para os litros). <b>Kit:</b> só para aplicador certificado, com o kit inicial na primeira compra. Use “+ Outro item” para algo fora da tabela.</p>') +
       passo(4, 'Confira o mínimo', '<p>Na calculadora, ' + (faixas ? 'o <b>m² efetivo</b> precisa ficar acima do mínimo da sua tabela de faixas (área total × categoria)' : 'o <b>m² efetivo</b> precisa ficar acima da referência') + '. Em kit e estoque, o que a SOMMAR recebe precisa ficar acima da soma dos preços mínimos. Abaixo disso, aparece o aviso de autorização da Diretoria. As barras mostram o mínimo do m² e o desconto máximo sem autorização.</p>') +
-      passo(5, 'Forma de pagamento e comissão', '<p>Simule as formas de pagamento (PIX, cartão em X vezes…): as taxas saem do m² efetivo e da base da comissão. A calculadora mostra a regra de comissão aplicada — em geral, quanto maior o desconto, menor a comissão.</p>') +
+      passo(5, 'Forma de pagamento e comissão', '<p>Use as <b>condições prontas</b> (à vista 60/40, PIX, cartão no ato da marcação' + (tipos.indexOf('estoque') >= 0 ? ', produto antecipado + aplicação 60/40' : '') + ') ou simule as formas de pagamento: as taxas saem do m² efetivo e da base da comissão. ' +
+        (p.modelo === 'excedente' ? 'A calculadora mostra a sua comissão (' + f2(num((p.excedente || {}).pctMinimo)) + '% sobre o mínimo + a % da zona sobre o excedente) e em que <b>zona</b> o m² está: Ruim, Ok ou Ótima. Venda o Nanolux posicionado.' : 'A calculadora mostra a regra de comissão aplicada — em geral, quanto maior o desconto, menor a comissão.') + '</p>') +
       passo(6, 'Desconto, prazo e validade', '<p>O desconto é opcional (em R$ ou %). O <b>prazo</b> do PDF é o prazo de conclusão do projeto (ou de entrega, no kit); a <b>validade</b> é quantos dias a proposta vale depois da emissão.</p>') +
       passo(7, 'Salvar e baixar o PDF', '<p><b>Salvar</b> guarda como rascunho. <b>Baixar PDF</b> também salva e marca “PDF baixado”. Para mudar uma proposta já enviada, use <b>Nova versão</b> (ou mude a versão/número) — a anterior continua no histórico. <b>Duplicar</b> cria outro orçamento a partir deste.</p>') +
       passo(8, 'Faturar', '<p>Quando o cliente fechar, no Histórico clique em <b>Faturar</b> e informe as formas de pagamento reais, com as datas. A comissão é paga no mês seguinte a cada recebimento.</p>') +
-    '</div></div>';
+    '</div>' + NX.explicacoes(p, S.cfg, tipos).filter(function (b) { return b.id === 'estoque' || b.id === 'aplicador'; }).map(function (b) { return '<div class="card"><h2>' + esc(b.titulo) + '</h2>' + b.html + '</div>'; }).join('') + '</div>';
 };
 })();

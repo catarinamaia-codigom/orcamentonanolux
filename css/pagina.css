@@ -65,3 +65,9 @@
 .pg .ccard .white{position:absolute;left:0;top:141.7px;width:302.7px;height:308.3px;background:rgba(255,255,255,.97)}
 .pg .wa{left:1016.7px;top:712.5px;width:400px;height:56.3px;border-radius:9.4px;background:#111719;color:#fff;font-size:12.1px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .pg .fbox{top:807.3px;width:416.7px;font-size:11.5px;color:#64757d;text-align:center}
+/* estoque aprovisionado: grupos (produto antecipado / aplicação e taxas) e etiqueta */
+.pg .row.grp{min-height:34px;background:#eef7f9;border-radius:6.6px;margin-top:8px}
+.pg .row.grp.produto{background:#fff3e2}
+.pg .row.grp .gt{flex:1 1 auto;font-size:12.6px;font-weight:700;color:#0b6f86}
+.pg .row.grp.produto .gt{color:#a85600}
+.pg .tag-est{padding:10px 24px;border-radius:10px;background:linear-gradient(90deg,#f5a524,#e8590c);color:#fff;font-size:25px;font-weight:700;line-height:30px;white-space:nowrap}

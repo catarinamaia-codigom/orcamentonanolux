@@ -13,6 +13,7 @@ NX.logoHub = function (alt) {
 var IC = {
   orc: '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13h6M9 17h4"/></svg>',
   mkt: '<svg viewBox="0 0 24 24"><path d="M3 11l15-6v14L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
+  frn: '<svg viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
   trc: '<svg viewBox="0 0 24 24"><path d="M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>',
   trt: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
   seta: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
@@ -36,7 +37,8 @@ NX.paginas.hub = function (root) {
     { id: 'mkt', ic: IC.mkt, eyebrow: 'Marketing e materiais', t: 'Materiais para o cliente', d: 'Catálogos, apresentações e PDFs prontos para baixar e enviar.', href: '#/materiais', ok: NX.pode('materiais') },
     { id: 'ati', ic: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', eyebrow: 'Gestão · BSC', t: 'Atividades e solicitações', d: 'Peça atividades aos gestores e acompanhe pelo Balanced Scorecard.', href: '#/atividades', ok: true, extra: avisosGestao() },
     { id: 'trc', ic: IC.trc, eyebrow: 'Treinamento', t: 'Treinamento comercial', d: 'Vídeos, materiais e provas para o time comercial.', breve: true },
-    { id: 'trt', ic: IC.trt, eyebrow: 'Treinamento', t: 'Treinamento técnico', d: 'Aplicação, ficha técnica e certificação Nanolux.', breve: true }
+    { id: 'trt', ic: IC.trt, eyebrow: 'Treinamento', t: 'Treinamento técnico', d: 'Aplicação, ficha técnica e certificação Nanolux.', breve: true },
+    { id: 'frn', ic: IC.frn, eyebrow: 'Aplicadores certificados', t: 'Fornecedores validados', d: 'Fornecedores validados pela SOMMAR para reposição de materiais de aplicação.', breve: true }
   ].concat(NX.blocosHubExtras ? NX.blocosHubExtras() : []).filter(function (b) { return b.breve || b.ok; });
   root.innerHTML = (S.demo ? '<div class="demo-band">Modo demonstração — os dados ficam só neste navegador.</div>' : '') +
     '<div class="hub">' +
@@ -64,13 +66,21 @@ NX.paginas.materiais = function (view) {
   var mats = ms.filter(function (m) { return m.tipo !== 'capa'; }), capas = ms.filter(function (m) { return m.tipo === 'capa'; });
   var card = function (m) {
     return '<div class="mat-card"><div class="mc-ic">PDF</div><div class="mc-t"><b>' + esc(m.nome) + '</b><small>' + (m.paginas ? m.paginas + ' página' + (m.paginas === 1 ? '' : 's') + ' · ' : '') + tamTxt(m.tamanho) + '</small></div>' +
-      '<button class="btn small primary" type="button" data-baixar="' + esc(m.id) + '">Baixar</button></div>';
+      '<button class="btn tiny ghost" type="button" data-baixar="' + esc(m.id) + '">Baixar</button></div>';
   };
+  /* espaços (Material técnico residencial, concessionária, prédio…): vazios aparecem como "em breve" */
+  var esps = (S.cfg.materiaisEspacos || []), ids = esps.map(function (x) { return x.id; });
+  var grupos = esps.map(function (x) {
+    var l = mats.filter(function (m) { return m.espaco === x.id; });
+    return '<div class="esp-g' + (l.length ? '' : ' vazio') + '"><h3>' + esc(x.nome) + (l.length ? '' : ' <span class="tag breve">em breve</span>') + '</h3>' + (l.length ? '<div class="mat-grid">' + l.map(card).join('') + '</div>' : '') + '</div>';
+  }).join('');
+  var soltos = mats.filter(function (m) { return !m.espaco || ids.indexOf(m.espaco) < 0; });
   view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Marketing e materiais</h1><div class="sub">PDFs para baixar e enviar ao cliente. Os mesmos materiais podem entrar no “PDF completo” da proposta.</div></div>' +
       '<div class="actions"><a class="btn ghost" href="#/hub">' + NX.IC.hub + ' HUB SOMMAR</a>' + (NX.eDiretor() ? '<a class="btn ghost" href="#/diretoria">Gerenciar materiais</a>' : '') + '</div></div>' +
-    (mats.length ? '<div class="card"><h2>Materiais</h2><div class="mat-grid">' + mats.map(card).join('') + '</div></div>' : '<div class="card"><p class="muted" style="margin:0">Nenhum material publicado ainda.' + (NX.eDiretor() ? ' Envie os PDFs em Painel da Diretoria → Materiais em PDF.' : '') + '</p></div>') +
+    (esps.length ? '<div class="card"><h2>Materiais</h2><div class="esp-grupos">' + grupos + '</div></div>' : '') +
+    (soltos.length ? '<div class="card"><h2>' + (esps.length ? 'Outros materiais' : 'Materiais') + '</h2><div class="mat-grid">' + soltos.map(card).join('') + '</div></div>' : (!esps.length ? '<div class="card"><p class="muted" style="margin:0">Nenhum material publicado ainda.' + (NX.eDiretor() ? ' Envie os PDFs em Painel da Diretoria → Materiais em PDF.' : '') + '</p></div>' : '')) +
     (capas.length ? '<details class="card fold" data-fold="capas"><summary><h2>Capas <span class="opt">usadas no PDF completo da proposta</span></h2></summary><div class="fold-b"><div class="mat-grid">' + capas.map(card).join('') + '</div></div></details>' : '') +
-    '<div class="card soon-card"><h2>Treinamentos</h2><p class="muted" style="margin:0">Treinamento comercial e técnico (vídeos, materiais e provas) — em breve.</p></div></div>';
+    '<div class="card soon-card"><h2>Treinamentos e fornecedores validados</h2><p class="muted" style="margin:0">Treinamento comercial e técnico (vídeos, materiais e provas) e a lista de fornecedores validados para reposição — em breve.</p></div></div>';
   NX.dobras(view, 'materiais');
   view.addEventListener('click', function (e) {
     var b = e.target.closest('[data-baixar]'); if (!b) return;

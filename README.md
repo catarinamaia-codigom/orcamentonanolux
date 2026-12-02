@@ -4,8 +4,8 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 
 ## Páginas
 
-- **HUB SOMMAR** (primeira tela depois do login, com a identidade do site sommar.eco.br): blocos para a Plataforma de orçamentos, Marketing e materiais, Treinamento comercial e Treinamento técnico (em breve). O menu lateral tem o atalho “HUB SOMMAR” para voltar.
-- **Marketing e materiais**: os PDFs da biblioteca (Diretoria → Materiais em PDF) para baixar e enviar ao cliente.
+- **HUB SOMMAR** (primeira tela depois do login, com a identidade do site sommar.eco.br): blocos para a Plataforma de orçamentos, Marketing e materiais, Atividades e solicitações, Treinamento comercial, Treinamento técnico e Fornecedores validados (em breve). O menu lateral tem o atalho “HUB SOMMAR” para voltar.
+- **Marketing e materiais**: os PDFs da biblioteca (Diretoria → Materiais em PDF) para baixar e enviar ao cliente, organizados por **espaços** (Apresentação institucional, Material técnico · Residencial, Concessionária, Prédio / condomínio, Comercial, Estoque aprovisionado, Aplicador certificado, Cases). Espaços ainda sem PDF aparecem como “em breve”.
 - **Notas fiscais**: no Histórico, a aba **Faturados** mostra os projetos faturados e a nota de cada um. O vendedor clica em **Solicitar NF** (prazo: até o último dia do mês do faturamento). Quem emite (Diretoria ou quem tiver o acesso “Emitir notas fiscais”) vê a fila na página **Notas fiscais**, com os dados do cliente, o botão para o emissor de NFS-e (gov.br) e o campo para anexar o PDF e o número da nota; depois, o vendedor baixa o PDF. O gestor vê avisos enquanto houver notas pendentes; o vendedor recebe aviso a partir da véspera do prazo, com o botão **Cobrar gestor no WhatsApp** (link do grupo em Diretoria → Links). Os PDFs ficam na pasta “Nanolux · Notas fiscais” do Google Drive.
 - **Clientes**: cadastro com telefone, e-mail, CPF/CNPJ, contato e endereço; quantos orçamentos cada cliente recebeu, quais foram faturados, valor e área. Ao salvar um orçamento, o cliente é ligado (ou cadastrado) sozinho pelo nome + telefone. A Diretoria pode importar os clientes que só existem no histórico.
 
@@ -17,7 +17,11 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Tipo de orçamento** (cartões no topo do formulário): *Projeto para cliente final* (preço por m²), *Kit / produto para aplicador certificado* (venda do Nanolux físico) e *Estoque aprovisionado*. Cada tipo tem os seus produtos, textos padrão, rótulos no PDF e regras de comissão. Cada pessoa só vê os tipos liberados para ela.
   - **Calculadora de m² e comissão**: simulação das formas de pagamento, taxas, custos fixos, comissão e o mínimo sem autorização. Se ficar abaixo, aparece o aviso de que precisa de autorização.
     - Cliente final: m² efetivo = (valor total − custos fixos como o VT01 − desconto − taxas da forma de pagamento) ÷ área total. O mínimo é a Ref. m² do produto ou, no perfil com tabela de faixas (representantes), o valor da faixa de área × categoria do projeto.
-    - Kit e estoque: o que a SOMMAR recebe (valor final − taxas) precisa ficar acima da soma dos preços mínimos dos produtos.
+    - Kit: o que a SOMMAR recebe (valor final − taxas) precisa ficar acima da soma dos preços mínimos dos produtos. Se tiver Nanolux sem o **kit inicial de aplicação**, aparece o aviso de que ele é obrigatório na primeira compra.
+    - **Estoque aprovisionado**: projeto por m² dividido em duas partes, **produto Nanolux (pago antecipadamente, regras de importação)** e **aplicação e taxas**. O PDF leva a etiqueta grande ESTOQUE APROVISIONADO, separa os itens nas duas partes com subtotal e mostra o produto antecipado no resumo. O produto não é custo fixo; o m² efetivo é o total (produto + aplicação) ÷ área, e o mínimo e o m² base ficam X% menores (Tabelas → Tipos). O botão “calcular pela área” chega aos litros pelo rendimento.
+    - **Deslocamento**: no perfil com a regra ligada (representantes), projetos abaixo de 120 m² consideram R$ 600 de deslocamento; o que não for cobrado no item “Deslocamento da equipe” sai do m² efetivo e da base da comissão.
+    - **Comissão do representante** (modelo “mínimo + excedente”): 8% sobre o valor mínimo (m² mínimo efetivo × área) + a % da zona sobre o que passar do mínimo: Ruim (até +10%) 20%, Ok · não ideal (+10% a +20%) 30%, Ótima · ideal (acima de +20%) 40%. Abaixo do mínimo (subsídio), 8% sobre o valor efetivo. A calculadora mostra a zona e quanto falta para a próxima.
+    - **Condições prontas**: À vista 60/40, PIX à vista, Cartão (pago no ato da marcação) e Produto antecipado + aplicação 60/40 preenchem o texto do PDF e a simulação de uma vez.
     - Comissão: vale a regra do perfil (ou da pessoa) que combina com o tipo e com o desconto concedido; a % incide sobre a base líquida (valor total − custos fixos − desconto − taxas) ou sobre o valor final, conforme a regra. A calculadora mostra a regra aplicada.
     - A simulação começa com a forma escrita em "Pagamento (resumo)" do PDF (ex.: "Cartão em até 3 vezes" → Cartão 3x). Se o PDF fala em cartão e a simulação não tem cartão, aparece um aviso com o botão para corrigir.
   - Duas barras simulam ao vivo, sem mexer no orçamento até você aplicar: uma para o **valor do m²**, outra para o **desconto**. Os botões aplicam o valor escolhido, o **m² mínimo** ou o **desconto máximo** sem autorização.
@@ -49,12 +53,15 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 - **Tabelas e comissões**: a Diretoria edita; vendedores e representantes veem só o que vale para eles.
   - Tipos de orçamento (nome, descrição, rótulo do prazo e textos padrão de kit e estoque).
   - Tabela de preços por tipo: preço padrão, Ref. m² (cliente final) e preço mínimo por unidade (kit e estoque).
-  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² base e, ao lado, m² mínimo efetivo autorizado por faixa de área** e categoria de projeto, e **regras de comissão** (tipo, faixa de desconto, %, base). Há um simulador para testar as regras.
+  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² base e, ao lado, m² mínimo efetivo autorizado por faixa de área** e categoria de projeto, e o **modelo de comissão**: regras por tipo e desconto ou **% sobre o mínimo + % sobre o excedente por zona** (com o deslocamento de projetos pequenos e o **bônus do trimestre** por m² faturados × zona média). Há um simulador e a prévia “O que a pessoa lê”.
+  - Produtos com **função** no cálculo: produto antecipado (estoque), deslocamento, repasse sem comissão, kit inicial obrigatório e Nanolux que exige o kit; rendimento em m² por unidade.
+  - Vendedores e representantes leem, na mesma página, as explicações com os números da tabela deles: como a comissão é calculada (base justa, zonas e exemplo), deslocamento, projetos abaixo do mínimo, parcerias (a divisão sai da comissão de quem vendeu), bônus do trimestre, estoque aprovisionado, venda para aplicador certificado (treinamento online + presencial, pacote de 20 L, capacitação de R$ 28.000 com 2 L, kit inicial obrigatório) e condições de pagamento.
   - **% que a pessoa vê**: a mesma do cálculo ou convertida para outra base (ex.: 4% do valor final aparece como ~5% da base líquida). O valor em R$ é sempre o real; a Diretoria sempre vê a % do cálculo.
   - Taxas das formas de pagamento e % padrão de comissão por vigência, cartão parcelado, custo fixo e validade padrão.
   - Os valores de kit, estoque, faixas e regras dos representantes começam como **exemplo** (aviso amarelo) até a Diretoria salvar a página.
 - **Como montar seu orçamento**: passo a passo para vendedores e representantes.
 - **Comissões**: o vendedor vê só os dele; a Diretoria vê todos e um resumo por vendedor.
+  - **Bônus do trimestre** (perfis com bônus): m² faturados no trimestre, zona média, valor da faixa atual e quanto falta para a próxima; projetos com subsídio ficam fora da soma. A Diretoria vê uma linha por pessoa.
   - Gráfico das comissões por mês de faturamento.
   - Formas de pagamento mais usadas.
   - Média do m² real, área média e tempo médio do orçamento ao 1º pagamento.
@@ -64,7 +71,8 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Textos padrão da proposta** (apresentação, observações, pagamento, prazo, execução, turnos, informações da pág. 2) e os exemplos dos campos vazios.
   - **Motivos de exclusão de orçamento** (um por linha).
   - Links do Asana e do WhatsApp.
-  - **Materiais em PDF**: envie capas e materiais (até ~25 MB cada). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
+  - **Condições de pagamento prontas** (nome do botão, resumo e detalhe no PDF, tipos em que aparecem).
+  - **Materiais em PDF**: espaços de materiais (nome e “sugerido para” uma categoria de projeto, com o botão Enviar PDF em cada um) e envio de capas e materiais (até ~25 MB cada). No PDF completo, todas as páginas saem no tamanho do orçamento (páginas A4, retrato ou giradas são reduzidas e centralizadas, sem cortar). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
   - **Solicitações Sistema SOMMAR**: correções e ideias enviadas pelo menu lateral (para todos os usuários), com prioridade. Ao concluir, dá para escrever uma resposta para quem pediu; a pessoa vê a resposta em "Minhas solicitações" e recebe um alerta.
 - **Atividades e BSC** (bloco "Atividades e solicitações" no HUB):
   - Qualquer pessoa pede uma atividade a um gestor (vendedores e representantes pedem à Diretoria): título, descrição, link, anexo, prazo, prioridade e perspectiva do **Balanced Scorecard** (Financeiro, Vendas, Atração, Entrega, Liderança).

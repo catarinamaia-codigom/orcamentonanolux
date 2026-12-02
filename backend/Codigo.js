@@ -46,40 +46,54 @@ var NX_CALC = (function () {
     whatsapp: '558130403895',
     produtos: {
       nanolux: { rotulo: 'Aplicação completa da resina Nanolux', nome: 'Aplicação completa da resina Nanolux', desc: 'Tratamento e esterilização do vidro, isolamento da área e das esquadrias, aplicação do revestimento térmico Nanolux e garantia conforme condições contratuais.', unidade: 'm²', valor: 395, ref: 320, contaArea: true, tipos: ['final'] },
-      protocolo: { rotulo: 'Protocolo técnico - VT01', nome: 'Protocolo técnico - VT01', desc: 'Preparação, limpeza técnica, esterilização da superfície, proteção das esquadrias e organização da área de aplicação.', unidade: 'protocolo', valor: 480, ref: 0, contaArea: false, tipos: ['final'] },
-      noturna: { rotulo: 'Adicional - aplicação noturna', nome: 'Adicional - aplicação noturna', desc: 'Acréscimo para aplicação em horário noturno (até 3 dias de serviço).', unidade: 'adicional', valor: 850, ref: 0, contaArea: false, tipos: ['final'] },
-      limpeza: { rotulo: 'Limpeza pesada pós-obra', nome: 'Limpeza pesada pós-obra', desc: 'Limpeza pesada pós-obra das superfícies antes da aplicação.', unidade: 'm²', valor: 32, ref: 0, contaArea: false, tipos: ['final'] },
+      protocolo: { rotulo: 'Protocolo técnico - VT01', nome: 'Protocolo técnico - VT01', desc: 'Preparação, limpeza técnica, esterilização da superfície, proteção das esquadrias e organização da área de aplicação.', unidade: 'protocolo', valor: 480, ref: 0, contaArea: false, tipos: ['final', 'estoque'] },
+      noturna: { rotulo: 'Adicional - aplicação noturna', nome: 'Adicional - aplicação noturna', desc: 'Acréscimo para aplicação em horário noturno (até 3 dias de serviço).', unidade: 'adicional', valor: 850, ref: 0, contaArea: false, tipos: ['final', 'estoque'] },
+      limpeza: { rotulo: 'Limpeza pesada pós-obra', nome: 'Limpeza pesada pós-obra', desc: 'Limpeza pesada pós-obra das superfícies antes da aplicação.', unidade: 'm²', valor: 32, ref: 0, contaArea: false, tipos: ['final', 'estoque'] },
       outro: { rotulo: 'Outro (personalizado)', nome: '', desc: '', unidade: 'un', valor: 0, ref: 0, contaArea: false, tipos: ['final', 'kit', 'estoque'] }
     },
     /* valores de exemplo: a Diretoria ajusta na página Tabelas e comissões */
     produtosExemplo: {
-      'nanolux-1l': { rotulo: 'Resina Nanolux · garrafa 1 L', nome: 'Resina Nanolux · garrafa 1 L', desc: 'Resina líquida transparente de bloqueio solar para vidros. Rendimento conforme ficha técnica.', unidade: 'garrafa', valor: 1900, minimo: 1700, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
-      'kit-aplicador': { rotulo: 'Kit aplicador Nanolux', nome: 'Kit aplicador Nanolux', desc: 'Resina, primer, cleaner e acessórios de aplicação para aplicador certificado.', unidade: 'kit', valor: 3500, minimo: 3150, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
-      'primer': { rotulo: 'Primer Nanolux', nome: 'Primer Nanolux', desc: 'Preparação da superfície antes da aplicação.', unidade: 'frasco', valor: 290, minimo: 250, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
-      'cleaner': { rotulo: 'Cleaner Nanolux', nome: 'Cleaner Nanolux', desc: 'Limpeza técnica do vidro.', unidade: 'frasco', valor: 160, minimo: 140, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
-      'frete': { rotulo: 'Frete', nome: 'Frete', desc: 'Envio até o endereço do comprador.', unidade: 'envio', valor: 0, minimo: 0, ref: 0, contaArea: false, tipos: ['kit'] },
-      'armazenagem': { rotulo: 'Reserva em estoque', nome: 'Reserva em estoque', desc: 'Material separado e reservado no estoque SOMMAR para o cliente.', unidade: 'mês', valor: 0, minimo: 0, ref: 0, contaArea: false, tipos: ['estoque'] }
+      'nanolux-1l': { rotulo: 'Resina Nanolux · garrafa 1 L', nome: 'Resina Nanolux · garrafa 1 L', desc: 'Resina líquida transparente de bloqueio solar para vidros. Rendimento conforme ficha técnica.', unidade: 'garrafa', valor: 1900, minimo: 1700, ref: 0, contaArea: false, tipos: ['kit'], exigeKit: true, versao: 2 },
+      'kit-aplicador': { rotulo: 'Kit inicial de aplicação', nome: 'Kit inicial de aplicação Nanolux', desc: 'Kit mínimo de aplicação, obrigatório na primeira compra de Nanolux: ferramentas, acessórios, primer e cleaner para começar.', unidade: 'kit', valor: 3500, minimo: 3150, ref: 0, contaArea: false, tipos: ['kit'], kitInicial: true, versao: 2 },
+      'primer': { rotulo: 'Primer Nanolux', nome: 'Primer Nanolux', desc: 'Preparação da superfície antes da aplicação.', unidade: 'frasco', valor: 290, minimo: 250, ref: 0, contaArea: false, tipos: ['kit'], versao: 2 },
+      'cleaner': { rotulo: 'Cleaner Nanolux', nome: 'Cleaner Nanolux', desc: 'Limpeza técnica do vidro.', unidade: 'frasco', valor: 160, minimo: 140, ref: 0, contaArea: false, tipos: ['kit'], versao: 2 },
+      'frete': { rotulo: 'Frete', nome: 'Frete', desc: 'Envio até o endereço do comprador.', unidade: 'envio', valor: 0, minimo: 0, ref: 0, contaArea: false, tipos: ['kit'], repasse: true, versao: 2 },
+      'pacote-20l': { rotulo: 'Pacote aplicador · 20 L + treinamentos', nome: 'Pacote aplicador certificado · 20 L de Nanolux', desc: '20 litros de Nanolux, 5 treinamentos online (vendas, técnico e aplicação) e treinamento presencial de 3 dias usando o estoque comprado.', unidade: 'pacote', valor: 38000, minimo: 34000, ref: 0, contaArea: false, tipos: ['kit'], exigeKit: true, versao: 3 },
+      'licenca-treinamento': { rotulo: 'Treinamento e licenciamento (sem estoque)', nome: 'Treinamento e licenciamento SOMMAR', desc: 'Capacitação sem compra de estoque próprio: treinamentos online e presencial, com 2 L de Nanolux para o treinamento; a sobra dá para começar obras de até cerca de 80 m².', unidade: 'pacote', valor: 28000, minimo: 28000, ref: 0, contaArea: false, tipos: ['kit'], versao: 3 },
+      'aplicacao-estoque': { rotulo: 'Aplicação Nanolux · estoque aprovisionado', nome: 'Aplicação da resina Nanolux (serviço)', desc: 'Tratamento e esterilização do vidro, isolamento da área e das esquadrias e aplicação do Nanolux do seu estoque aprovisionado, com garantia conforme as condições contratuais.', unidade: 'm²', valor: 170, ref: 0, contaArea: true, tipos: ['estoque'], versao: 3 },
+      'nanolux-estoque': { rotulo: 'Resina Nanolux · estoque aprovisionado (litro)', nome: 'Resina Nanolux · estoque aprovisionado', desc: 'Nanolux comprado para o seu projeto no ciclo de importação da SOMMAR. Pagamento antecipado, conforme as regras do processo de importação.', unidade: 'L', valor: 7200, minimo: 0, ref: 0, contaArea: false, tipos: ['estoque'], parte: 'produto', rendimento: 40, versao: 3 },
+      'deslocamento': { rotulo: 'Deslocamento da equipe', nome: 'Deslocamento da equipe SOMMAR', desc: 'Deslocamento da equipe técnica até o local do projeto.', unidade: 'deslocamento', valor: 600, minimo: 0, ref: 0, contaArea: false, tipos: ['final', 'estoque'], deslocamento: true, repasse: true, versao: 3 }
     },
     tabelasExemplo: true,
     tipos: {
       final: { nome: 'Projeto para cliente final', curto: 'Cliente final', usaArea: true, rotuloPrazo: 'Prazo estimado para conclusão do projeto', rotuloPrazoCurto: 'Prazo de conclusão',
         desc: 'Aplicação completa do Nanolux no imóvel do cliente final, com preço por m². O m² efetivo precisa ficar acima do mínimo da sua tabela.', textos: {} },
       kit: { nome: 'Kit / produto para aplicador certificado', curto: 'Kit / aplicador', usaArea: false, rotuloPrazo: 'Prazo de entrega', rotuloPrazoCurto: 'Prazo de entrega',
-        desc: 'Venda do Nanolux físico (garrafas, kits, primer, cleaner) para um aplicador certificado fazer a aplicação. Preço por unidade; cada produto tem um preço mínimo.',
-        textos: { intro: 'NANOLUX · Venda de produto para aplicador certificado. Resina líquida transparente de bloqueio solar para vidros. A aplicação é de responsabilidade do aplicador certificado, seguindo o treinamento e a ficha técnica Nanolux. Valores por unidade, sujeitos à disponibilidade de estoque.',
+        desc: 'Venda do Nanolux físico só para aplicador certificado pela SOMMAR (empresas selecionadas). Na primeira compra, o kit inicial de aplicação é obrigatório. Preço por unidade; cada produto tem um preço mínimo.',
+        textos: { intro: 'NANOLUX · Venda para aplicador certificado. Resina líquida transparente de bloqueio solar para vidros. A venda é exclusiva para empresas aplicadoras certificadas pela SOMMAR. A aplicação é de responsabilidade do aplicador, seguindo o treinamento e a ficha técnica Nanolux. Na primeira compra de Nanolux, o kit inicial de aplicação é obrigatório; reposições podem ser compradas com a SOMMAR ou com fornecedores validados. Valores por unidade, sujeitos à disponibilidade de estoque.',
           prazo: 'Até 10 dias úteis após o pagamento', execucao: 'Aplicação pelo aplicador certificado', obs: 'Produto entregue lacrado. Conferir a quantidade no recebimento. A garantia da aplicação segue as condições do aplicador certificado.' } },
-      estoque: { nome: 'Estoque aprovisionado', curto: 'Estoque', usaArea: false, rotuloPrazo: 'Disponibilidade', rotuloPrazoCurto: 'Disponibilidade',
-        desc: 'Material Nanolux reservado no estoque da SOMMAR para o cliente ou parceiro, com retirada ou aplicação programada.',
-        textos: { intro: 'NANOLUX · Estoque aprovisionado. Material reservado no estoque da SOMMAR em nome do cliente, com retirada ou aplicação programada conforme a agenda combinada.',
-          prazo: 'Conforme agenda combinada', execucao: 'Retirada ou aplicação programada', obs: 'O material fica reservado em nome do cliente pelo período combinado.' } }
+      estoque: { nome: 'Estoque aprovisionado', curto: 'Estoque aprovisionado', usaArea: true, reducaoMinimo: 10, rotuloPrazo: 'Prazo estimado para conclusão do projeto', rotuloPrazoCurto: 'Prazo de conclusão',
+        desc: 'Projeto por m² em que o Nanolux é comprado para o cliente no ciclo de importação da SOMMAR. O orçamento separa a compra do produto (paga antecipadamente) da aplicação e das taxas, e por isso pode sair mais barato que a aplicação completa.',
+        textos: { intro: 'NANOLUX · ESTOQUE APROVISIONADO. Neste modelo, a SOMMAR compra o Nanolux do seu projeto junto com as reposições de estoque programadas ao longo do ano. Comprar já sabendo que o estoque é seu reduz o custo de capital parado e permite um preço menor. O orçamento tem duas partes: (1) a compra do produto Nanolux, paga antecipadamente, conforme as regras do processo de importação; (2) o serviço de aplicação e as taxas, que podem ser pagos em outras condições. O prazo do projeto considera a chegada do estoque.',
+          pagResumo: 'Produto antecipado + aplicação 60/40', pagDetalhe: 'Produto Nanolux: 100% antecipado na confirmação do pedido (regras de importação). Aplicação e taxas: 60% no agendamento e 40% na conclusão.',
+          prazo: 'Após a chegada do estoque', execucao: 'Equipe exclusivamente SOMMAR' } }
     },
     categorias: [{ id: 'residencial', nome: 'Residencial' }, { id: 'comercial', nome: 'Comercial / corporativo' }, { id: 'condominio', nome: 'Condomínio' }],
     perfis: {
       vendedor: { nome: 'Vendedor(a) SOMMAR', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'clientes', 'simulacoes', 'comissoes', 'tabelas', 'guia', 'materiais'],
-        usarFaixas: false, faixas: [], baseExibida: 'calculo',
+        usarFaixas: false, faixas: [], baseExibida: 'calculo', modelo: 'regras',
+        excedente: { pctMinimo: 8, zonas: [{ id: 'ruim', nome: 'Ruim', de: 0, pct: 20 }, { id: 'ok', nome: 'Ok · não ideal', de: 10, pct: 30 }, { id: 'otima', nome: 'Ótima · ideal', de: 20, pct: 40 }] },
+        deslocamento: { ativo: false, ateM2: 120, custo: 600 }, bonus: { ativo: false, faixas: [] },
         regras: [{ tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida' }] },
-      representante: { nome: 'Representante comercial', tipos: ['final', 'kit'], modulos: ['proposta', 'historico', 'clientes', 'comissoes', 'tabelas', 'guia', 'materiais'],
+      representante: { nome: 'Representante comercial', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'clientes', 'comissoes', 'tabelas', 'guia', 'materiais'],
         usarFaixas: true, baseExibida: 'calculo',
+        /* comissão = % fixa sobre o valor mínimo + % sobre o que passar do mínimo, pela zona do m² efetivo (de = % acima do mínimo) */
+        modelo: 'excedente',
+        excedente: { pctMinimo: 8, zonas: [{ id: 'ruim', nome: 'Ruim', de: 0, pct: 20 }, { id: 'ok', nome: 'Ok · não ideal', de: 10, pct: 30 }, { id: 'otima', nome: 'Ótima · ideal', de: 20, pct: 40 }] },
+        /* projetos abaixo de ateM2: o custo do deslocamento da SOMMAR sai do m² efetivo quando não é cobrado no orçamento */
+        deslocamento: { ativo: true, ateM2: 120, custo: 600 },
+        /* bônus do trimestre: m² faturados no trimestre (sem projetos subsidiados) × zona média */
+        bonus: { ativo: true, faixas: [{ m2: 300, otima: 4000, ok: 2000, ruim: 800 }, { m2: 600, otima: 9000, ok: 4500, ruim: 1800 }, { m2: 1000, otima: 16000, ok: 8000, ruim: 3000 }] },
         /* por faixa de área: base = m² sugerido para ofertar; valores = m² mínimo efetivo autorizado */
         faixas: [{ ate: 20, base: { residencial: 450, comercial: 430, condominio: 430 }, valores: { residencial: 420, comercial: 400, condominio: 400 } },
                  { ate: 50, base: { residencial: 420, comercial: 400, condominio: 390 }, valores: { residencial: 380, comercial: 360, condominio: 350 } },
@@ -89,6 +103,24 @@ var NX_CALC = (function () {
         regras: [{ tipo: 'final', descDe: 0, descAte: 5, pct: 10, base: 'liquida' }, { tipo: 'final', descDe: 5, descAte: 10, pct: 8, base: 'liquida' }, { tipo: 'final', descDe: 10, descAte: '', pct: 6, base: 'liquida' },
                  { tipo: 'kit', descDe: 0, descAte: '', pct: 5, base: 'final' }, { tipo: 'estoque', descDe: 0, descAte: '', pct: 4, base: 'final' }] }
     },
+    /* condições de pagamento prontas (a proposta preenche o texto do PDF e a simulação) */
+    condicoes: [
+      { id: 'vista6040', nome: 'À vista 60/40', resumo: 'À vista: 60% + 40%', detalhe: '60% na aprovação da proposta e 40% na conclusão do serviço, por PIX ou transferência.', formas: [{ forma: 'PIX', pct: 60 }, { forma: 'PIX', pct: 40 }], tipos: ['final', 'kit'] },
+      { id: 'pix', nome: 'PIX à vista', resumo: 'PIX à vista', detalhe: '100% na aprovação da proposta.', formas: [{ forma: 'PIX', pct: 100 }], tipos: ['final', 'kit', 'estoque'] },
+      { id: 'cartao3', nome: 'Cartão em até 3x', resumo: 'Cartão em até 3x sem juros', detalhe: 'O pagamento no cartão é feito antes, no ato da marcação do serviço, sujeito à aprovação.', formas: [{ forma: 'Cartão 3x', pct: 100 }], tipos: ['final', 'kit'] },
+      { id: 'estoque6040', nome: 'Produto antecipado + aplicação 60/40', resumo: 'Produto antecipado + aplicação 60/40', detalhe: 'Produto Nanolux: 100% antecipado na confirmação do pedido (regras de importação). Aplicação e taxas: 60% no agendamento e 40% na conclusão.', formas: [{ forma: 'PIX', pct: 100 }], tipos: ['estoque'] }
+    ],
+    /* espaços de materiais: a Diretoria envia um PDF para cada; categoria = sugerido para essa categoria de projeto */
+    materiaisEspacos: [
+      { id: 'institucional', nome: 'Apresentação institucional SOMMAR' },
+      { id: 'tec-residencial', nome: 'Material técnico · Residencial', categoria: 'residencial' },
+      { id: 'tec-concessionaria', nome: 'Material técnico · Concessionária' },
+      { id: 'tec-predio', nome: 'Material técnico · Prédio / condomínio', categoria: 'condominio' },
+      { id: 'tec-comercial', nome: 'Material técnico · Comercial / corporativo', categoria: 'comercial' },
+      { id: 'estoque', nome: 'Estoque aprovisionado', tipo: 'estoque' },
+      { id: 'aplicador', nome: 'Aplicador certificado e licenciamento', tipo: 'kit' },
+      { id: 'cases', nome: 'Cases e depoimentos' }
+    ],
     modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', clientes: 'Clientes', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento', materiais: 'Marketing e materiais', notas: 'Emitir notas fiscais' }
   };
   var TIPOS = ['final', 'kit', 'estoque'];
@@ -125,13 +157,23 @@ var NX_CALC = (function () {
     cfg = cfg || {};
     for (k in cfg) if (['taxas', 'produtos', 'textos', 'tabelasTaxas', 'tipos', 'perfis', 'modulos', 'produtosExemplo'].indexOf(k) < 0) c[k] = cfg[k];
     for (k in (cfg.textos || {})) if (cfg.textos[k] != null) c.textos[k] = cfg.textos[k];
+    var PE = CONFIG_PADRAO.produtosExemplo, ver = num(cfg.versaoTabelas);
     if (cfg.produtos) {
       c.produtos = JSON.parse(JSON.stringify(cfg.produtos));
-      /* configuração antiga (sem tipos de orçamento): entra uma vez com os produtos de exemplo de kit e estoque */
-      if (!cfg.versaoTabelas) for (k in CONFIG_PADRAO.produtosExemplo) if (!c.produtos[k]) c.produtos[k] = JSON.parse(JSON.stringify(CONFIG_PADRAO.produtosExemplo[k]));
-    } else for (k in CONFIG_PADRAO.produtosExemplo) c.produtos[k] = JSON.parse(JSON.stringify(CONFIG_PADRAO.produtosExemplo[k]));
+      /* configuração de uma versão anterior: os produtos de exemplo novos entram uma vez */
+      for (k in PE) if (!c.produtos[k] && ver < (PE[k].versao || 2)) c.produtos[k] = JSON.parse(JSON.stringify(PE[k]));
+      if (ver < 3) {
+        /* versão 3: estoque aprovisionado virou projeto por m² (produto + aplicação); produtos de kit ficam só no kit */
+        ['nanolux-1l', 'kit-aplicador', 'primer', 'cleaner', 'frete'].forEach(function (id) {
+          var p = c.produtos[id], e = PE[id]; if (!p || !e) return;
+          p.tipos = e.tipos.slice(); ['exigeKit', 'kitInicial', 'repasse'].forEach(function (f) { if (e[f] && p[f] == null) p[f] = e[f]; });
+        });
+        if (c.produtos.armazenagem && !num(c.produtos.armazenagem.valor)) delete c.produtos.armazenagem;
+        ['protocolo', 'noturna', 'limpeza'].forEach(function (id) { var p = c.produtos[id]; if (p && p.tipos && p.tipos.length === 1 && p.tipos[0] === 'final') p.tipos = ['final', 'estoque']; });
+      }
+    } else for (k in PE) c.produtos[k] = JSON.parse(JSON.stringify(PE[k]));
     for (k in c.produtos) if (!c.produtos[k].tipos || !c.produtos[k].tipos.length) c.produtos[k].tipos = k === 'outro' ? TIPOS.slice() : ['final'];
-    for (k in (cfg.tipos || {})) if (c.tipos[k]) {
+    for (k in (cfg.tipos || {})) if (c.tipos[k] && !(k === 'estoque' && ver < 3)) {
       var tt = cfg.tipos[k], tk;
       for (tk in tt) if (tk !== 'textos' && tt[tk] != null) c.tipos[k][tk] = tt[tk];
       for (tk in (tt.textos || {})) c.tipos[k].textos[tk] = tt.textos[tk];
@@ -142,7 +184,7 @@ var NX_CALC = (function () {
       c.perfis[k] = pd;
     }
     if (!(cfg.categorias && cfg.categorias.length)) c.categorias = JSON.parse(JSON.stringify(CONFIG_PADRAO.categorias));
-    c.versaoTabelas = 2;
+    c.versaoTabelas = 3;
     try { Object.defineProperty(c, '_mx', { value: true, enumerable: false }); } catch (e) {}
     c.tabelasTaxas = normTabelas(cfg);
     var atual = tabelaEm(c, hojeISO());
@@ -199,16 +241,41 @@ var NX_CALC = (function () {
     }
     return { tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida', indice: -1 };
   }
+  /* zona do m² efetivo: a última cuja "de" (% acima do mínimo) foi alcançada */
+  function zonaDe(ex, acima) {
+    var zs = ((ex && ex.zonas) || []).slice().sort(function (a, b) { return num(a.de) - num(b.de); }), z = zs[0] || null;
+    zs.forEach(function (x) { if (acima >= num(x.de) - 1e-9) z = x; });
+    return z ? { id: z.id, nome: z.nome, de: num(z.de), pct: num(z.pct) } : null;
+  }
+  /* bônus do trimestre. projetos = [{area, base, minimoValor, sub}] (só faturados com área); subsidiados não contam */
+  function bonusTrimestre(perfil, projetos) {
+    var b = (perfil && perfil.bonus) || {}, ex = (perfil && perfil.excedente) || CONFIG_PADRAO.perfis.representante.excedente;
+    var cont = (projetos || []).filter(function (p) { return !p.sub && num(p.area) > 0 && num(p.minimoValor) > 0; });
+    var m2 = r2(cont.reduce(function (s, p) { return s + num(p.area); }, 0)), sb = cont.reduce(function (s, p) { return s + num(p.base); }, 0), sm = cont.reduce(function (s, p) { return s + num(p.minimoValor); }, 0);
+    var acima = sm > 0 ? r2((sb / sm - 1) * 100) : 0, z = cont.length ? zonaDe(ex, acima) : null;
+    var fs = (b.faixas || []).slice().sort(function (x, y) { return num(x.m2) - num(y.m2); }), f = null;
+    fs.forEach(function (x) { if (m2 >= num(x.m2) - 1e-9) f = x; });
+    var prox = fs.filter(function (x) { return num(x.m2) > m2 + 1e-9; })[0] || null;
+    return { ativo: !!b.ativo, m2: m2, acima: acima, zona: z, faixa: f, proxima: prox, faltaM2: prox ? r2(num(prox.m2) - m2) : 0, valor: f && z ? num(f[z.id]) : 0,
+             contados: cont.length, excluidos: (projetos || []).length - cont.length, faixas: fs };
+  }
+  function trimestre(iso) { var s = String(iso || ''); if (!/^\d{4}-\d{2}/.test(s)) return ''; return s.slice(0, 4) + '-T' + (Math.floor((+s.slice(5, 7) - 1) / 3) + 1); }
   function regrasDe(cfg, u) { return u && u.comissaoPropria && u.comissaoRegras && u.comissaoRegras.length ? u.comissaoRegras : perfilDe(cfg, u).regras; }
   /* Totais do orçamento: total, área, itens fora da área, desconto e valor final */
   function totais(d, cfg) {
     cfg = cfg || CONFIG_PADRAO;
-    var total = 0, area = 0, foraArea = 0, refPond = 0, valorM2Pond = 0;
+    var total = 0, area = 0, foraArea = 0, refPond = 0, valorM2Pond = 0, produto = 0, repasse = 0, desloc = 0;
     (d.itens || []).forEach(function (it) {
-      var q = num(it.qtd), v = num(it.valor), s = r2(q * v);
+      var q = num(it.qtd), v = num(it.valor), s = r2(q * v), p = (cfg.produtos || {})[it.preset] || {};
       total += s;
       if (it.contaArea) { area += q; refPond += refItem(cfg, it) * q; valorM2Pond += v * q; }
-      else foraArea += s;
+      else {
+        foraArea += s;
+        /* produto do estoque aprovisionado: receita da SOMMAR (não é custo fixo) */
+        if (p.parte === 'produto' || it.parte === 'produto') produto += s;
+        if (p.repasse) repasse += s;
+        if (p.deslocamento) desloc += s;
+      }
     });
     total = r2(total);
     var dv = num(d.descValor), desc = 0;
@@ -216,7 +283,7 @@ var NX_CALC = (function () {
     desc = r2(desc);
     var nomeDesc = (d.descNome || '').trim() || 'Desconto';
     if (desc > 0 && d.descTipo === 'pct') nomeDesc += ' (' + String(dv).replace('.', ',') + '%)';
-    return { total: total, area: r2(area), foraArea: r2(foraArea), desc: desc, nomeDesc: desc > 0 ? nomeDesc : '', final: r2(total - desc),
+    return { total: total, area: r2(area), foraArea: r2(foraArea), produto: r2(produto), repasse: r2(repasse), deslocCobrado: r2(desloc), servico: r2(total - produto), desc: desc, nomeDesc: desc > 0 ? nomeDesc : '', final: r2(total - desc),
              ref: area > 0 ? r2(refPond / area) : 0, valorM2: area > 0 ? r2(valorM2Pond / area) : 0 };
   }
   /* Análise financeira: taxas da máquina, líquido, comissão e m² efetivo.
@@ -224,6 +291,9 @@ var NX_CALC = (function () {
   function analise(d, cfg, pagamentos, vend) {
     cfg = cfg && cfg._mx ? cfg : mesclar(cfg);
     var t = totais(d, cfg), pays, tipo = tipoDe(d), tdef = cfg.tipos[tipo] || cfg.tipos.final, usaArea = tdef.usaArea !== false, perfil = perfilDe(cfg, vend);
+    /* estoque antigo (antes da versão 3, por unidade, sem item de área) continua sem área */
+    if (usaArea && tipo === 'estoque' && !(d.itens || []).some(function (it) { return it.contaArea; })) usaArea = false;
+    var red = usaArea ? num(tdef.reducaoMinimo) : 0;
     if (pagamentos && pagamentos.length) pays = pagamentos.map(function (p) { return { forma: p.forma, valor: r2(num(p.valor)), data: p.data || '' }; });
     else {
       var sim = (d.simulacao || []).filter(function (p) { return p && p.forma; });
@@ -234,18 +304,29 @@ var NX_CALC = (function () {
     pays.forEach(function (p) { var tx = taxa(cfg, p.forma, p.data || d.emissao); p.taxa = r2(p.valor * tx); p.taxaPct = tx * 100; somaPag += p.valor; taxas += p.taxa; });
     somaPag = r2(somaPag); taxas = r2(taxas);
     var liquido = r2(t.final - taxas);
-    /* custos fixos (VT01, itens fora da área e custo fixo por projeto) só existem em projeto por m² */
-    var fixos = usaArea ? r2((cfg.descontarForaArea !== false ? t.foraArea : 0) + num(cfg.custoFixo)) : 0;
+    /* deslocamento da SOMMAR em projeto pequeno: o que não foi cobrado no orçamento sai do m² efetivo e da base da comissão */
+    var dsl = perfil.deslocamento || {}, deslocFalta = 0, deslocInfo = null, ateD = dsl.ateM2 === '' || dsl.ateM2 == null ? Infinity : num(dsl.ateM2);
+    if (usaArea && t.area > 0 && dsl.ativo && num(dsl.custo) > 0 && t.area < ateD - 1e-9) {
+      var cobD = cfg.descontarForaArea !== false ? t.deslocCobrado : 0;
+      deslocFalta = r2(Math.max(0, num(dsl.custo) - cobD));
+      deslocInfo = { custo: num(dsl.custo), cobrado: t.deslocCobrado, falta: deslocFalta, ateM2: dsl.ateM2 };
+    }
+    /* custos fixos (VT01, itens fora da área, custo fixo por projeto e deslocamento) só existem em projeto por m²;
+       o produto do estoque aprovisionado não é custo */
+    var fixos = usaArea ? r2((cfg.descontarForaArea !== false ? t.foraArea - t.produto : 0) + num(cfg.custoFixo) + deslocFalta) : 0;
     var m2ef = usaArea && t.area > 0 ? r2((t.final - fixos - taxas) / t.area) : 0;
     /* referência do m²: faixa de área da tabela do perfil (representante) ou a Ref. m² do produto */
     var refM2 = usaArea ? t.ref : 0, refOrigem = 'produto', faixa = null, cat = d.categoria || ((cfg.categorias || [])[0] || {}).id || '';
     /* m² base = preço padrão do produto por m² (ou o m² base da faixa) */
-    var itArea = (d.itens || []).filter(function (it) { return it.contaArea; })[0], pArea = itArea && (cfg.produtos || {})[itArea.preset], baseM2 = usaArea ? num((pArea || (cfg.produtos || {}).nanolux || {}).valor) : 0;
+    var itArea = (d.itens || []).filter(function (it) { return it.contaArea; })[0], pArea = itArea && (cfg.produtos || {})[itArea.preset], baseM2 = usaArea ? num(((red > 0 ? null : pArea) || (cfg.produtos || {}).nanolux || {}).valor) : 0;
+    if (red > 0) refM2 = num(((cfg.produtos || {}).nanolux || {}).ref) || refM2;
     if (usaArea && t.area > 0 && perfil.usarFaixas && (perfil.faixas || []).length) {
       var fx = faixaM2(perfil, t.area), v = fx ? num(fx.valores[cat]) : 0, vb = fx ? num((fx.base || {})[cat]) : 0;
       if (v > 0) { refM2 = v; refOrigem = 'faixa'; faixa = { de: fx.de, ate: fx.ate, categoria: cat, valor: v, base: vb }; }
       if (vb > 0) baseM2 = vb;
     }
+    /* estoque aprovisionado: m² mínimo e base menores (tudo incluído: produto + aplicação) */
+    if (red > 0) { refM2 = r2(refM2 * (1 - red / 100)); baseM2 = r2(baseM2 * (1 - red / 100)); if (faixa) { faixa.valor = refM2; faixa.base = baseM2; faixa.reducao = red; } }
     /* sem área (kit, estoque): soma dos preços mínimos de cada item */
     var minimoPedido = 0;
     if (!usaArea) (d.itens || []).forEach(function (it) { var p = (cfg.produtos || {})[it.preset]; if (p && num(p.minimo) > 0) minimoPedido += num(it.qtd) * num(p.minimo); });
@@ -255,16 +336,40 @@ var NX_CALC = (function () {
        base "valor final" = o que o cliente paga. % vazio = % da tabela de vigência da data de cada pagamento */
     var descPct = t.total > 0 ? r2(t.desc / t.total * 100) : 0, regra = regraComissao(regrasDe(cfg, vend), tipo, descPct), sobreFinal = regra.base === 'final';
     var baseLiq = r2(t.final - fixos - taxas), base = sobreFinal ? t.final : baseLiq, comissao = 0, ref = somaPag > 0 ? somaPag : t.final;
+    /* modelo "excedente" (representante): % fixa sobre o valor mínimo + % da zona sobre o que passou do mínimo.
+       Abaixo do mínimo (subsídio da SOMMAR): só a % fixa, sobre o valor efetivo. Regras próprias da pessoa têm prioridade. */
+    var exc = null, propria = vend && vend.comissaoPropria && vend.comissaoRegras && vend.comissaoRegras.length;
+    if (perfil.modelo === 'excedente' && !propria) {
+      var ex = perfil.excedente || CONFIG_PADRAO.perfis.representante.excedente, minVal = usaArea ? r2(refM2 * t.area) : minimoPedido, repNA = usaArea ? 0 : t.repasse, baseC = r2(baseLiq - repNA);
+      if (minVal > 0) {
+        var sub = baseC < minVal - 0.004, acima = r2((baseC / minVal - 1) * 100), z = sub ? null : zonaDe(ex, acima), pMin = num(ex.pctMinimo);
+        var parteMin = sub ? r2(Math.max(0, baseC) * pMin / 100) : r2(minVal * pMin / 100), parteExc = sub || !z ? 0 : r2((baseC - minVal) * z.pct / 100);
+        exc = { minimoValor: minVal, base: baseC, acima: acima, sub: sub, zona: z, pctMinimo: pMin, parteMinimo: parteMin, parteExcedente: parteExc, excedente: sub ? 0 : r2(baseC - minVal), repasse: repNA, total: r2(parteMin + parteExc) };
+        base = baseC; sobreFinal = false; regra = { modelo: 'excedente', indice: -2, tipo: tipo, pct: '', base: 'liquida' };
+      }
+    }
+    var somaW = 0;
     pays.forEach(function (p) {
       p.comissaoPct = regra.pct === '' || regra.pct == null ? pctComissao(cfg, p.data || d.emissao) : num(regra.pct);
       p.fixo = ref > 0 ? r2(fixos * p.valor / ref) : 0;
       p.baseLiquida = r2(p.valor - p.taxa - p.fixo);
       p.base = sobreFinal ? p.valor : p.baseLiquida;
+      if (exc) { p.base = r2(p.baseLiquida - (ref > 0 ? exc.repasse * p.valor / ref : 0)); somaW += Math.max(0, p.base); return; }
       p.comissao = r2(Math.max(0, p.base) * p.comissaoPct / 100); comissao += p.comissao;
     });
+    if (exc) {
+      var acum = 0, ult = -1;
+      pays.forEach(function (p, i) { if (Math.max(0, p.base) > 0) ult = i; });
+      pays.forEach(function (p, i) {
+        p.comissaoPct = somaW > 0 ? r2(exc.total / somaW * 100) : 0;
+        p.comissao = i === ult ? r2(exc.total - acum) : (somaW > 0 ? r2(exc.total * Math.max(0, p.base) / somaW) : 0);
+        acum = r2(acum + p.comissao);
+      });
+      comissao = exc.total;
+    }
     comissao = r2(comissao);
     var pcts = pays.map(function (p) { return p.comissaoPct; }).filter(function (v, i, l) { return l.indexOf(v) === i; });
-    var pct = pcts.length === 1 ? pcts[0] : (base > 0 ? r2(comissao / base * 100) : 0);
+    var pct = exc ? (base > 0 ? r2(comissao / base * 100) : 0) : pcts.length === 1 ? pcts[0] : (base > 0 ? r2(comissao / base * 100) : 0);
     /* % mostrado à pessoa: o mesmo R$ expresso sobre a base escolhida no perfil */
     var be = perfil.baseExibida || 'calculo', baseEx = be === 'final' ? t.final : be === 'liquida' ? baseLiq : base;
     var pctEx = be === 'calculo' || (be === 'final' && sobreFinal) || (be === 'liquida' && !sobreFinal) ? pct : (baseEx > 0 ? r2(comissao / baseEx * 100) : 0);
@@ -272,6 +377,7 @@ var NX_CALC = (function () {
       tipo: tipo, usaArea: usaArea, perfil: perfil.id, categoria: cat,
       total: t.total, area: t.area, foraArea: t.foraArea, desc: t.desc, descPct: descPct, nomeDesc: t.nomeDesc, final: t.final, ref: refM2, baseM2: baseM2, refProduto: t.ref, refOrigem: refOrigem, faixa: faixa, valorM2: t.valorM2,
       pagamentos: pays, somaPag: somaPag, taxas: taxas, liquido: liquido, recebe: recebe, fixos: fixos, baseComissao: base, baseLiquida: baseLiq, m2ef: m2ef, minimoPedido: minimoPedido,
+      modelo: exc ? 'excedente' : 'regras', exc: exc, deslocamento: deslocInfo, produto: t.produto, servico: t.servico, reducaoMinimo: red,
       regra: regra, baseCalculo: sobreFinal ? 'final' : 'liquida', comissaoPct: pct, comissao: comissao, baseExibida: be, baseExibidaValor: baseEx, comissaoPctExibido: pctEx,
       precisaAutorizacao: usaArea ? (t.area > 0 && refM2 > 0 && m2ef < refM2 - 0.004) : (minimoPedido > 0 && recebe < minimoPedido - 0.004)
     };
@@ -338,7 +444,7 @@ var NX_CALC = (function () {
     return { partes: itens, valor: soma('valor'), cliente: soma('cliente'), perda: soma('perda'), recebe: soma('recebe') };
   }
   return { FORMAS: FORMAS, TIPOS: TIPOS, CONFIG_PADRAO: CONFIG_PADRAO, tipoDe: tipoDe, tiposDoProduto: tiposDoProduto, perfilDe: perfilDe, tiposPermitidos: tiposPermitidos, modulosPermitidos: modulosPermitidos,
-    faixaM2: faixaM2, regraComissao: regraComissao, regrasDe: regrasDe, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
+    faixaM2: faixaM2, regraComissao: regraComissao, zonaDe: zonaDe, bonusTrimestre: bonusTrimestre, trimestre: trimestre, regrasDe: regrasDe, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
 })();
 
 /* ===================== SERVIDOR ===================== */
@@ -589,6 +695,7 @@ function nxFaturar(u, req) {
     total: a.total, desconto: a.desc, nomeDesconto: a.nomeDesc, valorFinal: a.final, area: a.area, valorM2: a.valorM2, m2Efetivo: a.m2ef, ref: a.ref,
     taxas: a.taxas, liquido: a.liquido, fixos: a.fixos, baseComissao: a.baseComissao, comissaoPct: a.comissaoPct, comissao: a.comissao, pagamentos: a.pagamentos,
     tipo: a.tipo, regra: a.regra, baseCalculo: a.baseCalculo, baseExibida: a.baseExibida, comissaoPctExibido: a.comissaoPctExibido, perfil: a.perfil,
+    modelo: a.modelo, exc: a.exc, deslocamento: a.deslocamento, produto: a.produto,
     agenda: NX_CALC.agenda(a.pagamentos, cfg), modoParcelado: cfg.modoParcelado, primeiroPagamento: datas[0], faturadoEm: agora, faturadoPor: u.nome, obs: String(req.obs || ''),
     ajustes: aj ? [aj] : []
   };
@@ -805,7 +912,7 @@ function nxAlterarFaturamento(u, req) {
   var antes = { pagamentos: f.pagamentos, taxas: f.taxas, liquido: f.liquido, baseComissao: f.baseComissao, comissao: f.comissao, comissaoPct: f.comissaoPct, m2Efetivo: f.m2Efetivo, obs: f.obs, valorFinal: f.valorFinal, area: f.area, desconto: f.desconto };
   var datas = a.pagamentos.map(function (p) { return p.data; }).sort();
   f.total = a.total; f.desconto = a.desc; f.nomeDesconto = a.nomeDesc; f.valorFinal = a.final; f.area = a.area; f.valorM2 = a.valorM2; f.ref = a.ref;
-  f.pagamentos = a.pagamentos; f.taxas = a.taxas; f.liquido = a.liquido; f.fixos = a.fixos; f.baseComissao = a.baseComissao; f.comissaoPct = a.comissaoPct; f.comissao = a.comissao; f.m2Efetivo = a.m2ef;
+  f.pagamentos = a.pagamentos; f.taxas = a.taxas; f.liquido = a.liquido; f.fixos = a.fixos; f.baseComissao = a.baseComissao; f.comissaoPct = a.comissaoPct; f.comissao = a.comissao; f.m2Efetivo = a.m2ef; f.ref = a.ref; f.modelo = a.modelo; f.exc = a.exc; f.deslocamento = a.deslocamento;
   f.tipo = a.tipo; f.regra = a.regra; f.baseCalculo = a.baseCalculo; f.baseExibida = a.baseExibida; f.comissaoPctExibido = a.comissaoPctExibido; f.perfil = a.perfil;
   if (aj) { f.ajustes = f.ajustes || []; f.ajustes.push(aj); }
   f.agenda = NX_CALC.agenda(a.pagamentos, cfg); f.modoParcelado = cfg.modoParcelado; f.primeiroPagamento = datas[0];
@@ -1080,7 +1187,7 @@ function nxEnviarMaterial(u, req) {
   if (bytes.length < 5 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') throw new Error('O arquivo precisa ser um PDF.');
   var arq = nxPastaMateriais().createFile(Utilities.newBlob(bytes, 'application/pdf', nome.replace(/[\\\/:*?"<>|]+/g, '-') + '.pdf'));
   var lista = nxLer('Materiais').filter(function (m) { return !m.removido; });
-  var m = { id: Utilities.getUuid(), nome: nome, tipo: tipo, ativo: true, tamanho: bytes.length, arquivo: arq.getId(), paginas: NX_CALC.num(req.paginas) || 0,
+  var m = { id: Utilities.getUuid(), nome: nome, tipo: tipo, espaco: tipo === 'capa' ? '' : String(req.espaco || '').slice(0, 40), ativo: true, tamanho: bytes.length, arquivo: arq.getId(), paginas: NX_CALC.num(req.paginas) || 0,
             ordem: lista.length ? Math.max.apply(null, lista.map(function (x) { return x.ordem || 0; })) + 1 : 1, criadoEm: new Date().toISOString(), por: u.nome };
   nxGravar('Materiais', m);
   return { ok: true, material: m };
@@ -1095,6 +1202,7 @@ function nxSalvarMaterial(req) {
     if (req.nome != null) m.nome = String(req.nome).trim() || m.nome;
     if (req.tipo) m.tipo = req.tipo === 'capa' ? 'capa' : 'material';
     if (req.ativo != null) m.ativo = !!req.ativo;
+    if (req.espaco != null) m.espaco = String(req.espaco).slice(0, 40);
     if (req.ordem != null) m.ordem = NX_CALC.num(req.ordem);
   }
   nxGravar('Materiais', m);
