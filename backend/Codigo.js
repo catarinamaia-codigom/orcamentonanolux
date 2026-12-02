@@ -350,7 +350,8 @@ var NX_ABAS = {
   Materiais: ['id', 'nome', 'tipo', 'ativo', 'tamanho', 'arquivo', 'criadoEm', 'json'],
   Correcoes: ['id', 'em', 'por', 'pagina', 'status', 'texto', 'json'],
   Simulacoes: ['id', 'criadoEm', 'vendedor', 'gestor', 'status', 'cliente', 'numero', 'valor', 'respondidoEm', 'json'],
-  Clientes: ['id', 'nome', 'telefone', 'documento', 'cidade', 'vendedor', 'criadoEm', 'json']
+  Clientes: ['id', 'nome', 'telefone', 'documento', 'cidade', 'vendedor', 'criadoEm', 'json'],
+  Atividades: ['id', 'criadoEm', 'bsc', 'titulo', 'status', 'responsavel', 'solicitante', 'prazo', 'json']
 };
 
 function doGet() {
@@ -391,6 +392,14 @@ function nxRotear(req) {
   if (a === 'solicitarNF') return nxComTrava(function () { return nxSolicitarNF(u, req); });
   if (a === 'registrarNF') return nxComTrava(function () { return nxRegistrarNF(u, req); });
   if (a === 'baixarNF') return nxBaixarNF(u, req);
+  if (a === 'novidades') return nxNovidades(u);
+  if (a === 'salvarAtividade') return nxComTrava(function () { return nxSalvarAtividade(u, req); });
+  if (a === 'acaoAtividade') return nxComTrava(function () { return nxAcaoAtividade(u, req); });
+  if (a === 'entregaAtividade') return nxComTrava(function () { return nxEntregaAtividade(u, req); });
+  if (a === 'comentarAtividade') return nxComTrava(function () { return nxComentarAtividade(u, req); });
+  if (a === 'atividadeVista') return nxComTrava(function () { return nxAtividadeVista(u, req); });
+  if (a === 'baixarAnexo') return nxBaixarAnexo(u, req);
+  if (a === 'correcaoVista') return nxComTrava(function () { return nxCorrecaoVista(u, req); });
   if (a === 'salvarCliente') return nxComTrava(function () { return nxSalvarCliente(u, req); });
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
@@ -521,7 +530,7 @@ function nxCarregar(u) {
   var clientes = nxLer('Clientes').filter(function (c) { return !c.excluido && (dir || c.vendedorId === u.id || meus[c.id]); });
   var notas = !dir && nxPodeNotas(u) ? nxLer('Faturamentos').filter(function (f) { return !f.excluido && f.nf; }).map(function (f) { return nxNotaResumo(f); }) : [];
   return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes,
-           simulacoes: simulacoes, gestores: gestores, clientes: clientes, notas: notas, agora: new Date().toISOString() };
+           simulacoes: simulacoes, gestores: gestores, clientes: clientes, notas: notas, atividades: nxAtividadesDe(u), equipe: nxEquipe(), agora: new Date().toISOString() };
 }
 function nxResumo(o, cfg, vend) {
   var d = o.dados || {}, a = NX_CALC.analise(d, cfg, null, vend || nxUsuario(o.vendedorId));
@@ -869,10 +878,131 @@ function nxAtualizarCorrecao(u, req) {
   var c = nxLer('Correcoes').filter(function (x) { return x.id === req.id; })[0];
   if (!c) throw new Error('Correção não encontrada.');
   c.status = req.status === 'resolvida' ? 'resolvida' : 'aberta';
-  c.resposta = String(req.resposta || c.resposta || '');
+  if (req.resposta != null) { c.resposta = String(req.resposta).trim().slice(0, 4000); c.respondidaEm = c.resposta ? new Date().toISOString() : ''; c.respondidaPor = c.resposta ? u.nome : ''; c.vistoEm = ''; }
   c.resolvidoEm = c.status === 'resolvida' ? new Date().toISOString() : ''; c.resolvidoPor = c.status === 'resolvida' ? u.nome : '';
   nxGravar('Correcoes', c);
   return { ok: true, correcao: c };
+}
+function nxCorrecaoVista(u, req) {
+  var c = nxLer('Correcoes').filter(function (x) { return x.id === req.id && x.porId === u.id; })[0];
+  if (!c) throw new Error('Solicitação não encontrada.');
+  c.vistoEm = new Date().toISOString(); nxGravar('Correcoes', c);
+  return { ok: true, correcao: c };
+}
+/* ---------- atividades (BSC) ---------- */
+var NX_BSC = ['financeiro', 'vendas', 'atracao', 'entrega', 'lideranca'];
+function nxEquipe() { return nxLer('Usuarios').filter(function (x) { return x.ativo; }).map(function (x) { return { id: x.id, nome: x.nome, papel: x.papel }; }); }
+function nxParticipa(a, u) { return a.solicitanteId === u.id || a.responsavelId === u.id || (a.mencionados || []).indexOf(u.id) >= 0; }
+/* quem pediu (e não é responsável nem da Diretoria) não vê as entregas marcadas como internas */
+function nxAtividadeVisivel(a, u) {
+  if (u.papel === 'diretor' || a.responsavelId === u.id) return a;
+  var c = JSON.parse(JSON.stringify(a)); delete c._linha;
+  c.entregas = (c.entregas || []).filter(function (e) { return e.visivel !== false; });
+  return c;
+}
+function nxAtividadesDe(u) {
+  return nxLer('Atividades').filter(function (a) { return !a.excluida && (u.papel === 'diretor' || nxParticipa(a, u)); }).map(function (a) { return nxAtividadeVisivel(a, u); });
+}
+function nxAtividade(u, id) {
+  var a = nxLer('Atividades').filter(function (x) { return x.id === id && !x.excluida; })[0];
+  if (!a || !(u.papel === 'diretor' || nxParticipa(a, u))) throw new Error('Atividade não encontrada.');
+  return a;
+}
+function nxMexeu(a, u, acao, extra) {
+  var agora = new Date().toISOString();
+  a.atualizadoEm = agora; a.ultimaPor = u.nome; a.ultimaPorId = u.id; a.ultimaAcao = acao;
+  a.vistoPor = a.vistoPor || {}; a.vistoPor[u.id] = agora;
+  a.historico = (a.historico || []).concat([{ em: agora, por: u.nome, porId: u.id, acao: acao, extra: extra || '' }]).slice(-80);
+}
+function nxSalvarAtividade(u, req) {
+  var d = req.atividade || {}, todos = nxLer('Usuarios'), a, novo = !d.id;
+  var titulo = nxTexto(d.titulo, 160); if (titulo.length < 3) throw new Error('Dê um título para a atividade.');
+  if (NX_BSC.indexOf(d.bsc) < 0) throw new Error('Escolha a perspectiva do BSC (Financeiro, Vendas, Atração, Entrega ou Liderança).');
+  var resp = todos.filter(function (x) { return x.id === d.responsavelId && x.ativo; })[0];
+  if (!resp) throw new Error('Escolha o responsável.');
+  if (u.papel !== 'diretor' && resp.papel !== 'diretor') throw new Error('Atividades só podem ser pedidas para um gestor.');
+  if (d.prazo && !/^\d{4}-\d{2}-\d{2}$/.test(d.prazo)) throw new Error('Prazo inválido.');
+  if (novo) a = { id: Utilities.getUuid(), criadoEm: new Date().toISOString(), solicitanteId: u.id, solicitante: u.nome, status: 'aberta', entregas: [], comentarios: [], mencionados: [] };
+  else { a = nxAtividade(u, d.id); if (u.papel !== 'diretor' && a.solicitanteId !== u.id) throw new Error('Só quem pediu (ou a Diretoria) altera a atividade.'); }
+  var mudouResp = a.responsavelId && a.responsavelId !== resp.id;
+  a.titulo = titulo; a.descricao = nxTexto(d.descricao, 6000); a.bsc = d.bsc; a.prioridade = ['baixa', 'normal', 'alta', 'urgente'].indexOf(d.prioridade) >= 0 ? d.prioridade : 'normal';
+  a.prazo = d.prazo || ''; a.responsavelId = resp.id; a.responsavel = resp.nome;
+  nxMexeu(a, u, novo ? 'criou' : 'editou', mudouResp ? 'responsável: ' + resp.nome : '');
+  nxGravar('Atividades', a);
+  return { ok: true, atividade: nxAtividadeVisivel(a, u) };
+}
+function nxAcaoAtividade(u, req) {
+  var a = nxAtividade(u, req.id), acao = req.passo, dir = u.papel === 'diretor', resp = a.responsavelId === u.id, sol = a.solicitanteId === u.id, texto = nxTexto(req.texto, 4000);
+  if (acao === 'iniciar') { if (!(resp || dir)) throw new Error('Só o responsável inicia a atividade.'); a.status = 'andamento'; }
+  else if (acao === 'devolver') { if (!(resp || dir)) throw new Error('Só o responsável devolve a atividade.'); a.status = 'devolvida'; a.devolvidaEm = new Date().toISOString(); }
+  else if (acao === 'concluir') { if (!(resp || dir || (sol && a.status === 'devolvida'))) throw new Error('Você não pode concluir esta atividade.'); a.status = 'concluida'; a.concluidaEm = new Date().toISOString(); a.concluidaPor = u.nome; }
+  else if (acao === 'reabrir') { if (!(sol || resp || dir)) throw new Error('Você não pode reabrir esta atividade.'); a.status = 'andamento'; a.concluidaEm = ''; }
+  else if (acao === 'excluir') { if (!(dir || (sol && a.status === 'aberta'))) throw new Error('Só a Diretoria (ou quem pediu, antes de começar) exclui a atividade.'); a.excluida = true; }
+  else throw new Error('Ação desconhecida.');
+  if (texto) a.comentarios = (a.comentarios || []).concat([{ id: Utilities.getUuid(), em: new Date().toISOString(), por: u.nome, porId: u.id, texto: texto, acao: acao, mencoes: [] }]);
+  nxMexeu(a, u, acao, texto);
+  nxGravar('Atividades', a);
+  return { ok: true, atividade: nxAtividadeVisivel(a, u) };
+}
+function nxPastaAtividades() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_ATIVIDADES');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var pasta = DriveApp.createFolder('Nanolux · Anexos de atividades');
+  p.setProperty('NX_PASTA_ATIVIDADES', pasta.getId());
+  return pasta;
+}
+function nxEntregaAtividade(u, req) {
+  var a = nxAtividade(u, req.id);
+  if (!(a.responsavelId === u.id || u.papel === 'diretor')) throw new Error('Só o responsável registra o que foi feito.');
+  var texto = nxTexto(req.texto, 6000), link = nxTexto(req.link, 1000), e = { id: Utilities.getUuid(), em: new Date().toISOString(), por: u.nome, porId: u.id, texto: texto, link: link, visivel: req.visivel !== false };
+  if (link && !/^https?:\/\/\S+$/i.test(link)) throw new Error('O link precisa começar com https://');
+  if (req.base64) {
+    var bytes = Utilities.base64Decode(req.base64); if (bytes.length > 20 * 1048576) throw new Error('O anexo passa de 20 MB.');
+    var nome = nxTexto(req.nomeArquivo, 120).replace(/[\\\/:*?"<>|]+/g, '-') || 'anexo';
+    var arq = nxPastaAtividades().createFile(Utilities.newBlob(bytes, nxTexto(req.tipoArquivo, 100) || 'application/octet-stream', nome));
+    e.arquivo = { id: arq.getId(), nome: nome, tamanho: bytes.length };
+  }
+  if (!texto && !link && !e.arquivo) throw new Error('Escreva algo, coloque um link ou anexe um arquivo.');
+  a.entregas = (a.entregas || []).concat([e]);
+  if (a.status === 'aberta') a.status = 'andamento';
+  nxMexeu(a, u, 'entrega', e.visivel ? '' : 'interna');
+  nxGravar('Atividades', a);
+  return { ok: true, atividade: nxAtividadeVisivel(a, u) };
+}
+function nxComentarAtividade(u, req) {
+  var a = nxAtividade(u, req.id), texto = nxTexto(req.texto, 4000);
+  if (!texto) throw new Error('Escreva o comentário.');
+  var ativos = nxLer('Usuarios').filter(function (x) { return x.ativo; }).map(function (x) { return x.id; });
+  var mencoes = (req.mencoes || []).filter(function (id, i, l) { return ativos.indexOf(id) >= 0 && l.indexOf(id) === i; });
+  a.comentarios = (a.comentarios || []).concat([{ id: Utilities.getUuid(), em: new Date().toISOString(), por: u.nome, porId: u.id, texto: texto, mencoes: mencoes }]);
+  a.mencionados = (a.mencionados || []).concat(mencoes.filter(function (id) { return (a.mencionados || []).indexOf(id) < 0; }));
+  a.mencoesPendentes = a.mencoesPendentes || {};
+  mencoes.forEach(function (id) { if (id !== u.id) a.mencoesPendentes[id] = new Date().toISOString(); });
+  nxMexeu(a, u, 'comentou');
+  nxGravar('Atividades', a);
+  return { ok: true, atividade: nxAtividadeVisivel(a, u) };
+}
+function nxAtividadeVista(u, req) {
+  var a = nxAtividade(u, req.id);
+  a.vistoPor = a.vistoPor || {}; a.vistoPor[u.id] = new Date().toISOString();
+  if (a.mencoesPendentes) delete a.mencoesPendentes[u.id];
+  nxGravar('Atividades', a);
+  return { ok: true, atividade: nxAtividadeVisivel(a, u) };
+}
+function nxBaixarAnexo(u, req) {
+  var a = nxAtividadeVisivel(nxAtividade(u, req.id), u), e = (a.entregas || []).filter(function (x) { return x.id === req.entregaId; })[0];
+  if (!e || !e.arquivo) throw new Error('Anexo não encontrado.');
+  var arq = DriveApp.getFileById(e.arquivo.id);
+  return { ok: true, nome: e.arquivo.nome, tipo: arq.getMimeType ? arq.getMimeType() : '', base64: Utilities.base64Encode(arq.getBlob().getBytes()) };
+}
+/* consulta leve para a barra de alertas (a cada minuto) */
+function nxNovidades(u) {
+  var dir = u.papel === 'diretor';
+  var correcoes = nxLer('Correcoes').filter(function (c) { return dir || c.porId === u.id; });
+  var fats = nxLer('Faturamentos').filter(function (f) { return !f.excluido && (dir || f.vendedorId === u.id); }).map(function (f) { return { id: f.id, nf: f.nf || null }; });
+  var notas = !dir && nxPodeNotas(u) ? nxLer('Faturamentos').filter(function (f) { return !f.excluido && f.nf; }).map(function (f) { return nxNotaResumo(f); }) : [];
+  var sims = nxLer('Simulacoes').filter(function (x) { return !x.removida && (dir || x.vendedorId === u.id); });
+  return { ok: true, atividades: nxAtividadesDe(u), correcoes: correcoes, nfs: fats, notas: notas, simulacoes: sims, agora: new Date().toISOString() };
 }
 /* ---------- simulações de taxa enviadas ao gestor ---------- */
 function nxTexto(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }

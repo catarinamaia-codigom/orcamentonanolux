@@ -84,6 +84,7 @@ var IC = NX.IC = {
   clientes: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
   materiais: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   notas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7M9 9h2"/></svg>',
+  atividades: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
   hub: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
   tabelas: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></svg>',
   guia: '<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 0 6 21.5h13M9 7h6M9 11h4"/></svg>',
@@ -113,7 +114,7 @@ NX.api = function (acao, dados) {
 NX.recarregar = function () {
   return NX.api('carregar').then(function (r) {
     S.user = r.usuario; S.cfg = C.mesclar(r.config); S.orcs = r.orcamentos || []; S.fats = r.faturamentos || []; S.users = r.usuarios || [];
-    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.notas = r.notas || []; S.carregadoEm = Date.now();
+    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.notas = r.notas || []; S.atividades = r.atividades || []; S.equipe = r.equipe || []; S.carregadoEm = Date.now();
     S.simServidor = Array.isArray(r.simulacoes); S.simulacoes = r.simulacoes || []; S.gestores = r.gestores || [];
     return r;
   });
@@ -162,7 +163,7 @@ window.addEventListener('beforeunload', function (e) {
   if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
 });
 NX.sair = function (silencioso) {
-  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; cascaMontada = false; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
+  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; S.atividades = []; S.equipe = []; cascaMontada = false; if (NX.desmontarBarra) NX.desmontarBarra(); if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();
   else setTimeout(NX.telaLogin, 0);
 };
@@ -251,6 +252,7 @@ var ROTAS = [
   { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes' },
   { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes' },
   { id: 'notas', t: 'Notas fiscais', ic: 'notas', mod: 'notas' },
+  { id: 'atividades', t: 'Atividades e BSC', ic: 'atividades' },
   { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas' },
   { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia' },
   { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais' },
@@ -272,7 +274,7 @@ function montarCasca() {
       '<a class="nav-a" href="' + NX.esc(asana) + '" target="_blank" rel="noopener" title="Asana da SOMMAR (vendas)">' + IC.asana + '<span class="label">Asana SOMMAR</span></a>' +
       '<button class="nav-a" disabled title="Em breve: enviar os valores do orçamento para o cliente no Asana">' + IC.sync + '<span class="label">Atualizar Asana</span><span class="soon">em breve</span></button>' +
       '<div class="sect">Ajuda</div>' +
-      '<button class="nav-a" id="btnCorrecao" type="button" title="Anotar uma correção ou melhoria necessária no sistema">' + IC.correcao + '<span class="label">Informar correção</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>' +
+      '<button class="nav-a" id="btnCorrecao" type="button" title="Pedir uma correção no sistema ou uma atividade a um gestor">' + IC.correcao + '<span class="label">Solicitações Sistema SOMMAR</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>' +
       '</nav>' +
       '<div class="foot"><div class="avatar">' + NX.esc(iniciais(S.user.nome)) + '</div><div class="who"><b>' + NX.esc(S.user.nome) + '</b><span>' + NX.papelRotulo(S.user) + '</span></div>' +
       '<button class="iconbtn" id="btnSair" title="Sair">' + IC.sair + '</button></div>' +
@@ -284,7 +286,7 @@ function montarCasca() {
   NX.$('#btnMenu').onclick = function () { document.body.classList.add('menu'); };
   NX.$('#scrim').onclick = function () { document.body.classList.remove('menu'); };
   NX.$('#btnSair').onclick = NX.pedirSair;
-  NX.$('#btnCorrecao').onclick = function () { document.body.classList.remove('menu'); NX.informarCorrecao(); };
+  NX.$('#btnCorrecao').onclick = function () { document.body.classList.remove('menu'); NX.solicitacoes(); };
   NX.badgeCorrecoes(); NX.badgeSimulacoes(); NX.badgeNotas();
   var sd = NX.$('#sairDemo'); if (sd) sd.onclick = function () { try { localStorage.removeItem('nx-demo'); localStorage.removeItem('nx-token'); } catch (e) {} location.href = location.pathname; };
 }
@@ -313,6 +315,7 @@ function navegar() {
   window.scrollTo(0, 0);
   document.title = def.t + ' · Nanolux SOMMAR';
   (NX.paginas[r] || NX.paginas.inicio)(view);
+  if (NX.atualizarBarra) NX.atualizarBarra();
 }
 window.addEventListener('hashchange', navegar);
 
@@ -332,7 +335,9 @@ NX.iniciar = function () {
   }
 };
 function entrar() {
-  cascaMontada = false; rotaAnterior = null; navegar();
+  cascaMontada = false; rotaAnterior = null;
+  if (NX.montarBarra) { NX.montarBarra(); NX.iniciarNovidades(); }
+  navegar();
   var n = NX.simulacoesNovas().length;
   if (n && NX.rotaAtual() !== 'simulacoes') setTimeout(function () { NX.toast(NX.eDiretor() ? n + (n === 1 ? ' simulação esperando' : ' simulações esperando') + ' a sua aprovação em Simulações taxa.' : 'O gestor respondeu ' + (n === 1 ? '1 simulação sua' : n + ' simulações suas') + '. Veja em Simulações taxa.'); }, 600);
 }
@@ -402,7 +407,7 @@ NX.badgeCorrecoes = function () {
 };
 NX.informarCorrecao = function () {
   var pag = ({ inicio: 'Início', proposta: 'Proposta comercial', historico: 'Histórico', simulacoes: 'Simulações taxa', comissoes: 'Comissões', diretoria: 'Diretoria' })[NX.rotaAtual()] || '';
-  NX.modal('<div class="modal-h"><div><h2>Informar correção</h2><p>Anote algo que precisa ser corrigido ou melhorado no sistema. Fica registrado para a Diretoria.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+  NX.modal('<div class="modal-h"><div><h2>Correção ou melhoria no sistema</h2><p>Solicitações Sistema SOMMAR · fica registrado para a Diretoria, que pode responder.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
     '<div class="modal-b"><div class="grid"><label class="f">Onde<input type="text" id="cPag" value="' + NX.esc(pag) + '"></label>' +
     '<label class="f">Prioridade<select id="cPri"><option value="normal">Normal</option><option value="alta">Alta (atrapalha o trabalho)</option></select></label>' +
     '<label class="f full"><span>O que precisa ser corrigido? <span style="color:var(--danger)">*</span></span><textarea id="cTxt" rows="5" placeholder="Ex.: na proposta, o campo Versão não muda no histórico quando eu digito V02"></textarea></label></div>' +

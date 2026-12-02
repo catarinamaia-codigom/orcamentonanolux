@@ -65,7 +65,13 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Motivos de exclusão de orçamento** (um por linha).
   - Links do Asana e do WhatsApp.
   - **Materiais em PDF**: envie capas e materiais (até ~25 MB cada). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
-  - **Correções informadas**: lista do que foi anotado pelo botão **Informar correção** (menu lateral, para todos os usuários), com prioridade e o botão "Marcar resolvida".
+  - **Solicitações Sistema SOMMAR**: correções e ideias enviadas pelo menu lateral (para todos os usuários), com prioridade. Ao concluir, dá para escrever uma resposta para quem pediu; a pessoa vê a resposta em "Minhas solicitações" e recebe um alerta.
+- **Atividades e BSC** (bloco "Atividades e solicitações" no HUB):
+  - Qualquer pessoa pede uma atividade a um gestor (vendedores e representantes pedem à Diretoria): título, descrição, link, anexo, prazo, prioridade e perspectiva do **Balanced Scorecard** (Financeiro, Vendas, Atração, Entrega, Liderança).
+  - Quem recebe inicia, devolve (com motivo) ou conclui. Entregas podem ser texto, link ou arquivo, visíveis para quem pediu ou só internas. Anexos ficam na pasta "Nanolux · Anexos de atividades" do Google Drive.
+  - Comentários com **@menções**: a pessoa mencionada recebe um alerta e vê a atividade na aba "Onde fui mencionado".
+  - Abas Para mim, Que pedi, Onde fui mencionado e (Diretoria) Todas da equipe; placas por perspectiva BSC com abertas e concluídas no mês; filtros em aberto, atrasadas, concluídas.
+- **Barra de alertas** (fixa no topo, depois do login): contadores **Gestão** (roxo: atividades, menções, solicitações) e **Comercial** (laranja: notas fiscais, simulações, prazos) e um sino com som quando chega algo novo. Confere novidades a cada 90 s enquanto a página está aberta. O som só toca depois do primeiro clique na página (regra dos navegadores).
 
 ## Instalação (uma vez)
 

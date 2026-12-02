@@ -54,7 +54,7 @@ NX.paginas.diretoria = function (view) {
         '<label class="f full">Emissor de NFS-e <span class="hint">(abre ao emitir a nota)</span><input type="url" id="dNfse" placeholder="https://www.nfse.gov.br/EmissorNacional"></label>' +
         '<label class="f full">WhatsApp para cobrar notas fiscais <span class="hint">(link do grupo, ex.: https://chat.whatsapp.com/…, ou número com DDI)</span><input type="text" id="dWaNF" placeholder="https://chat.whatsapp.com/…"></label></div>', false) +
     '</div><div style="display:flex;flex-direction:column;gap:16px">' +
-      dobra('corr', 'Correções informadas', '<span id="dCorrN"></span>', '<div id="dCorr"></div>', true) +
+      dobra('corr', 'Solicitações Sistema SOMMAR', '<span id="dCorrN"></span>', '<div id="dCorr"></div>', true) +
       dobra('materiais', 'Materiais em PDF', 'capas e materiais do PDF completo',
         '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Os arquivos ficam numa pasta do seu Google Drive (“Nanolux · Materiais em PDF”). Na proposta, o vendedor escolhe a capa e marca os materiais; eles entram antes do orçamento, nesta ordem.</p>' +
         '<div class="up-box"><div class="grid"><label class="f">Tipo<select id="mTipo"><option value="material">Material</option><option value="capa">Capa</option></select></label>' +
@@ -82,7 +82,9 @@ NX.paginas.diretoria = function (view) {
     NX.api('salvarMaterial', dados).then(function (r) { trocarMat(r.material); NX.toast('Material atualizado'); }).catch(function (er) { NX.toast(er.message, true); materiais(); });
   });
   $('#dCorr').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-cid]'); if (!b) return; b.disabled = true;
+    var b = e.target.closest('[data-cid]'); if (!b) return;
+    if (b.dataset.st === 'resolvida') return NX.responderCorrecao(b.dataset.cid, correcoes);
+    b.disabled = true;
     NX.api('atualizarCorrecao', { id: b.dataset.cid, status: b.dataset.st }).then(function (r) {
       var i = S.correcoes.findIndex(function (x) { return x.id === r.correcao.id; }); S.correcoes[i] = r.correcao; correcoes(); NX.badgeCorrecoes();
     }).catch(function (er) { b.disabled = false; NX.toast(er.message, true); });
@@ -172,8 +174,8 @@ function correcoes() {
   $('#dCorr').innerHTML = cs.length ? cs.slice(0, 40).map(function (c) {
     var ok = c.status === 'resolvida';
     return '<div class="corr' + (ok ? ' ok' : '') + '"><div class="hd"><b>' + NX.dataBR(String(c.em).slice(0, 10)) + '</b> · ' + esc(c.por || '') + (c.pagina ? ' · ' + esc(c.pagina) : '') + (c.prioridade === 'alta' && !ok ? ' <span class="tag vencido">alta</span>' : '') + (ok ? ' <span class="tag ok">resolvida</span>' : '') + '</div>' +
-      '<div class="tx">' + esc(c.texto) + '</div><button class="btn tiny ' + (ok ? 'ghost' : 'dark') + '" type="button" data-cid="' + esc(c.id) + '" data-st="' + (ok ? 'aberta' : 'resolvida') + '">' + (ok ? 'Reabrir' : 'Marcar resolvida') + '</button></div>';
-  }).join('') : '<p class="muted" style="margin:0">Nenhuma correção informada. O botão “Informar correção” fica no menu lateral.</p>';
+      '<div class="tx">' + esc(c.texto) + '</div>' + (c.resposta ? '<div class="resp"><b>Resposta:</b> ' + esc(c.resposta) + (c.vistoEm ? ' <span class="muted">· vista por ' + esc(c.por || '') + '</span>' : '') + '</div>' : '') + '<button class="btn tiny ' + (ok ? 'ghost' : 'dark') + '" type="button" data-cid="' + esc(c.id) + '" data-st="' + (ok ? 'aberta' : 'resolvida') + '">' + (ok ? 'Reabrir' : 'Concluir e responder') + '</button></div>';
+  }).join('') : '<p class="muted" style="margin:0">Nenhuma solicitação. O botão “Solicitações Sistema SOMMAR” fica no menu lateral.</p>';
 }
 /* ---------- usuários e acessos ---------- */
 function cpfFmt(c) { c = String(c || ''); return c.length === 11 ? c.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : c; }

@@ -18,6 +18,11 @@ var IC = {
   seta: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
 };
 
+function avisosGestao() {
+  var me = S.user.id, l = (S.atividades || []).filter(function (a) { return !a.excluida && a.status !== 'concluida' && (a.responsavelId === me); }), n = (S.atividades || []).filter(function (a) { return NX.atividadeNova && NX.atividadeNova(a); }).length;
+  var t = []; if (l.length) t.push(l.length + (l.length === 1 ? ' atividade com você' : ' atividades com você')); if (n) t.push(n + (n === 1 ? ' novidade' : ' novidades'));
+  return t.length ? '<div class="hub-cnt g">● ' + esc(t.join(' · ')) + '</div>' : '';
+}
 function avisosComerciais() {
   var l = [], pend = NX.notasPendentes ? NX.notasPendentes() : [], cob = NX.notasParaCobrar && !NX.eDiretor() ? NX.notasParaCobrar() : [];
   if (pend.length) l.push(pend.length + (pend.length === 1 ? ' nota fiscal para emitir' : ' notas fiscais para emitir'));
@@ -29,6 +34,7 @@ NX.paginas.hub = function (root) {
   var blocos = [
     { id: 'orc', ic: IC.orc, eyebrow: 'Setor comercial', t: 'Plataforma de orçamentos', d: 'Propostas Nanolux, clientes, histórico, comissões e tabelas.', href: '#/inicio', ok: NX.pode('proposta') || NX.pode('historico') || NX.eDiretor(), extra: avisosComerciais() },
     { id: 'mkt', ic: IC.mkt, eyebrow: 'Marketing e materiais', t: 'Materiais para o cliente', d: 'Catálogos, apresentações e PDFs prontos para baixar e enviar.', href: '#/materiais', ok: NX.pode('materiais') },
+    { id: 'ati', ic: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', eyebrow: 'Gestão · BSC', t: 'Atividades e solicitações', d: 'Peça atividades aos gestores e acompanhe pelo Balanced Scorecard.', href: '#/atividades', ok: true, extra: avisosGestao() },
     { id: 'trc', ic: IC.trc, eyebrow: 'Treinamento', t: 'Treinamento comercial', d: 'Vídeos, materiais e provas para o time comercial.', breve: true },
     { id: 'trt', ic: IC.trt, eyebrow: 'Treinamento', t: 'Treinamento técnico', d: 'Aplicação, ficha técnica e certificação Nanolux.', breve: true }
   ].concat(NX.blocosHubExtras ? NX.blocosHubExtras() : []).filter(function (b) { return b.breve || b.ok; });
@@ -46,6 +52,7 @@ NX.paginas.hub = function (root) {
       '<footer class="hub-foot">SOMMAR Soluções Sustentáveis · Nanotecnologia · Exclusividade SOMMAR</footer>' +
     '</div>';
   $('#hubSair').onclick = NX.pedirSair;
+  if (NX.atualizarBarra) NX.atualizarBarra();
   if (NX.aoMontarHub) NX.aoMontarHub(root);
 };
 
