@@ -63,6 +63,15 @@ P.novo = function () {
   state = padrao(); meta = {}; salvarLocal(); NX.ir('proposta');
 };
 function reg(id) { return S.orcs.filter(function (x) { return x.id === id; })[0]; }
+P.novoParaCliente = function (cid) {
+  var c = (S.clientes || []).filter(function (x) { return x.id === cid; })[0]; if (!c) return;
+  if (state && meta && meta.sujo && !confirm('Há alterações não salvas no orçamento aberto. Começar um novo mesmo assim?')) return;
+  state = padrao(); state.cliente = c.nome; state.telefone = c.telefone || ''; state.clienteId = c.id;
+  state.local = [c.cidade, c.uf].filter(Boolean).join('/');
+  meta = { novoProjeto: true, sujo: true }; salvarLocal(); NX.ir('proposta');
+};
+P.temAlteracoes = function () { return !!(state && meta && meta.sujo && !meta.ro); };
+P.salvarJa = function () { return salvar(false); };
 P.abrir = function (id) {
   var o = reg(id); if (!o) return NX.toast('Orçamento não encontrado', true);
   if (state && meta && meta.sujo && meta.id !== id && !confirm('Há alterações não salvas no orçamento aberto. Abrir outro mesmo assim?')) return;
@@ -78,6 +87,16 @@ P.atualizar = function (id, semConfirmar, daTela) {
   if (g.faturado) return NX.toast('Este orçamento já foi faturado. Use "Duplicar" para criar outro a partir dele.', true);
   var usarTela = daTela && state && meta && meta.id === id;
   if (!usarTela && !semConfirmar && state && meta && meta.sujo && !confirm('Há alterações não salvas no orçamento aberto. Continuar mesmo assim?')) return;
+  var criado = String(g.versoes.map(function (x) { return x.criadoEm; }).sort()[0] || o.criadoEm || '').slice(0, 10), idade = NX.dias(criado, NX.hoje());
+  if (idade != null && idade > 60) {
+    var antigo = o.numero + ' ' + NX.versao(o);
+    state = completar(usarTela ? state : o.dados);
+    var e0 = NX.hoje(); state.numero = novoNumero(e0); state.emissao = e0; state.versao = 'V01'; state.anteriores = 'Atualização do ' + antigo;
+    meta = { id: null, novoProjeto: true, status: null, ro: false, sujo: true, copiaDe: antigo, fluxoNovo: true };
+    avisoFluxo = { cliente: o.cliente || '', antigo: antigo, idade: idade, numero: state.numero };
+    salvarLocal(); if (NX.rotaAtual() === 'proposta') NX.paginas.proposta($('#view')); else NX.ir('proposta');
+    return;
+  }
   var n = NX.proximaVersao(g.id);
   state = completar(usarTela ? state : o.dados);
   state.emissao = NX.hoje(); state.versao = 'V' + pad(n);
@@ -86,6 +105,13 @@ P.atualizar = function (id, semConfirmar, daTela) {
   salvarLocal(); NX.ir('proposta');
   NX.toast('Nova versão V' + pad(n) + ' criada a partir da ' + NX.versao(o) + '. Ajuste e salve — a ' + NX.versao(o) + ' continua no histórico.');
 };
+var avisoFluxo = null;
+function mostrarAvisoFluxo() {
+  var a = avisoFluxo; if (!a) return; avisoFluxo = null;
+  NX.modal('<div class="modal-h"><div><h2>Novo código gerado</h2><p>' + esc(a.cliente) + ' · ' + esc(a.antigo) + '</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+    '<div class="modal-b"><p style="margin:0;font-size:14px;line-height:1.55">Este orçamento foi criado há <b>' + a.idade + ' dias</b>. Foi gerado um novo código, <b>' + esc(a.numero) + '</b>, porque, embora seja uma atualização, um orçamento com mais de 60 dias passa a ser considerado um <b>novo fluxo</b>. O ' + esc(a.antigo) + ' continua no histórico.</p></div>' +
+    '<div class="modal-f"><button class="btn primary" data-fechar>Entendi</button></div>', function (m) { m.style.maxWidth = '560px'; });
+}
 /* Duplicar: cópia com número novo, como um orçamento novo (o original não muda) */
 P.duplicar = function (id) {
   var o = id ? reg(id) : null, daTela = !id || (meta && meta.id === id);
@@ -299,7 +325,8 @@ NX.paginas.proposta = function (view) {
         '<div class="cbox"><h3 id="m2h">m² efetivo</h3><div class="sim-bar" id="simBar" hidden><span>Simulando nas barras — ainda não está no orçamento</span><span class="inline" style="gap:6px"><button class="btn tiny primary" id="simTudo" type="button">Aplicar tudo</button><button class="linkbtn" id="simReset" type="button">descartar</button></span></div>' +
           '<div class="m2big"><div class="v" id="m2v">—</div><div class="r" id="m2r"></div></div><div class="muted" id="m2nota" style="font-size:11.5px;margin:-6px 0 10px"></div><div id="verdict"></div>' +
           '<div class="slider-box" id="slBox"><div class="top"><span>Valor do m² no orçamento</span><b id="slV"></b></div><input type="range" id="sl" min="0" max="1000" step="1" aria-label="Valor do m²"><div class="range-scale"><span id="slMin"></span><span id="slMax"></span></div>' +
-          '<div class="minline"><span id="minTxt" class="muted"></span><span class="inline" style="gap:6px"><button class="btn tiny dark" id="slApl" type="button" hidden>Aplicar</button><button class="btn tiny ghost" id="minApl" type="button">Aplicar mínimo</button></span></div></div>' +
+          '<div class="minline"><span id="minTxt" class="muted"></span><span class="inline" style="gap:6px"><button class="btn tiny dark" id="slApl" type="button" hidden>Aplicar</button><button class="btn tiny ghost" id="minApl" type="button">Aplicar mínimo</button></span></div>' +
+          '<div class="minline"><span id="baseTxt" class="muted"></span><button class="btn tiny ghost" id="baseApl" type="button">Aplicar m² base</button></div></div>' +
           '<div class="slider-box" id="sdBox"><div class="top"><span id="sdLbl">Desconto</span><b id="sdV"></b></div><input type="range" id="sd" min="0" max="100" step="1" aria-label="Desconto"><div class="range-scale"><span id="sdMin"></span><span id="sdMax"></span></div>' +
           '<div class="minline"><span id="maxTxt" class="muted"></span><span class="inline" style="gap:6px"><button class="btn tiny dark" id="sdApl" type="button" hidden>Aplicar</button><button class="btn tiny ghost" id="maxApl" type="button">Aplicar máximo</button></span></div></div></div>' +
         '<div class="cbox"><h3>Resumo financeiro</h3><div id="fin"></div></div>' +
@@ -307,7 +334,7 @@ NX.paginas.proposta = function (view) {
     '<div class="app-grid"><section class="form" id="form">' +
       '<div class="card" id="tipoCard"><h2><span class="n">0</span>Tipo de orçamento <a class="opt" href="#/guia" style="margin-left:auto">como montar?</a></h2><div class="tipo-cards" id="tipoCards"></div></div>' +
       '<div class="card"><h2><span class="n">1</span>Dados do orçamento</h2><div class="grid">' +
-        '<label class="f">Cliente<input type="text" data-f="cliente" placeholder="Nome do cliente"></label>' +
+        '<div class="f">Cliente<div class="ac-wrap"><input type="text" data-f="cliente" id="cliInp" placeholder="Digite para buscar ou cadastrar" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cliSug"><span class="ac-link" id="cliLink" hidden title="Ligado à plataforma de clientes">✓ cadastrado</span><div class="ac-list" id="cliSug" role="listbox" hidden></div></div></div>' +
         '<label class="f">Telefone do cliente<input type="tel" data-f="telefone" placeholder="(81) 90000-0000"></label>' +
         '<label class="f">Projeto<input type="text" data-f="projeto" placeholder="' + esc(T().exProjeto) + '"></label>' +
         '<label class="f">Local<input type="text" data-f="local" placeholder="' + esc(T().exLocal) + '"></label>' +
@@ -345,6 +372,7 @@ NX.paginas.proposta = function (view) {
   calculadora();
   (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(render);
   render();
+  mostrarAvisoFluxo();
 };
 if (window.ResizeObserver) new ResizeObserver(function () { aplicarEscala(); }).observe(document.documentElement);
 window.addEventListener('resize', aplicarEscala);
@@ -396,8 +424,44 @@ function perguntarCliente(gs, seguir, cancelar) {
       obs.observe(document.body, { childList: true });
     });
 }
+/* ---------- autocompletar do cliente (plataforma de clientes) ---------- */
+var sug = { itens: [], i: -1 };
+function cliLigado() { var c = state.clienteId && (S.clientes || []).filter(function (x) { return x.id === state.clienteId; })[0]; return c && NX.norm(c.nome) === NX.norm(state.cliente) ? c : null; }
+function marcaLigado() { var l = $('#cliLink'); if (l) l.hidden = !cliLigado(); }
+function mostrarSug() {
+  var box = $('#cliSug'), q = NX.norm(String(state.cliente || '').trim()), dq = NX.digitos(state.cliente);
+  if (!box) return;
+  if (!q) { box.hidden = true; sug.itens = []; return; }
+  var l = (S.clientes || []).filter(function (c) { return NX.norm(c.nome).indexOf(q) >= 0 || (dq.length >= 4 && NX.digitos(c.telefone).indexOf(dq) >= 0); })
+    .sort(function (a, b) { return (NX.norm(b.nome).indexOf(q) === 0) - (NX.norm(a.nome).indexOf(q) === 0) || a.nome.localeCompare(b.nome); }).slice(0, 6);
+  var exato = l.some(function (c) { return NX.norm(c.nome) === q; });
+  sug.itens = l.map(function (c) { return { c: c }; }); if (!exato) sug.itens.push({ novo: String(state.cliente).trim() });
+  if (sug.i >= sug.itens.length) sug.i = -1;
+  box.innerHTML = sug.itens.map(function (x, i) {
+    if (x.novo) return '<div class="ac-it novo' + (i === sug.i ? ' on' : '') + '" data-si="' + i + '" role="option">+ Cliente novo: <b>' + esc(x.novo) + '</b> <small>(adicionar)</small></div>';
+    var st = NX.clienteResumo(x.c);
+    return '<div class="ac-it' + (i === sug.i ? ' on' : '') + '" data-si="' + i + '" role="option"><b>' + esc(x.c.nome) + '</b><small>' + esc([x.c.telefone, [x.c.cidade, x.c.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ')) + (st.grupos ? ' · ' + st.grupos + ' orçamento' + (st.grupos === 1 ? '' : 's') : '') + (st.faturados ? ' · ' + st.faturados + ' faturado' + (st.faturados === 1 ? '' : 's') : '') + '</small></div>';
+  }).join('');
+  box.hidden = !sug.itens.length;
+}
+function escolherSug(i) {
+  var x = sug.itens[i]; if (!x) return;
+  $('#cliSug').hidden = true; sug.i = -1;
+  if (x.c) return ligarCliente(x.c);
+  NX.api('salvarCliente', { cliente: { nome: x.novo, telefone: state.telefone || '' } }).then(function (r) {
+    NX.upsertCliente(r.cliente); ligarCliente(r.cliente);
+    NX.toast(r.existente ? 'Esse cliente já estava cadastrado: orçamento ligado a ele.' : 'Cliente adicionado à plataforma de clientes');
+  }).catch(function (e) { NX.toast(e.message, true); });
+}
+function ligarCliente(c) {
+  state.cliente = c.nome; state.clienteId = c.id;
+  if (!String(state.telefone || '').trim() && c.telefone) state.telefone = c.telefone;
+  if (!String(state.local || '').trim() && (c.cidade || c.uf)) state.local = [c.cidade, c.uf].filter(Boolean).join('/');
+  ['cliente', 'telefone', 'local'].forEach(function (k) { var el = $('[data-f="' + k + '"]'); if (el) el.value = state[k] || ''; });
+  marcaLigado(); agendar(); renderAnteriores(); checarCliente();
+}
 function checarCliente() {
-  if (!meta || meta.id || meta.atualizaDe || meta.novoProjeto || meta.ro) return;
+  if (!meta || meta.id || meta.atualizaDe || meta.novoProjeto || meta.ro || $('#dupNovo')) return;
   var gs = gruposDoCliente(); if (gs.length) perguntarCliente(gs);
 }
 
@@ -412,6 +476,7 @@ function barra() {
     if (ro) h += '<span class="muted">Faturado: só leitura. Use “Duplicar” para criar outro a partir dele.</span>';
     else if (vaiVirarNovo()) h += '<span class="tag valido">vai salvar como nova versão</span><span class="muted">Você mudou a versão ou o número: ao salvar, cria um registro novo e o <b>' + esc(NX.versao(o)) + '</b> continua no histórico.</span>';
   } else h = '<span class="tag invalido">Novo</span><span class="muted">' + (meta.copiaDe ? 'Cópia de ' + esc(meta.copiaDe) + ' — ainda não salva.' : 'Ainda não salvo.') + '</span>';
+  marcaLigado();
   if (salvando) h += '<span class="tag valido"><span class="spinner spin-sm" style="width:11px;height:11px;border-width:2px"></span> salvando…</span>';
   else if (meta.sujo && !ro) h += '<span class="tag alerta">alterações não salvas</span>';
   h += '<span class="sp"></span>';
@@ -435,7 +500,7 @@ function preencher() {
   $$('[data-f]', form).forEach(function (el) { el.value = state[el.dataset.f] == null ? '' : state[el.dataset.f]; });
   $$('[data-turno]', form).forEach(function (el) { el.checked = (state.turnos || []).indexOf(el.dataset.turno) >= 0; });
   $$('#descTipo button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === state.descTipo); });
-  renderTipo(); renderItens(); renderSim(); renderMateriais();
+  renderTipo(); renderItens(); renderSim(); renderMateriais(); marcaLigado();
 }
 function renderTipo() {
   var ts = S.cfg.tipos || {}, perm = NX.tiposPermitidos(vendAtual()), atual = state.tipo || 'final', box = $('#tipoCards');
@@ -560,7 +625,7 @@ function calculadora() {
   if (a.usaArea) {
     m2h.textContent = 'm² efetivo';
     $('#m2v').textContent = temArea ? brl(a.m2ef) : '—';
-    $('#m2r').innerHTML = temArea ? (a.refOrigem === 'faixa' ? 'mínimo da tabela' : 'referência') + '<br><b>' + brl(a.ref) + '</b>' : '';
+    $('#m2r').innerHTML = temArea ? '<span class="m2-pair"><span>m² base<b>' + brl(a.baseM2) + '</b></span><span class="min">mínimo efetivo<br>autorizado<b>' + brl(a.ref) + '</b></span></span>' : '';
     if (m2n) m2n.innerHTML = temArea ? '= (' + brl(a.total) + ' − ' + brl(a.fixos) + ' − ' + brl(a.desc) + ' − ' + brl(a.taxas) + ') ÷ ' + f2(a.area) + ' m²' + (a.faixa ? '<br>Faixa ' + faixaTxt(a.faixa) + ' · ' + esc(catNome(a.faixa.categoria)) + ' (tabela ' + esc(NX.perfil(vendAtual()).nome) + ')' : '') : '';
     if (!temArea) v.innerHTML = '<div class="verdict ok" style="background:var(--soft);color:var(--muted)">Adicione um item que some na área total para calcular o m² efetivo.</div>';
     else if (!a.ref) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Sem valor de referência cadastrado para este produto.</span></div>';
@@ -589,6 +654,8 @@ function calculadora() {
   $('#slV').innerHTML = brl(p) + '/m²' + (sim.preco != null && Math.abs(p - aplicado) > 0.004 ? ' <small class="muted" style="font-weight:500">(no orçamento: ' + brl(aplicado) + ')</small>' : '');
   var sa = $('#slApl'); sa.hidden = sim.preco == null || Math.abs(p - aplicado) < 0.005; sa.textContent = 'Aplicar ' + brl(p) + '/m²';
   var mt = $('#minTxt'), mb = $('#minApl');
+  var bt = $('#baseTxt'), bb = $('#baseApl');
+  bt.innerHTML = a.baseM2 ? 'm² base' + (a.faixa && a.faixa.base ? ' da faixa' : '') + ': <b>' + brl(a.baseM2) + '/m²</b>' : ''; bb.hidden = !a.baseM2 || Math.abs(aplicado - a.baseM2) < 0.005; bb.dataset.v = a.baseM2;
   if (min != null) { mt.innerHTML = 'Mínimo sem autorização: <b>' + brl(min) + '/m²</b>'; mb.hidden = Math.abs(aplicado - min) < 0.005 && sim.preco == null; mb.dataset.v = min; }
   else { mt.textContent = a.ref ? 'Nem com m² alto sai da autorização: revise o desconto ou a forma de pagamento.' : ''; mb.hidden = true; }
   }
@@ -635,7 +702,7 @@ function ligar(view) {
   form.addEventListener('input', function (e) {
     sim = { preco: null, desc: null };
     var t = e.target, f = t.dataset.f, k = t.dataset.k;
-    if (f) { state[f] = t.value; agendar(); return; }
+    if (f) { state[f] = t.value; if (f === 'cliente') { sug.i = -1; mostrarSug(); marcaLigado(); } agendar(); return; }
     if (t.dataset.turno) { state.turnos = $$('[data-turno]', form).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.turno; }); agendar(); return; }
     if (k) {
       var it = state.itens[+t.closest('.item').dataset.i];
@@ -645,6 +712,16 @@ function ligar(view) {
       agendar();
     }
   });
+  var cli = $('#cliInp', view);
+  cli.addEventListener('keydown', function (e) {
+    var box = $('#cliSug'); if (box.hidden || !sug.itens.length) { if (e.key === 'Enter' && String(state.cliente || '').trim() && !cliLigado()) { e.preventDefault(); mostrarSug(); sug.i = sug.itens.length - 1; escolherSug(sug.i); } return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sug.i = (sug.i + (e.key === 'ArrowDown' ? 1 : -1) + sug.itens.length) % sug.itens.length; mostrarSug(); }
+    else if (e.key === 'Enter') { e.preventDefault(); escolherSug(sug.i >= 0 ? sug.i : (sug.itens.length === 1 || sug.itens[sug.itens.length - 1].novo ? sug.itens.length - 1 : 0)); }
+    else if (e.key === 'Escape') box.hidden = true;
+  });
+  cli.addEventListener('focus', function () { if (!cliLigado()) mostrarSug(); });
+  cli.addEventListener('blur', function () { setTimeout(function () { var b = $('#cliSug'); if (b) b.hidden = true; }, 180); });
+  $('#cliSug', view).addEventListener('mousedown', function (e) { var it = e.target.closest('[data-si]'); if (!it) return; e.preventDefault(); escolherSug(+it.dataset.si); });
   form.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset.k === 'qtd' || t.dataset.k === 'valor') { var it = state.itens[+t.closest('.item').dataset.i]; if (String(t.value).trim()) { it[t.dataset.k] = t.value = f2(num(t.value)); agendar(); } }
@@ -686,6 +763,7 @@ function ligar(view) {
       state.simulacao.push({ forma: 'Cartão 3x', pct: String(Math.max(0, Math.round((100 - soma) * 100) / 100)).replace('.', ',') }); renderSim(); agendar();
     } else if (b.dataset.sdel != null) { state.simulacao.splice(+b.dataset.sdel, 1); renderSim(); agendar(); }
     else if (b.id === 'minApl') { definirPrecoArea(+b.dataset.v); sim.preco = null; agendar(); NX.toast('m² mínimo aplicado ao orçamento'); }
+    else if (b.id === 'baseApl') { definirPrecoArea(+b.dataset.v); sim.preco = null; agendar(); NX.toast('m² base aplicado ao orçamento'); }
     else if (b.id === 'slApl') { definirPrecoArea(sim.preco); sim.preco = null; agendar(); NX.toast('Valor do m² aplicado ao orçamento'); }
     else if (b.id === 'maxApl') { definirDesconto(+b.dataset.v); sim.desc = null; agendar(); NX.toast('Desconto máximo aplicado ao orçamento'); }
     else if (b.id === 'sdApl') { definirDesconto(sim.desc); sim.desc = null; agendar(); NX.toast('Desconto aplicado ao orçamento'); }
@@ -734,6 +812,8 @@ function salvarAgora(pdf) {
   req.dados = state; req.pdf = !!pdf;
   return NX.api('salvarOrcamento', req).then(function (r) {
     var o = r.orcamento;
+    if (r.cliente) NX.upsertCliente(r.cliente);
+    if (o.dados && o.dados.clienteId) state.clienteId = o.dados.clienteId;
     if (novo) NX.toast('Salvo como nova versão (' + NX.versao(o) + '). A versão anterior continua no histórico.');
     var sujo = meta.sujoDepois || false;
     meta = { id: o.id, status: o.status, versaoN: o.versao, grupo: o.grupo, vendedor: o.vendedor, ro: false, sujo: sujo, salvoEm: o.atualizadoEm };

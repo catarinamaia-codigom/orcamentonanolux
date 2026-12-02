@@ -1,0 +1,65 @@
+/* HUB SOMMAR — identidade do site www.sommar.eco.br: fundo escuro, Montserrat + Manrope, degradê azul → verde */
+:root{--hub-bg:#04111c;--hub-grad:linear-gradient(105deg,#42a6d5,#69c867)}
+.hub{min-height:100vh;display:flex;flex-direction:column;color:#e9f3f6;font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:radial-gradient(1100px 600px at 85% -10%,rgba(66,166,213,.24),transparent 60%),radial-gradient(900px 520px at -10% 110%,rgba(105,200,103,.18),transparent 60%),var(--hub-bg)}
+.hub-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px clamp(18px,4vw,56px);flex-wrap:wrap}
+.hub-logo{display:inline-flex;align-items:center}
+.hub-logo img{height:36px;display:block}
+.hub-logo b{display:none;font-family:Montserrat,sans-serif;font-weight:800;font-size:25px;letter-spacing:.06em;color:#fff}
+.hub-logo.txt b{display:inline}
+.hub-logo-sub{margin-left:12px;padding-left:12px;border-left:1px solid rgba(255,255,255,.25);font-family:Montserrat,sans-serif;font-weight:700;font-size:13px;letter-spacing:.24em;color:#cfe3e9}
+.hub-user{display:flex;align-items:center;gap:14px}
+.hub-who{display:flex;flex-direction:column;text-align:right;line-height:1.25}
+.hub-who b{font-size:14px;color:#fff}.hub-who small{font-size:12px;color:#8fb3be}
+.hub-sair{border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;border-radius:999px;padding:8px 18px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.hub-sair:hover{background:rgba(255,255,255,.08)}
+.hub-main{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:22px clamp(18px,4vw,56px) 40px}
+.hub-eyebrow{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#bcd3da}
+.hub-eyebrow i{width:34px;height:2px;background:var(--hub-grad)}
+.hub h1{font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(34px,5vw,58px);line-height:1.08;margin:18px 0 34px;color:#fff;letter-spacing:-.01em}
+.grad{background:var(--hub-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.hub-card{position:relative;display:flex;flex-direction:column;gap:8px;min-height:236px;padding:24px;border-radius:22px;background:rgba(14,32,44,.62);border:1px solid rgba(255,255,255,.1);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;text-decoration:none;transition:transform .2s,border-color .2s,box-shadow .2s}
+a.hub-card:hover{transform:translateY(-3px);border-color:rgba(105,200,103,.5);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.hub-card.breve{opacity:.6}
+.hub-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(105deg,rgba(66,166,213,.28),rgba(105,200,103,.28));border:1px solid rgba(255,255,255,.12)}
+.hub-ic svg{width:23px;height:23px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hub-eb{margin-top:10px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8fb3be}
+.hub-card h2{font-family:Montserrat,sans-serif;font-size:21px;font-weight:700;margin:0;color:#fff}
+.hub-card p{margin:0;font-size:14px;line-height:1.5;color:#b9cdd3}
+.hub-go{margin-top:auto;display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:10px 18px;border-radius:999px;background:var(--hub-grad);color:var(--hub-bg);font-family:Montserrat,sans-serif;font-weight:700;font-size:13.5px}
+.hub-go svg{width:16px;height:16px;stroke:var(--hub-bg);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hub-tag{margin-top:auto;align-self:flex-start;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);font-size:12.5px;font-weight:700;color:#cfe0e5}
+.hub-cnt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#cfe8d0}
+.hub-foot{padding:18px clamp(18px,4vw,56px);font-size:12px;color:#6f8f99;letter-spacing:.06em}
+/* entrada (login) com a mesma identidade */
+.gate{background:radial-gradient(1100px 600px at 85% -10%,rgba(66,166,213,.24),transparent 60%),radial-gradient(900px 520px at -10% 110%,rgba(105,200,103,.18),transparent 60%),var(--hub-bg)}
+.gate-card{background:rgba(255,255,255,.97);border:0;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.gate-card::before{background:var(--hub-grad)}
+.gate-card .hub-logo-wrap{display:inline-flex;align-items:center;background:var(--hub-bg);padding:10px 16px;border-radius:12px}
+.gate-card .hub-logo img{height:26px}
+.gate-card .hub-logo-sub{font-size:11px}
+.gate-card h1{font-family:Montserrat,sans-serif}
+.gate-card .btn.primary{background:var(--hub-grad);color:var(--hub-bg);border:0;font-family:Montserrat,sans-serif}
+/* volta ao HUB no menu */
+.side a.brandbox{text-decoration:none;color:inherit}
+.nav-a.hub-link{margin-bottom:6px}
+/* autocompletar do cliente */
+.ac-wrap{position:relative}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 36px rgba(17,23,25,.14);overflow:hidden;max-height:320px;overflow-y:auto}
+.ac-it{padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;gap:1px;font-size:13.5px;border-bottom:1px solid #f0f4f5}
+.ac-it small{color:var(--muted);font-size:12px}
+.ac-it.on,.ac-it:hover{background:#f1fafc}
+.ac-it.novo{flex-direction:row;gap:6px;align-items:baseline;color:var(--teal);font-weight:600}
+.ac-link{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11.5px;font-weight:700;color:#2e8b57;background:#eaf7ee;border-radius:999px;padding:2px 8px;pointer-events:none}
+/* materiais e clientes */
+.mat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.mat-card{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff}
+.mc-ic{width:44px;height:52px;border-radius:8px;background:var(--hub-grad);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px;flex-shrink:0}
+.mc-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.mc-t b{font-size:14px}.mc-t small{color:var(--muted);font-size:12px}
+.soon-card{opacity:.75}
+.cli-orcs{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.cli-orcs h3{margin:0 0 8px;font-size:14px}
+.hub-brand{display:inline-flex;align-items:center}

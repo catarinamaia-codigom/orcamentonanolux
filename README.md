@@ -4,8 +4,15 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 
 ## Páginas
 
+- **HUB SOMMAR** (primeira tela depois do login, com a identidade do site sommar.eco.br): blocos para a Plataforma de orçamentos, Marketing e materiais, Treinamento comercial e Treinamento técnico (em breve). O menu lateral tem o atalho “HUB SOMMAR” para voltar.
+- **Marketing e materiais**: os PDFs da biblioteca (Diretoria → Materiais em PDF) para baixar e enviar ao cliente.
+- **Clientes**: cadastro com telefone, e-mail, CPF/CNPJ, contato e endereço; quantos orçamentos cada cliente recebeu, quais foram faturados, valor e área. Ao salvar um orçamento, o cliente é ligado (ou cadastrado) sozinho pelo nome + telefone. A Diretoria pode importar os clientes que só existem no histórico.
+
 - **Início**: resumo (total de orçamentos, últimos 30 dias, este mês, última semana, % de conversão, tempo médio de conversão), alertas de orçamentos perto de vencer, comissão a receber no próximo mês e atalhos.
 - **Proposta comercial**: tipo de orçamento, cliente, telefone (no PDF aparece "Nome | telefone"), projeto, local, categoria do projeto, link do Asana, itens, desconto e o PDF.
+  - **Cliente**: ao digitar, aparecem os clientes já cadastrados (nome ou telefone); se não existir, a última opção é “Cliente novo (adicionar)” — o Enter já cadastra na plataforma de clientes.
+  - **Sair sem salvar?**: ao sair da proposta com alterações não salvas (outra página, HUB ou Sair), o sistema pergunta: Continuar editando, Salvar e sair ou Apenas sair.
+  - **Orçamento com mais de 60 dias**: ao criar uma nova versão, é gerado um novo código (V01), porque passa a ser um novo fluxo; o antigo continua no histórico.
   - **Tipo de orçamento** (cartões no topo do formulário): *Projeto para cliente final* (preço por m²), *Kit / produto para aplicador certificado* (venda do Nanolux físico) e *Estoque aprovisionado*. Cada tipo tem os seus produtos, textos padrão, rótulos no PDF e regras de comissão. Cada pessoa só vê os tipos liberados para ela.
   - **Calculadora de m² e comissão**: simulação das formas de pagamento, taxas, custos fixos, comissão e o mínimo sem autorização. Se ficar abaixo, aparece o aviso de que precisa de autorização.
     - Cliente final: m² efetivo = (valor total − custos fixos como o VT01 − desconto − taxas da forma de pagamento) ÷ área total. O mínimo é a Ref. m² do produto ou, no perfil com tabela de faixas (representantes), o valor da faixa de área × categoria do projeto.
@@ -41,7 +48,7 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 - **Tabelas e comissões**: a Diretoria edita; vendedores e representantes veem só o que vale para eles.
   - Tipos de orçamento (nome, descrição, rótulo do prazo e textos padrão de kit e estoque).
   - Tabela de preços por tipo: preço padrão, Ref. m² (cliente final) e preço mínimo por unidade (kit e estoque).
-  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² mínimo por faixa de área** e categoria de projeto, e **regras de comissão** (tipo, faixa de desconto, %, base). Há um simulador para testar as regras.
+  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² base e, ao lado, m² mínimo efetivo autorizado por faixa de área** e categoria de projeto, e **regras de comissão** (tipo, faixa de desconto, %, base). Há um simulador para testar as regras.
   - **% que a pessoa vê**: a mesma do cálculo ou convertida para outra base (ex.: 4% do valor final aparece como ~5% da base líquida). O valor em R$ é sempre o real; a Diretoria sempre vê a % do cálculo.
   - Taxas das formas de pagamento e % padrão de comissão por vigência, cartão parcelado, custo fixo e validade padrão.
   - Os valores de kit, estoque, faixas e regras dos representantes começam como **exemplo** (aviso amarelo) até a Diretoria salvar a página.

@@ -81,6 +81,9 @@ var IC = NX.IC = {
   alerta: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  clientes: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
+  materiais: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
+  hub: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
   tabelas: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></svg>',
   guia: '<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 0 6 21.5h13M9 7h6M9 11h4"/></svg>',
   simulacoes: '<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/></svg>',
@@ -88,7 +91,7 @@ var IC = NX.IC = {
 };
 
 /* ---------- sessão e API ---------- */
-var S = NX.S = { token: null, user: null, cfg: C.mesclar({}), orcs: [], fats: [], users: [], materiais: [], correcoes: [], simulacoes: [], gestores: [], simServidor: false, demo: false, carregadoEm: 0 };
+var S = NX.S = { token: null, user: null, cfg: C.mesclar({}), orcs: [], fats: [], users: [], materiais: [], correcoes: [], clientes: [], simulacoes: [], gestores: [], simServidor: false, demo: false, carregadoEm: 0 };
 var API = (window.NX_CONFIG && window.NX_CONFIG.apiUrl || '').trim();
 try { if (!API && localStorage.getItem('nx-api')) API = localStorage.getItem('nx-api'); } catch (e) {}
 try { S.token = localStorage.getItem('nx-token'); } catch (e) {}
@@ -109,7 +112,7 @@ NX.api = function (acao, dados) {
 NX.recarregar = function () {
   return NX.api('carregar').then(function (r) {
     S.user = r.usuario; S.cfg = C.mesclar(r.config); S.orcs = r.orcamentos || []; S.fats = r.faturamentos || []; S.users = r.usuarios || [];
-    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.carregadoEm = Date.now();
+    S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.carregadoEm = Date.now();
     S.simServidor = Array.isArray(r.simulacoes); S.simulacoes = r.simulacoes || []; S.gestores = r.gestores || [];
     return r;
   });
@@ -137,10 +140,52 @@ NX.pctComissaoFat = function (f) {
   var ex = !NX.eDiretor() && f.baseExibida && f.baseExibida !== 'calculo' && f.comissaoPctExibido != null;
   return NX.f2(ex ? f.comissaoPctExibido : f.comissaoPct) + '% ' + NX.nomeBase(ex ? f.baseExibida : (f.baseCalculo || 'liquida'));
 };
+/* "sair sem salvar?": Continuar editando / Salvar / Apenas sair */
+NX.perguntarSairSemSalvar = function (seguir) {
+  NX.modal('<div class="modal-h"><div><h2>Sair sem salvar?</h2><p>Este orçamento tem alterações que ainda não foram salvas no histórico.</p></div></div>' +
+    '<div class="modal-b"><p class="muted" style="margin:0;font-size:13px">Se sair sem salvar, o rascunho continua neste navegador, mas não aparece no histórico.</p></div>' +
+    '<div class="modal-f"><button class="btn ghost" id="ssApenas" type="button">Apenas sair</button><button class="btn ghost" id="ssCont" type="button">Continuar editando</button><button class="btn primary" id="ssSalvar" type="button">Salvar e sair</button></div>',
+    function (m, fechar) {
+      m.style.maxWidth = '520px';
+      NX.$('#ssCont', m).onclick = fechar;
+      NX.$('#ssApenas', m).onclick = function () { fechar(); seguir(); };
+      NX.$('#ssSalvar', m).onclick = function () { var b = this; b.disabled = true; NX.proposta.salvarJa().then(function () { fechar(); seguir(); }, function () { b.disabled = false; }); };
+    });
+};
+NX.pedirSair = function () {
+  var sair = function () { NX.sair(); };
+  if (NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) return NX.perguntarSairSemSalvar(sair);
+  if (confirm('Sair da sua conta?')) sair();
+};
+window.addEventListener('beforeunload', function (e) {
+  if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
+});
 NX.sair = function (silencioso) {
-  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
+  S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; cascaMontada = false; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();
   else setTimeout(NX.telaLogin, 0);
+};
+NX.upsertCliente = function (c) {
+  if (!c) return; S.clientes = S.clientes || [];
+  var i = S.clientes.findIndex(function (x) { return x.id === c.id; });
+  if (c.excluido) { if (i >= 0) S.clientes.splice(i, 1); } else if (i >= 0) S.clientes[i] = c; else S.clientes.push(c);
+};
+/* orçamentos de um cliente: ligados pelo cadastro ou, nos antigos, pelo mesmo nome + telefone */
+NX.orcsDoCliente = function (c) {
+  var n = NX.norm(c.nome), t = NX.digitos(c.telefone).slice(-8);
+  return S.orcs.filter(function (o) {
+    var d = o.dados || {};
+    if (d.clienteId) return d.clienteId === c.id;
+    if (NX.norm(String(o.cliente || '').trim()) !== n) return false;
+    var t2 = NX.digitos(o.telefone).slice(-8); return !t || !t2 || t === t2;
+  });
+};
+NX.clienteResumo = function (c) {
+  var os = NX.orcsDoCliente(c), gs = {}, fats = S.fats.filter(function (f) { return os.some(function (o) { return o.id === f.orcamentoId; }); });
+  os.forEach(function (o) { gs[o.grupo || o.id] = true; });
+  var ult = os.slice().sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); })[0];
+  return { orcs: os, grupos: Object.keys(gs).length, versoes: os.length, fats: fats, faturados: fats.length, valorFaturado: fats.reduce(function (s, f) { return s + (f.valorFinal || 0); }, 0),
+           areaFaturada: fats.reduce(function (s, f) { return s + (f.area || 0); }, 0), ultimo: ult };
 };
 NX.atualizarLocal = function (o) {
   var i = S.orcs.findIndex(function (x) { return x.id === o.id; });
@@ -176,10 +221,12 @@ var ROTAS = [
   { id: 'inicio', t: 'Início', ic: 'inicio' },
   { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta' },
   { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico' },
+  { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes' },
   { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes' },
   { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes' },
   { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas' },
   { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia' },
+  { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais' },
   { id: 'diretoria', t: 'Painel da Diretoria', ic: 'diretoria', dir: true }
 ];
 NX.paginas = {};
@@ -190,8 +237,8 @@ function montarCasca() {
   root.innerHTML = (S.demo ? '<div class="demo-band">Modo demonstração — os dados ficam só neste navegador. <button class="btn tiny ghost" id="sairDemo">Sair do modo demonstração</button></div>' : '') +
     '<div class="shell"><aside class="side" id="side">' +
       '<button class="collapse-btn" id="collapse" title="Recolher/expandir menu">' + IC.chev + '</button>' +
-      '<div class="brandbox"><div><div class="logo">SOMMAR</div><div class="logo-sub">Nanolux · orçamentos e comissões</div></div></div>' +
-      '<nav>' + ROTAS.filter(function (r) { return (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
+      '<a class="brandbox" href="#/hub" title="Voltar ao HUB SOMMAR"><div><div class="logo">SOMMAR</div><div class="logo-sub">Plataforma de orçamentos</div></div></a>' +
+      '<nav><a class="nav-a hub-link" href="#/hub" title="HUB SOMMAR">' + IC.hub + '<span class="label">HUB SOMMAR</span></a>' + ROTAS.filter(function (r) { return (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
         return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : '') + '</a>';
       }).join('') +
       '<div class="sect">Asana</div>' +
@@ -209,16 +256,28 @@ function montarCasca() {
   NX.$('#collapse').onclick = function () { var on = document.body.classList.toggle('mini'); try { localStorage.setItem('nx-mini', on ? '1' : '0'); } catch (e) {} if (NX.aoRedimensionar) setTimeout(NX.aoRedimensionar, 220); };
   NX.$('#btnMenu').onclick = function () { document.body.classList.add('menu'); };
   NX.$('#scrim').onclick = function () { document.body.classList.remove('menu'); };
-  NX.$('#btnSair').onclick = function () { if (confirm('Sair da sua conta?')) NX.sair(); };
+  NX.$('#btnSair').onclick = NX.pedirSair;
   NX.$('#btnCorrecao').onclick = function () { document.body.classList.remove('menu'); NX.informarCorrecao(); };
   NX.badgeCorrecoes(); NX.badgeSimulacoes();
   var sd = NX.$('#sairDemo'); if (sd) sd.onclick = function () { try { localStorage.removeItem('nx-demo'); localStorage.removeItem('nx-token'); } catch (e) {} location.href = location.pathname; };
 }
-NX.rotaAtual = function () { var h = (location.hash || '').replace(/^#\/?/, '').split('?')[0]; return ROTAS.some(function (r) { return r.id === h; }) ? h : 'inicio'; };
+NX.rotaAtual = function () { var h = (location.hash || '').replace(/^#\/?/, '').split('?')[0]; return h === 'hub' || !h ? 'hub' : ROTAS.some(function (r) { return r.id === h; }) ? h : 'inicio'; };
+var cascaMontada = false, rotaAnterior = null, liberado = false;
 NX.ir = function (rota) { if (location.hash === '#/' + rota) navegar(); else location.hash = '#/' + rota; };
 function navegar() {
   if (!S.user) return;
-  var r = NX.rotaAtual(), def = ROTAS.filter(function (x) { return x.id === r; })[0];
+  var r = NX.rotaAtual();
+  /* saindo da proposta com alterações não salvas: pergunta antes */
+  if (rotaAnterior === 'proposta' && r !== 'proposta' && !liberado && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) {
+    var destino = location.hash || '#/hub';
+    history.replaceState(null, '', '#/proposta');
+    NX.perguntarSairSemSalvar(function () { liberado = true; location.hash = destino; });
+    return;
+  }
+  liberado = false; rotaAnterior = r;
+  if (r === 'hub') { cascaMontada = false; document.body.classList.remove('menu'); NX.$$('.modal-bg').forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); }); document.title = 'HUB SOMMAR'; window.scrollTo(0, 0); return NX.paginas.hub(NX.$('#root')); }
+  if (!cascaMontada) { montarCasca(); cascaMontada = true; }
+  var def = ROTAS.filter(function (x) { return x.id === r; })[0];
   if ((def.dir && !NX.eDiretor()) || !NX.pode(def.mod)) { NX.ir('inicio'); return; }
   document.body.classList.remove('menu');
   NX.$$('.modal-bg').forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
@@ -246,7 +305,7 @@ NX.iniciar = function () {
   }
 };
 function entrar() {
-  montarCasca(); navegar();
+  cascaMontada = false; rotaAnterior = null; navegar();
   var n = NX.simulacoesNovas().length;
   if (n && NX.rotaAtual() !== 'simulacoes') setTimeout(function () { NX.toast(NX.eDiretor() ? n + (n === 1 ? ' simulação esperando' : ' simulações esperando') + ' a sua aprovação em Simulações taxa.' : 'O gestor respondeu ' + (n === 1 ? '1 simulação sua' : n + ' simulações suas') + '. Veja em Simulações taxa.'); }, 600);
 }
@@ -285,9 +344,9 @@ NX.telaLogin = function () {
   });
   function form(primeiro) {
     NX.$('#root').innerHTML = (S.demo ? '<div class="demo-band">Modo demonstração — os dados ficam só neste navegador.</div>' : '') +
-      '<div class="gate"><div class="gate-card"><div class="logo">SOMMAR</div>' +
-      (primeiro ? '<h1>Primeiro acesso</h1><p>Crie o usuário da <b>Diretoria</b>. Depois, no Painel da Diretoria, você cadastra os vendedores.</p>'
-                : '<h1>Entrar</h1><p>Orçamentos Nanolux, histórico e comissões.</p>') +
+      '<div class="gate"><div class="gate-card"><div class="hub-logo-wrap">' + (NX.logoHub ? NX.logoHub('HUB') : '<div class="logo">SOMMAR</div>') + '</div>' +
+      (primeiro ? '<h1>Primeiro acesso</h1><p>Crie o usuário da <b>Diretoria</b>. Depois, no Painel da Diretoria, você cadastra os vendedores e representantes.</p>'
+                : '<h1>Entrar no HUB SOMMAR</h1><p>Plataforma interna da SOMMAR: orçamentos, clientes, materiais e treinamentos.</p>') +
       '<form id="fLogin" autocomplete="on"><label class="f">' + (primeiro ? 'Seu nome' : 'Login <span class="hint">(ou nome, ou e-mail)</span>') + '<input type="text" name="nome" autocomplete="username" required></label>' +
       '<label class="f">Senha' + (primeiro ? ' <span class="hint">(mínimo 4 caracteres)</span>' : '') + '<input type="password" name="pin" minlength="4" autocomplete="' + (primeiro ? 'new' : 'current') + '-password" required></label>' +
       (primeiro ? '<label class="f">Repita a senha<input type="password" name="pin2" required></label>' : '') +
@@ -301,7 +360,7 @@ NX.telaLogin = function () {
       NX.api(primeiro ? 'primeiroAcesso' : 'login', primeiro ? { nome: nome, senha: pin } : { login: nome, senha: pin }).then(function (r) {
         S.token = r.token; try { localStorage.setItem('nx-token', r.token); } catch (err) {}
         return NX.recarregar();
-      }).then(function () { if (!location.hash) location.hash = '#/inicio'; entrar(); })
+      }).then(function () { history.replaceState(null, '', '#/hub'); entrar(); })
         .catch(function (err) { btn.disabled = false; NX.$('#lErr').textContent = err.message; });
     });
     setTimeout(function () { var i = NX.$('#fLogin input'); if (i) i.focus(); }, 50);

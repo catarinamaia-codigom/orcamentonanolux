@@ -75,7 +75,7 @@ NX.paginas.tabelas = function (view) {
       dobra('precos', 'Tabela de preços', 'produtos de cada tipo, preço padrão e mínimo sem autorização',
         '<div class="chips" id="tFiltro" style="margin-bottom:10px"></div><div id="tProd"></div><button class="btn add small" id="tProdAdd" type="button" style="margin-top:10px">+ Produto</button>', true) +
       '<div class="perfil-bar card"><div><b>Tabelas do perfil</b><span class="muted">As faixas de m² e as regras de comissão abaixo são de um perfil. Cada pessoa usa o perfil escolhido na Diretoria → Usuários.</span></div><div class="seg" id="tPerfis"></div></div>' +
-      dobra('m2', 'm² mínimo por faixa de área', '<span class="pnome"></span>', '<div id="tM2"></div>', true) +
+      dobra('m2', 'm² base e mínimo por faixa de área', '<span class="pnome"></span>', '<div id="tM2"></div>', true) +
       dobra('comissao', 'Regras de comissão', '<span class="pnome"></span>', '<div id="tCom"></div>', true) +
       dobra('taxas', 'Taxas das formas de pagamento e % padrão de comissão', 'com vigência por data',
         '<p class="muted tb-p">As taxas incidem sobre o valor pago em cada forma (ex.: 50% no PIX e 50% em 12x → a taxa de 12x incide só sobre os 50%). Cada tabela vale <b>a partir da data</b> indicada até a véspera da próxima. Orçamentos usam a tabela da data de emissão; faturamentos usam a da <b>data de cada pagamento</b>. A “% padrão” é usada pelas regras de comissão com a % em branco.</p>' +
@@ -126,7 +126,7 @@ function lerTipos() {
 function desenharProdutos() {
   $('#tFiltro').innerHTML = ['todos'].concat(C.TIPOS).map(function (k) { return '<button type="button" class="chip' + (filtroTipo === k ? ' on' : '') + '" data-ft="' + k + '">' + (k === 'todos' ? 'Todos' : esc(curtoTipo(k, cfg))) + '</button>'; }).join('');
   var ks = Object.keys(cfg.produtos).filter(function (k) { return filtroTipo === 'todos' || C.tiposDoProduto(cfg.produtos[k], k).indexOf(filtroTipo) >= 0; });
-  $('#tProd').innerHTML = '<div class="tbl-wrap"><table class="t prod-tbl"><thead><tr><th>Produto / serviço</th><th>Unid.</th><th title="Preço que entra no orçamento">Preço padrão</th><th title="Projeto por m²: valor mínimo do m² efetivo">Ref. m²</th><th title="Kit e estoque: preço mínimo por unidade sem autorização">Mínimo/un.</th><th title="Soma na área total (preço por m²)">Soma área</th><th>Tipos</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
+  $('#tProd').innerHTML = '<div class="tbl-wrap"><table class="t prod-tbl"><thead><tr><th>Produto / serviço</th><th>Unid.</th><th title="Preço que entra no orçamento. Em produto por m², é o m² base.">Preço padrão<br><small>(m² base)</small></th><th title="Projeto por m²: menor m² efetivo que pode ser ofertado sem autorização">m² mínimo efetivo<br><small>autorizado</small></th><th title="Kit e estoque: preço mínimo por unidade sem autorização">Mínimo/un.</th><th title="Soma na área total (preço por m²)">Soma área</th><th>Tipos</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
     var p = cfg.produtos[k], ts = C.tiposDoProduto(p, k);
     return '<tr data-pk="' + esc(k) + '"><td style="min-width:200px"><input type="text" data-pf="nome" value="' + esc(p.nome || p.rotulo || '') + '" placeholder="' + (k === 'outro' ? '(em branco: personalizado)' : '') + '"><textarea data-pf="desc" rows="2" style="margin-top:6px;font-size:12.5px;min-height:0" placeholder="Descrição padrão">' + esc(p.desc || '') + '</textarea></td>' +
       '<td style="width:84px"><input type="text" list="unidades" data-pf="unidade" value="' + esc(p.unidade || '') + '"></td>' +
@@ -157,12 +157,16 @@ function desenharM2() {
   var p = cfg.perfis[perfilSel], cats = cfg.categorias, nano = cfg.produtos.nanolux;
   var fx = (p.faixas || []).slice().sort(function (a, b) { return (vazio(a.ate) ? Infinity : num(a.ate)) - (vazio(b.ate) ? Infinity : num(b.ate)); });
   $('#tM2').innerHTML = '<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="mUsar"' + (p.usarFaixas ? ' checked' : '') + '> Usar tabela de faixas neste perfil</label>' +
-    '<p class="muted tb-p" id="mSem"' + (p.usarFaixas ? ' hidden' : '') + '>Sem faixas, vale a <b>Ref. m²</b> de cada produto na Tabela de preços' + (nano ? ' (Aplicação Nanolux: <b>' + brl(num(nano.ref)) + '</b>)' : '') + '.</p>' +
-    '<div id="mCom"' + (p.usarFaixas ? '' : ' hidden') + '><p class="muted tb-p">O m² efetivo mínimo (sem autorização) depende da <b>área total</b> do projeto e da <b>categoria</b>. Cada linha vale até a área indicada; deixe “até” vazio na última para “acima disso”.</p>' +
-    '<div class="tbl-wrap"><table class="t m2-tbl"><thead><tr><th>Área total até</th>' + cats.map(function (c) { return '<th>' + esc(c.nome) + '<br><small>R$/m²</small></th>'; }).join('') + '<th></th></tr></thead><tbody>' +
+    '<p class="muted tb-p" id="mSem"' + (p.usarFaixas ? ' hidden' : '') + '>Sem faixas, valem os valores da Tabela de preços' + (nano ? ' (Aplicação Nanolux: m² base <b>' + brl(num(nano.valor)) + '</b> · m² mínimo efetivo autorizado <b>' + brl(num(nano.ref)) + '</b>)' : '') + '.</p>' +
+    '<div id="mCom"' + (p.usarFaixas ? '' : ' hidden') + '><p class="muted tb-p">Para cada faixa de <b>área total</b> e <b>categoria</b>: o <b>m² base</b> (valor sugerido para ofertar; vazio = preço padrão do produto) e, ao lado, o <b>m² mínimo efetivo autorizado</b> (abaixo dele, precisa de autorização). Cada linha vale até a área indicada; deixe “até” vazio na última para “acima disso”.</p>' +
+    '<div class="tbl-wrap"><table class="t m2-tbl"><thead><tr><th rowspan="2">Área total até</th>' + cats.map(function (c) { return '<th colspan="2" class="cat-h">' + esc(c.nome) + '</th>'; }).join('') + '<th rowspan="2"></th></tr>' +
+      '<tr>' + cats.map(function () { return '<th class="sub-h">m² base</th><th class="sub-h min">m² mínimo efetivo</th>'; }).join('') + '</tr></thead><tbody>' +
     fx.map(function (f, i) {
       return '<tr data-fx="' + i + '"><td style="width:130px"><span class="inline" style="gap:4px"><input type="text" inputmode="decimal" data-fa="ate" placeholder="acima" value="' + (vazio(f.ate) ? '' : f2(num(f.ate))) + '"> m²</span></td>' +
-        cats.map(function (c) { return '<td><input type="text" inputmode="decimal" data-fc="' + esc(c.id) + '" value="' + (num((f.valores || {})[c.id]) ? f2(num(f.valores[c.id])) : '') + '"></td>'; }).join('') +
+        cats.map(function (c) {
+          return '<td><input type="text" inputmode="decimal" data-fb="' + esc(c.id) + '" placeholder="padrão" title="Vazio = preço padrão do produto" value="' + (num((f.base || {})[c.id]) ? f2(num(f.base[c.id])) : '') + '"></td>' +
+            '<td class="min"><input type="text" inputmode="decimal" data-fc="' + esc(c.id) + '" value="' + (num((f.valores || {})[c.id]) ? f2(num(f.valores[c.id])) : '') + '"></td>';
+        }).join('') +
         '<td style="width:40px"><button class="ibtn del" type="button" data-fdel="' + i + '" title="Remover faixa">✕</button></td></tr>';
     }).join('') + '</tbody></table></div><button class="btn add small" id="fxAdd" type="button" style="margin-top:8px">+ Faixa</button>' +
     '<div class="sub-sec"><b>Categorias de projeto</b> <span class="muted">(valem para todos os perfis; aparecem na proposta)</span><div class="cat-list" id="mCats">' +
@@ -177,15 +181,17 @@ function lerM2() {
   p.usarFaixas = $('#mUsar').checked;
   $$('#mCats [data-ci]').forEach(function (el) { var c = cfg.categorias[+el.dataset.ci]; c.nome = $('[data-cn]', el).value.trim() || c.nome; });
   p.faixas = $$('#tM2 tr[data-fx]').map(function (tr) {
-    var v = {}; $$('[data-fc]', tr).forEach(function (i) { if (String(i.value).trim()) v[i.dataset.fc] = num(i.value); });
-    var a = $('[data-fa="ate"]', tr).value; return { ate: String(a).trim() === '' ? '' : num(a), valores: v };
+    var v = {}, bs = {}; $$('[data-fc]', tr).forEach(function (i) { if (String(i.value).trim()) v[i.dataset.fc] = num(i.value); });
+    $$('[data-fb]', tr).forEach(function (i) { if (String(i.value).trim()) bs[i.dataset.fb] = num(i.value); });
+    var a = $('[data-fa="ate"]', tr).value; return { ate: String(a).trim() === '' ? '' : num(a), base: bs, valores: v };
   });
 }
 function testeM2() {
   var el = $('#mtRes'); if (!el) return;
   lerM2();
-  var fx = C.faixaM2(cfg.perfis[perfilSel], num($('#mtArea').value)), v = fx ? num(fx.valores[$('#mtCat').value]) : 0;
-  el.innerHTML = v > 0 ? 'mínimo <b>' + brl(v) + '/m²</b> <span class="muted">(faixa ' + NX.faixaTxt(fx) + ')</span>' : '<span class="muted">sem valor nesta faixa: vale a Ref. m² do produto</span>';
+  var fx = C.faixaM2(cfg.perfis[perfilSel], num($('#mtArea').value)), cat = $('#mtCat').value, v = fx ? num(fx.valores[cat]) : 0, b = fx ? num((fx.base || {})[cat]) : 0;
+  var pb = num((cfg.produtos.nanolux || {}).valor);
+  el.innerHTML = v > 0 ? 'm² base <b>' + brl(b || pb) + '</b>' + (b ? '' : ' <span class="muted">(preço padrão)</span>') + ' · m² mínimo efetivo autorizado <b>' + brl(v) + '</b> <span class="muted">(faixa ' + NX.faixaTxt(fx) + ')</span>' : '<span class="muted">sem valor nesta faixa: vale o m² mínimo da Tabela de preços</span>';
 }
 function desenharCom() {
   var p = cfg.perfis[perfilSel], pctTab = C.pctComissao(cfg, NX.hoje()), proprios = S.users.filter(function (u) { return u.comissaoPropria && (u.perfil || (u.papel === 'representante' ? 'representante' : 'vendedor')) === perfilSel; });
@@ -271,7 +277,7 @@ function ligar() {
     if (e.target.id === 'mUsar') { lerM2(); var p = cfg.perfis[perfilSel]; if (p.usarFaixas && !(p.faixas || []).length) p.faixas = JSON.parse(JSON.stringify(C.CONFIG_PADRAO.perfis.representante.faixas)); desenharM2(); }
     else testeM2();
   });
-  m2.addEventListener('input', function (e) { if (e.target.id === 'mtArea' || e.target.dataset.fc != null || e.target.dataset.fa) testeM2(); });
+  m2.addEventListener('input', function (e) { if (e.target.id === 'mtArea' || e.target.dataset.fc != null || e.target.dataset.fb != null || e.target.dataset.fa) testeM2(); });
   m2.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.id === 'fxAdd') { lerM2(); var p = cfg.perfis[perfilSel], ult = (p.faixas || []).filter(function (f) { return !vazio(f.ate); }).map(function (f) { return num(f.ate); }).sort(function (a, c) { return a - c; }).pop() || 0; p.faixas.push({ ate: ult + 50, valores: {} }); desenharM2(); }
@@ -322,16 +328,21 @@ function leitura(view) {
   view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Tabelas e comissões</h1><div class="sub">Os valores que valem para você (' + esc(p.nome) + '). Em caso de dúvida, fale com a Diretoria.</div></div><div class="actions"><a class="btn ghost" href="#/guia">Como montar um orçamento</a></div></div>' +
     '<div class="tb-stack">' +
     dobra('tipos', 'Tipos de orçamento que você pode fazer', '', '<div class="tipo-cards">' + tipos.map(function (k) { return '<div class="tipo-card on" style="cursor:default"><b>' + esc(ts[k].nome) + '</b><span>' + esc(ts[k].desc) + '</span></div>'; }).join('') + '</div>', true) +
-    dobra('precos', 'Tabela de preços', '', '<div class="tbl-wrap"><table class="t"><thead><tr><th>Produto / serviço</th><th>Tipo</th><th>Unid.</th><th class="right">Preço padrão</th><th class="right">Mínimo sem autorização</th></tr></thead><tbody>' +
+    dobra('precos', 'Tabela de preços', '', '<div class="tbl-wrap"><table class="t"><thead><tr><th>Produto / serviço</th><th>Tipo</th><th>Unid.</th><th class="right">Preço padrão<br><small>(m² base)</small></th><th class="right">Mínimo efetivo<br><small>autorizado</small></th></tr></thead><tbody>' +
       prods.map(function (k) {
-        var q = ps[k], mn = q.contaArea ? (p.usarFaixas && fx.length ? 'pela faixa de m² (abaixo)' : (num(q.ref) ? brl(num(q.ref)) + '/m² efetivo' : '—')) : (num(q.minimo) ? brl(num(q.minimo)) + '/' + esc(q.unidade || 'un') : '—');
+        var q = ps[k], mn = q.contaArea ? (p.usarFaixas && fx.length ? 'pela faixa de m² (abaixo)' : (num(q.ref) ? brl(num(q.ref)) + '/m²' : '—')) : (num(q.minimo) ? brl(num(q.minimo)) + '/' + esc(q.unidade || 'un') : '—');
         return '<tr><td><b>' + esc(q.nome || q.rotulo) + '</b>' + (q.desc ? '<div class="muted" style="font-size:12px">' + esc(q.desc) + '</div>' : '') + '</td><td>' + C.tiposDoProduto(q, k).filter(function (t) { return tipos.indexOf(t) >= 0; }).map(function (t) { return esc(curtoTipo(t)); }).join(', ') + '</td><td>' + esc(q.unidade || '') + '</td><td class="right nowrap">' + brl(num(q.valor)) + '</td><td class="right">' + mn + '</td></tr>';
       }).join('') + '</tbody></table></div>', true) +
     (tipos.indexOf('final') >= 0 ? dobra('m2', 'm² mínimo sem autorização', 'projeto para cliente final',
-      p.usarFaixas && fx.length ? '<p class="muted tb-p">O m² efetivo do orçamento precisa ficar igual ou acima destes valores, conforme a área total e a categoria do projeto. Abaixo disso, o orçamento precisa de autorização da Diretoria.</p>' +
-        '<div class="tbl-wrap"><table class="t"><thead><tr><th>Área total</th>' + S.cfg.categorias.map(function (c) { return '<th class="right">' + esc(c.nome) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        fx.map(function (f) { var txt = NX.faixaTxt({ de: de, ate: vazio(f.ate) ? '' : num(f.ate) }); de = vazio(f.ate) ? de : num(f.ate); return '<tr><td>' + txt + '</td>' + S.cfg.categorias.map(function (c) { var v = num((f.valores || {})[c.id]); return '<td class="right nowrap">' + (v ? brl(v) : '—') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>'
-      : '<p style="margin:0">O m² efetivo precisa ficar igual ou acima de <b>' + brl(num((ps.nanolux || {}).ref)) + '</b> (Aplicação Nanolux). Abaixo disso, o orçamento precisa de autorização da Diretoria.</p>', true) : '') +
+      p.usarFaixas && fx.length ? '<p class="muted tb-p">Para cada faixa de área total e categoria do projeto: o <b>m² base</b> para ofertar e, ao lado, o <b>m² mínimo efetivo autorizado</b>. Abaixo do mínimo, o orçamento precisa de autorização da Diretoria.</p>' +
+        '<div class="tbl-wrap"><table class="t m2-tbl"><thead><tr><th rowspan="2">Área total</th>' + S.cfg.categorias.map(function (c) { return '<th colspan="2" class="cat-h">' + esc(c.nome) + '</th>'; }).join('') + '</tr>' +
+        '<tr>' + S.cfg.categorias.map(function () { return '<th class="sub-h right">m² base</th><th class="sub-h min right">mínimo efetivo</th>'; }).join('') + '</tr></thead><tbody>' +
+        fx.map(function (f) {
+          var txt = NX.faixaTxt({ de: de, ate: vazio(f.ate) ? '' : num(f.ate) }); de = vazio(f.ate) ? de : num(f.ate);
+          return '<tr><td>' + txt + '</td>' + S.cfg.categorias.map(function (c) { var v = num((f.valores || {})[c.id]), b = num((f.base || {})[c.id]) || num((ps.nanolux || {}).valor); return '<td class="right nowrap">' + (b ? brl(b) : '—') + '</td><td class="right nowrap min"><b>' + (v ? brl(v) : '—') + '</b></td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<div class="m2-par"><div><span>m² base</span><b>' + brl(num((ps.nanolux || {}).valor)) + '</b></div><div class="min"><span>m² mínimo efetivo autorizado</span><b>' + brl(num((ps.nanolux || {}).ref)) + '</b></div></div>' +
+        '<p class="muted" style="margin:10px 0 0;font-size:12.5px">Aplicação Nanolux. Abaixo do mínimo efetivo, o orçamento precisa de autorização da Diretoria.</p>', true) : '') +
     dobra('comissao', 'Sua comissão', '', mostraRegras ?
       '<p class="muted tb-p">Vale a primeira regra que combina com o tipo do orçamento e com o desconto concedido. A comissão de cada orçamento aparece na calculadora da proposta.</p><ol class="regras-lista">' + regras.map(function (r) { return '<li>' + R.texto(r) + '</li>'; }).join('') + '</ol>' +
       '<p class="muted" style="font-size:12.5px;margin:8px 0 0">Base líquida = valor total − custos fixos (VT01) − desconto − taxas da forma de pagamento. Valor final = o que o cliente paga.</p>'

@@ -73,18 +73,21 @@ var NX_CALC = (function () {
     },
     categorias: [{ id: 'residencial', nome: 'Residencial' }, { id: 'comercial', nome: 'Comercial / corporativo' }, { id: 'condominio', nome: 'Condomínio' }],
     perfis: {
-      vendedor: { nome: 'Vendedor(a) SOMMAR', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'simulacoes', 'comissoes', 'tabelas', 'guia'],
+      vendedor: { nome: 'Vendedor(a) SOMMAR', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'clientes', 'simulacoes', 'comissoes', 'tabelas', 'guia', 'materiais'],
         usarFaixas: false, faixas: [], baseExibida: 'calculo',
         regras: [{ tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida' }] },
-      representante: { nome: 'Representante comercial', tipos: ['final', 'kit'], modulos: ['proposta', 'historico', 'comissoes', 'tabelas', 'guia'],
+      representante: { nome: 'Representante comercial', tipos: ['final', 'kit'], modulos: ['proposta', 'historico', 'clientes', 'comissoes', 'tabelas', 'guia', 'materiais'],
         usarFaixas: true, baseExibida: 'calculo',
-        faixas: [{ ate: 20, valores: { residencial: 420, comercial: 400, condominio: 400 } }, { ate: 50, valores: { residencial: 380, comercial: 360, condominio: 350 } },
-                 { ate: 100, valores: { residencial: 350, comercial: 330, condominio: 320 } }, { ate: 300, valores: { residencial: 320, comercial: 300, condominio: 290 } },
-                 { ate: '', valores: { residencial: 300, comercial: 280, condominio: 270 } }],
+        /* por faixa de área: base = m² sugerido para ofertar; valores = m² mínimo efetivo autorizado */
+        faixas: [{ ate: 20, base: { residencial: 450, comercial: 430, condominio: 430 }, valores: { residencial: 420, comercial: 400, condominio: 400 } },
+                 { ate: 50, base: { residencial: 420, comercial: 400, condominio: 390 }, valores: { residencial: 380, comercial: 360, condominio: 350 } },
+                 { ate: 100, base: { residencial: 395, comercial: 375, condominio: 365 }, valores: { residencial: 350, comercial: 330, condominio: 320 } },
+                 { ate: 300, base: { residencial: 370, comercial: 350, condominio: 340 }, valores: { residencial: 320, comercial: 300, condominio: 290 } },
+                 { ate: '', base: { residencial: 350, comercial: 330, condominio: 320 }, valores: { residencial: 300, comercial: 280, condominio: 270 } }],
         regras: [{ tipo: 'final', descDe: 0, descAte: 5, pct: 10, base: 'liquida' }, { tipo: 'final', descDe: 5, descAte: 10, pct: 8, base: 'liquida' }, { tipo: 'final', descDe: 10, descAte: '', pct: 6, base: 'liquida' },
                  { tipo: 'kit', descDe: 0, descAte: '', pct: 5, base: 'final' }, { tipo: 'estoque', descDe: 0, descAte: '', pct: 4, base: 'final' }] }
     },
-    modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento' }
+    modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', clientes: 'Clientes', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento', materiais: 'Marketing e materiais', notas: 'Emitir notas fiscais' }
   };
   var TIPOS = ['final', 'kit', 'estoque'];
   function num(v) {
@@ -131,7 +134,11 @@ var NX_CALC = (function () {
       for (tk in tt) if (tk !== 'textos' && tt[tk] != null) c.tipos[k][tk] = tt[tk];
       for (tk in (tt.textos || {})) c.tipos[k].textos[tk] = tt.textos[tk];
     }
-    if (cfg.perfis) for (k in cfg.perfis) { var pd = JSON.parse(JSON.stringify(CONFIG_PADRAO.perfis[k] || CONFIG_PADRAO.perfis.vendedor)), pk; for (pk in cfg.perfis[k]) pd[pk] = cfg.perfis[k][pk]; c.perfis[k] = pd; }
+    if (cfg.perfis) for (k in cfg.perfis) {
+      var pd = JSON.parse(JSON.stringify(CONFIG_PADRAO.perfis[k] || CONFIG_PADRAO.perfis.vendedor)), pk;
+      for (pk in cfg.perfis[k]) if (pk !== 'modulos' || !CONFIG_PADRAO.perfis[k]) pd[pk] = cfg.perfis[k][pk];
+      c.perfis[k] = pd;
+    }
     if (!(cfg.categorias && cfg.categorias.length)) c.categorias = JSON.parse(JSON.stringify(CONFIG_PADRAO.categorias));
     c.versaoTabelas = 2;
     try { Object.defineProperty(c, '_mx', { value: true, enumerable: false }); } catch (e) {}
@@ -166,8 +173,9 @@ var NX_CALC = (function () {
   function modulosPermitidos(cfg, u) {
     var todos = Object.keys(CONFIG_PADRAO.modulos);
     if (u && u.papel === 'diretor') return todos;
+  /* emitir notas fiscais só para quem a Diretoria liberou */
     var l = (u && u.modulos && u.modulos.length) ? u.modulos : perfilDe(cfg, u).modulos;
-    return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0; });
+    return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0 && (m !== 'notas' || (u && u.modulos && u.modulos.indexOf('notas') >= 0)); });
   }
   /* faixa de m² mínimo pela área: a primeira faixa cujo "até" cobre a área (vazio = sem limite) */
   function faixaM2(perfil, area) {
@@ -175,10 +183,10 @@ var NX_CALC = (function () {
     var de = 0;
     for (var i = 0; i < fs.length; i++) {
       var ate = fs[i].ate === '' || fs[i].ate == null ? Infinity : num(fs[i].ate);
-      if (area <= ate + 1e-9) return { de: de, ate: ate === Infinity ? '' : ate, valores: fs[i].valores || {} };
+      if (area <= ate + 1e-9) return { de: de, ate: ate === Infinity ? '' : ate, valores: fs[i].valores || {}, base: fs[i].base || {} };
       de = ate;
     }
-    return fs.length ? { de: de, ate: '', valores: fs[fs.length - 1].valores || {} } : null;
+    return fs.length ? { de: de, ate: '', valores: fs[fs.length - 1].valores || {}, base: fs[fs.length - 1].base || {} } : null;
   }
   /* regra de comissão: a primeira da lista que casa com o tipo e com o desconto concedido (de < desconto ≤ até) */
   function regraComissao(regras, tipo, descPct) {
@@ -229,9 +237,12 @@ var NX_CALC = (function () {
     var m2ef = usaArea && t.area > 0 ? r2((t.final - fixos - taxas) / t.area) : 0;
     /* referência do m²: faixa de área da tabela do perfil (representante) ou a Ref. m² do produto */
     var refM2 = usaArea ? t.ref : 0, refOrigem = 'produto', faixa = null, cat = d.categoria || ((cfg.categorias || [])[0] || {}).id || '';
+    /* m² base = preço padrão do produto por m² (ou o m² base da faixa) */
+    var itArea = (d.itens || []).filter(function (it) { return it.contaArea; })[0], pArea = itArea && (cfg.produtos || {})[itArea.preset], baseM2 = usaArea ? num((pArea || (cfg.produtos || {}).nanolux || {}).valor) : 0;
     if (usaArea && t.area > 0 && perfil.usarFaixas && (perfil.faixas || []).length) {
-      var fx = faixaM2(perfil, t.area), v = fx ? num(fx.valores[cat]) : 0;
-      if (v > 0) { refM2 = v; refOrigem = 'faixa'; faixa = { de: fx.de, ate: fx.ate, categoria: cat, valor: v }; }
+      var fx = faixaM2(perfil, t.area), v = fx ? num(fx.valores[cat]) : 0, vb = fx ? num((fx.base || {})[cat]) : 0;
+      if (v > 0) { refM2 = v; refOrigem = 'faixa'; faixa = { de: fx.de, ate: fx.ate, categoria: cat, valor: v, base: vb }; }
+      if (vb > 0) baseM2 = vb;
     }
     /* sem área (kit, estoque): soma dos preços mínimos de cada item */
     var minimoPedido = 0;
@@ -257,7 +268,7 @@ var NX_CALC = (function () {
     var pctEx = be === 'calculo' || (be === 'final' && sobreFinal) || (be === 'liquida' && !sobreFinal) ? pct : (baseEx > 0 ? r2(comissao / baseEx * 100) : 0);
     return {
       tipo: tipo, usaArea: usaArea, perfil: perfil.id, categoria: cat,
-      total: t.total, area: t.area, foraArea: t.foraArea, desc: t.desc, descPct: descPct, nomeDesc: t.nomeDesc, final: t.final, ref: refM2, refProduto: t.ref, refOrigem: refOrigem, faixa: faixa, valorM2: t.valorM2,
+      total: t.total, area: t.area, foraArea: t.foraArea, desc: t.desc, descPct: descPct, nomeDesc: t.nomeDesc, final: t.final, ref: refM2, baseM2: baseM2, refProduto: t.ref, refOrigem: refOrigem, faixa: faixa, valorM2: t.valorM2,
       pagamentos: pays, somaPag: somaPag, taxas: taxas, liquido: liquido, recebe: recebe, fixos: fixos, baseComissao: base, baseLiquida: baseLiq, m2ef: m2ef, minimoPedido: minimoPedido,
       regra: regra, baseCalculo: sobreFinal ? 'final' : 'liquida', comissaoPct: pct, comissao: comissao, baseExibida: be, baseExibidaValor: baseEx, comissaoPctExibido: pctEx,
       precisaAutorizacao: usaArea ? (t.area > 0 && refM2 > 0 && m2ef < refM2 - 0.004) : (minimoPedido > 0 && recebe < minimoPedido - 0.004)
@@ -336,7 +347,8 @@ var NX_ABAS = {
   Config: ['chave', 'json'],
   Materiais: ['id', 'nome', 'tipo', 'ativo', 'tamanho', 'arquivo', 'criadoEm', 'json'],
   Correcoes: ['id', 'em', 'por', 'pagina', 'status', 'texto', 'json'],
-  Simulacoes: ['id', 'criadoEm', 'vendedor', 'gestor', 'status', 'cliente', 'numero', 'valor', 'respondidoEm', 'json']
+  Simulacoes: ['id', 'criadoEm', 'vendedor', 'gestor', 'status', 'cliente', 'numero', 'valor', 'respondidoEm', 'json'],
+  Clientes: ['id', 'nome', 'telefone', 'documento', 'cidade', 'vendedor', 'criadoEm', 'json']
 };
 
 function doGet() {
@@ -374,6 +386,8 @@ function nxRotear(req) {
   if (a === 'baixarMaterial') return nxBaixarMaterial(req);
   if (a === 'enviarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxEnviarMaterial(u, req); }); }
   if (a === 'salvarMaterial') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarMaterial(req); }); }
+  if (a === 'salvarCliente') return nxComTrava(function () { return nxSalvarCliente(u, req); });
+  if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
   if (a === 'salvarUsuario') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarUsuario(req.usuario); }); }
   throw new Error('Ação desconhecida: ' + a);
@@ -498,8 +512,10 @@ function nxCarregar(u) {
   var correcoes = nxLer('Correcoes').filter(function (c) { return dir || c.porId === u.id; });
   var simulacoes = nxLer('Simulacoes').filter(function (x) { return !x.removida && (dir || x.vendedorId === u.id); });
   var gestores = nxLer('Usuarios').filter(function (x) { return x.ativo && x.papel === 'diretor'; }).map(function (x) { return { id: x.id, nome: x.nome }; });
+  var meus = {}; orcs.forEach(function (o) { if (o.dados && o.dados.clienteId) meus[o.dados.clienteId] = true; });
+  var clientes = nxLer('Clientes').filter(function (c) { return !c.excluido && (dir || c.vendedorId === u.id || meus[c.id]); });
   return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes,
-           simulacoes: simulacoes, gestores: gestores, agora: new Date().toISOString() };
+           simulacoes: simulacoes, gestores: gestores, clientes: clientes, agora: new Date().toISOString() };
 }
 function nxResumo(o, cfg, vend) {
   var d = o.dados || {}, a = NX_CALC.analise(d, cfg, null, vend || nxUsuario(o.vendedorId));
@@ -534,11 +550,13 @@ function nxSalvarOrcamento(u, req) {
   }
   var vend = o.vendedorId === u.id ? u : nxUsuario(o.vendedorId);
   if (u.papel !== 'diretor' && NX_CALC.tiposPermitidos(cfg, u).indexOf(NX_CALC.tipoDe(d)) < 0) throw new Error('Você não tem acesso a este tipo de orçamento. Fale com a Diretoria.');
+  var cli = nxClienteDoOrcamento(u, d, vend);
   o.dados = d; o.atualizadoEm = agora;
   if (req.pdf) { o.status = 'pdf'; o.pdfEm = agora; } else o.status = 'rascunho';
   nxResumo(o, cfg, vend);
+  o.clienteId = d.clienteId || '';
   nxGravar('Orcamentos', o);
-  return { ok: true, orcamento: o };
+  return { ok: true, orcamento: o, cliente: cli };
 }
 function nxFaturar(u, req) {
   var cfg = nxConfig(), todos = nxLer('Orcamentos'), o = todos.filter(function (x) { return x.id === req.id; })[0];
@@ -612,6 +630,71 @@ function nxRegrasValidas(regras) {
     return { tipo: NX_CALC.TIPOS.indexOf(r.tipo) >= 0 ? r.tipo : '*', descDe: NX_CALC.num(r.descDe), descAte: r.descAte === '' || r.descAte == null ? '' : NX_CALC.num(r.descAte),
              pct: r.pct === '' || r.pct == null ? '' : NX_CALC.num(r.pct), base: r.base === 'final' ? 'final' : 'liquida' };
   });
+}
+
+/* ---------- clientes ---------- */
+function nxDig(s) { return String(s || '').replace(/\D/g, ''); }
+function nxMesmoCliente(c, nome, tel) {
+  if (nxNormNome(c.nome) !== nxNormNome(nome)) return false;
+  var a = nxDig(c.telefone), b = nxDig(tel);
+  return !a || !b || a.slice(-8) === b.slice(-8);
+}
+function nxClienteLimpo(c, dados) {
+  ['nome', 'telefone', 'email', 'documento', 'endereco', 'bairro', 'cidade', 'uf', 'cep', 'contato', 'obs'].forEach(function (k) { if (dados[k] != null) c[k] = String(dados[k]).trim().slice(0, k === 'obs' ? 2000 : 200); });
+  c.uf = String(c.uf || '').toUpperCase().slice(0, 2);
+  c.documento = nxDig(c.documento) ? nxDig(c.documento) : '';
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) throw new Error('E-mail do cliente inválido.');
+  return c;
+}
+function nxSalvarCliente(u, req) {
+  var d = req.cliente || {}, todos = nxLer('Clientes'), c, agora = new Date().toISOString();
+  if (!String(d.nome || '').trim()) throw new Error('Informe o nome do cliente.');
+  if (d.id) {
+    c = todos.filter(function (x) { return x.id === d.id && !x.excluido; })[0];
+    if (!c) throw new Error('Cliente não encontrado.');
+    var temOrc = nxLer('Orcamentos').some(function (o) { return o.vendedorId === u.id && o.dados && o.dados.clienteId === c.id; });
+    if (u.papel !== 'diretor' && c.vendedorId !== u.id && !temOrc) throw new Error('Cliente não encontrado.');
+    if (req.excluir) {
+      nxExigirDiretor(u);
+      if (nxLer('Orcamentos').some(function (o) { return !o.excluido && o.dados && o.dados.clienteId === c.id; })) throw new Error('Este cliente tem orçamentos e não pode ser excluído.');
+      c.excluido = true; c.excluidoEm = agora; nxGravar('Clientes', c); return { ok: true, cliente: c };
+    }
+  } else {
+    var igual = todos.filter(function (x) { return !x.excluido && nxMesmoCliente(x, d.nome, d.telefone) && (u.papel === 'diretor' || x.vendedorId === u.id); })[0];
+    if (igual && !req.forcarNovo) return { ok: true, cliente: igual, existente: true };
+    c = { id: Utilities.getUuid(), criadoEm: agora, vendedorId: u.id, vendedor: u.nome };
+  }
+  nxClienteLimpo(c, d); c.atualizadoEm = agora;
+  nxGravar('Clientes', c);
+  return { ok: true, cliente: c };
+}
+/* orçamento salvo sem cliente ligado: liga a um cliente igual (nome + telefone) ou cadastra */
+function nxClienteDoOrcamento(u, d, vend) {
+  var nome = String(d.cliente || '').trim(); if (!nome) return null;
+  var todos = nxLer('Clientes'), donoId = (vend && vend.id) || u.id;
+  if (d.clienteId) { var c0 = todos.filter(function (x) { return x.id === d.clienteId && !x.excluido; })[0]; if (c0) return null; }
+  var c = todos.filter(function (x) { return !x.excluido && nxMesmoCliente(x, nome, d.telefone) && (u.papel === 'diretor' || x.vendedorId === donoId); })[0];
+  if (!c) {
+    var loc = String(d.local || '').split('/');
+    c = { id: Utilities.getUuid(), criadoEm: new Date().toISOString(), vendedorId: donoId, vendedor: (vend && vend.nome) || u.nome, nome: nome, telefone: String(d.telefone || '').trim(), cidade: (loc[0] || '').trim(), uf: (loc[1] || '').trim().toUpperCase().slice(0, 2), origem: 'orcamento' };
+    nxGravar('Clientes', c);
+  }
+  d.clienteId = c.id;
+  return c;
+}
+/* cria os clientes a partir do histórico (um por nome + telefone) */
+function nxImportarClientes(u) {
+  var todos = nxLer('Clientes').filter(function (x) { return !x.excluido; }), novos = [], orcs = nxLer('Orcamentos').filter(function (o) { return !o.excluido; });
+  orcs.sort(function (a, b) { return String(a.criadoEm).localeCompare(String(b.criadoEm)); }).forEach(function (o) {
+    var d = o.dados || {}, nome = String(d.cliente || '').trim(); if (!nome) return;
+    var c = todos.concat(novos).filter(function (x) { return nxMesmoCliente(x, nome, d.telefone); })[0];
+    if (!c) {
+      var loc = String(d.local || '').split('/');
+      c = { id: Utilities.getUuid(), criadoEm: o.criadoEm || new Date().toISOString(), vendedorId: o.vendedorId, vendedor: o.vendedor, nome: nome, telefone: String(d.telefone || '').trim(), cidade: (loc[0] || '').trim(), uf: (loc[1] || '').trim().toUpperCase().slice(0, 2), origem: 'historico' };
+      nxGravar('Clientes', c); novos.push(c);
+    } else if (!c.telefone && d.telefone) { c.telefone = String(d.telefone).trim(); nxGravar('Clientes', c); }
+  });
+  return { ok: true, criados: novos.length, clientes: nxLer('Clientes').filter(function (x) { return !x.excluido; }) };
 }
 
 function nxVincularAsana(u, req) {
