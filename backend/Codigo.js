@@ -43,13 +43,50 @@ var NX_CALC = (function () {
     asanaUrl: 'https://app.asana.com/',
     whatsapp: '558130403895',
     produtos: {
-      nanolux: { rotulo: 'Aplicação completa da resina Nanolux', nome: 'Aplicação completa da resina Nanolux', desc: 'Tratamento e esterilização do vidro, isolamento da área e das esquadrias, aplicação do revestimento térmico Nanolux e garantia conforme condições contratuais.', unidade: 'm²', valor: 395, ref: 320, contaArea: true },
-      protocolo: { rotulo: 'Protocolo técnico - VT01', nome: 'Protocolo técnico - VT01', desc: 'Preparação, limpeza técnica, esterilização da superfície, proteção das esquadrias e organização da área de aplicação.', unidade: 'protocolo', valor: 480, ref: 0, contaArea: false },
-      noturna: { rotulo: 'Adicional - aplicação noturna', nome: 'Adicional - aplicação noturna', desc: 'Acréscimo para aplicação em horário noturno (até 3 dias de serviço).', unidade: 'adicional', valor: 850, ref: 0, contaArea: false },
-      limpeza: { rotulo: 'Limpeza pesada pós-obra', nome: 'Limpeza pesada pós-obra', desc: 'Limpeza pesada pós-obra das superfícies antes da aplicação.', unidade: 'm²', valor: 32, ref: 0, contaArea: false },
-      outro: { rotulo: 'Outro (personalizado)', nome: '', desc: '', unidade: 'un', valor: 0, ref: 0, contaArea: false }
-    }
+      nanolux: { rotulo: 'Aplicação completa da resina Nanolux', nome: 'Aplicação completa da resina Nanolux', desc: 'Tratamento e esterilização do vidro, isolamento da área e das esquadrias, aplicação do revestimento térmico Nanolux e garantia conforme condições contratuais.', unidade: 'm²', valor: 395, ref: 320, contaArea: true, tipos: ['final'] },
+      protocolo: { rotulo: 'Protocolo técnico - VT01', nome: 'Protocolo técnico - VT01', desc: 'Preparação, limpeza técnica, esterilização da superfície, proteção das esquadrias e organização da área de aplicação.', unidade: 'protocolo', valor: 480, ref: 0, contaArea: false, tipos: ['final'] },
+      noturna: { rotulo: 'Adicional - aplicação noturna', nome: 'Adicional - aplicação noturna', desc: 'Acréscimo para aplicação em horário noturno (até 3 dias de serviço).', unidade: 'adicional', valor: 850, ref: 0, contaArea: false, tipos: ['final'] },
+      limpeza: { rotulo: 'Limpeza pesada pós-obra', nome: 'Limpeza pesada pós-obra', desc: 'Limpeza pesada pós-obra das superfícies antes da aplicação.', unidade: 'm²', valor: 32, ref: 0, contaArea: false, tipos: ['final'] },
+      outro: { rotulo: 'Outro (personalizado)', nome: '', desc: '', unidade: 'un', valor: 0, ref: 0, contaArea: false, tipos: ['final', 'kit', 'estoque'] }
+    },
+    /* valores de exemplo: a Diretoria ajusta na página Tabelas e comissões */
+    produtosExemplo: {
+      'nanolux-1l': { rotulo: 'Resina Nanolux · garrafa 1 L', nome: 'Resina Nanolux · garrafa 1 L', desc: 'Resina líquida transparente de bloqueio solar para vidros. Rendimento conforme ficha técnica.', unidade: 'garrafa', valor: 1900, minimo: 1700, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
+      'kit-aplicador': { rotulo: 'Kit aplicador Nanolux', nome: 'Kit aplicador Nanolux', desc: 'Resina, primer, cleaner e acessórios de aplicação para aplicador certificado.', unidade: 'kit', valor: 3500, minimo: 3150, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
+      'primer': { rotulo: 'Primer Nanolux', nome: 'Primer Nanolux', desc: 'Preparação da superfície antes da aplicação.', unidade: 'frasco', valor: 290, minimo: 250, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
+      'cleaner': { rotulo: 'Cleaner Nanolux', nome: 'Cleaner Nanolux', desc: 'Limpeza técnica do vidro.', unidade: 'frasco', valor: 160, minimo: 140, ref: 0, contaArea: false, tipos: ['kit', 'estoque'] },
+      'frete': { rotulo: 'Frete', nome: 'Frete', desc: 'Envio até o endereço do comprador.', unidade: 'envio', valor: 0, minimo: 0, ref: 0, contaArea: false, tipos: ['kit'] },
+      'armazenagem': { rotulo: 'Reserva em estoque', nome: 'Reserva em estoque', desc: 'Material separado e reservado no estoque SOMMAR para o cliente.', unidade: 'mês', valor: 0, minimo: 0, ref: 0, contaArea: false, tipos: ['estoque'] }
+    },
+    tabelasExemplo: true,
+    tipos: {
+      final: { nome: 'Projeto para cliente final', curto: 'Cliente final', usaArea: true, rotuloPrazo: 'Prazo estimado para conclusão do projeto', rotuloPrazoCurto: 'Prazo de conclusão',
+        desc: 'Aplicação completa do Nanolux no imóvel do cliente final, com preço por m². O m² efetivo precisa ficar acima do mínimo da sua tabela.', textos: {} },
+      kit: { nome: 'Kit / produto para aplicador certificado', curto: 'Kit / aplicador', usaArea: false, rotuloPrazo: 'Prazo de entrega', rotuloPrazoCurto: 'Prazo de entrega',
+        desc: 'Venda do Nanolux físico (garrafas, kits, primer, cleaner) para um aplicador certificado fazer a aplicação. Preço por unidade; cada produto tem um preço mínimo.',
+        textos: { intro: 'NANOLUX · Venda de produto para aplicador certificado. Resina líquida transparente de bloqueio solar para vidros. A aplicação é de responsabilidade do aplicador certificado, seguindo o treinamento e a ficha técnica Nanolux. Valores por unidade, sujeitos à disponibilidade de estoque.',
+          prazo: 'Até 10 dias úteis após o pagamento', execucao: 'Aplicação pelo aplicador certificado', obs: 'Produto entregue lacrado. Conferir a quantidade no recebimento. A garantia da aplicação segue as condições do aplicador certificado.' } },
+      estoque: { nome: 'Estoque aprovisionado', curto: 'Estoque', usaArea: false, rotuloPrazo: 'Disponibilidade', rotuloPrazoCurto: 'Disponibilidade',
+        desc: 'Material Nanolux reservado no estoque da SOMMAR para o cliente ou parceiro, com retirada ou aplicação programada.',
+        textos: { intro: 'NANOLUX · Estoque aprovisionado. Material reservado no estoque da SOMMAR em nome do cliente, com retirada ou aplicação programada conforme a agenda combinada.',
+          prazo: 'Conforme agenda combinada', execucao: 'Retirada ou aplicação programada', obs: 'O material fica reservado em nome do cliente pelo período combinado.' } }
+    },
+    categorias: [{ id: 'residencial', nome: 'Residencial' }, { id: 'comercial', nome: 'Comercial / corporativo' }, { id: 'condominio', nome: 'Condomínio' }],
+    perfis: {
+      vendedor: { nome: 'Vendedor(a) SOMMAR', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'simulacoes', 'comissoes', 'tabelas', 'guia'],
+        usarFaixas: false, faixas: [], baseExibida: 'calculo',
+        regras: [{ tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida' }] },
+      representante: { nome: 'Representante comercial', tipos: ['final', 'kit'], modulos: ['proposta', 'historico', 'comissoes', 'tabelas', 'guia'],
+        usarFaixas: true, baseExibida: 'calculo',
+        faixas: [{ ate: 20, valores: { residencial: 420, comercial: 400, condominio: 400 } }, { ate: 50, valores: { residencial: 380, comercial: 360, condominio: 350 } },
+                 { ate: 100, valores: { residencial: 350, comercial: 330, condominio: 320 } }, { ate: 300, valores: { residencial: 320, comercial: 300, condominio: 290 } },
+                 { ate: '', valores: { residencial: 300, comercial: 280, condominio: 270 } }],
+        regras: [{ tipo: 'final', descDe: 0, descAte: 5, pct: 10, base: 'liquida' }, { tipo: 'final', descDe: 5, descAte: 10, pct: 8, base: 'liquida' }, { tipo: 'final', descDe: 10, descAte: '', pct: 6, base: 'liquida' },
+                 { tipo: 'kit', descDe: 0, descAte: '', pct: 5, base: 'final' }, { tipo: 'estoque', descDe: 0, descAte: '', pct: 4, base: 'final' }] }
+    },
+    modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento' }
   };
+  var TIPOS = ['final', 'kit', 'estoque'];
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : 0;
     var s = String(v == null ? '' : v).trim().replace(/[^\d,.\-]/g, '');
@@ -81,9 +118,23 @@ var NX_CALC = (function () {
   function mesclar(cfg) {
     var c = JSON.parse(JSON.stringify(CONFIG_PADRAO)), k;
     cfg = cfg || {};
-    for (k in cfg) if (k !== 'taxas' && k !== 'produtos' && k !== 'textos' && k !== 'tabelasTaxas') c[k] = cfg[k];
+    for (k in cfg) if (['taxas', 'produtos', 'textos', 'tabelasTaxas', 'tipos', 'perfis', 'modulos', 'produtosExemplo'].indexOf(k) < 0) c[k] = cfg[k];
     for (k in (cfg.textos || {})) if (cfg.textos[k] != null) c.textos[k] = cfg.textos[k];
-    if (cfg.produtos) c.produtos = cfg.produtos;
+    if (cfg.produtos) {
+      c.produtos = JSON.parse(JSON.stringify(cfg.produtos));
+      /* configuração antiga (sem tipos de orçamento): entra uma vez com os produtos de exemplo de kit e estoque */
+      if (!cfg.versaoTabelas) for (k in CONFIG_PADRAO.produtosExemplo) if (!c.produtos[k]) c.produtos[k] = JSON.parse(JSON.stringify(CONFIG_PADRAO.produtosExemplo[k]));
+    } else for (k in CONFIG_PADRAO.produtosExemplo) c.produtos[k] = JSON.parse(JSON.stringify(CONFIG_PADRAO.produtosExemplo[k]));
+    for (k in c.produtos) if (!c.produtos[k].tipos || !c.produtos[k].tipos.length) c.produtos[k].tipos = k === 'outro' ? TIPOS.slice() : ['final'];
+    for (k in (cfg.tipos || {})) if (c.tipos[k]) {
+      var tt = cfg.tipos[k], tk;
+      for (tk in tt) if (tk !== 'textos' && tt[tk] != null) c.tipos[k][tk] = tt[tk];
+      for (tk in (tt.textos || {})) c.tipos[k].textos[tk] = tt.textos[tk];
+    }
+    if (cfg.perfis) for (k in cfg.perfis) { var pd = JSON.parse(JSON.stringify(CONFIG_PADRAO.perfis[k] || CONFIG_PADRAO.perfis.vendedor)), pk; for (pk in cfg.perfis[k]) pd[pk] = cfg.perfis[k][pk]; c.perfis[k] = pd; }
+    if (!(cfg.categorias && cfg.categorias.length)) c.categorias = JSON.parse(JSON.stringify(CONFIG_PADRAO.categorias));
+    c.versaoTabelas = 2;
+    try { Object.defineProperty(c, '_mx', { value: true, enumerable: false }); } catch (e) {}
     c.tabelasTaxas = normTabelas(cfg);
     var atual = tabelaEm(c, hojeISO());
     c.taxas = atual.taxas; c.comissaoPct = atual.comissaoPct;
@@ -98,6 +149,47 @@ var NX_CALC = (function () {
     if (p && num(p.ref) > 0) return num(p.ref);
     var n = (cfg.produtos || {}).nanolux; return n ? num(n.ref) : 0;
   }
+  function tipoDe(d) { var t = (d && d.tipo) || 'final'; return TIPOS.indexOf(t) >= 0 ? t : 'final'; }
+  function tiposDoProduto(p, k) { return p && p.tipos && p.tipos.length ? p.tipos : (k === 'outro' ? TIPOS.slice() : ['final']); }
+  /* perfil comercial de uma pessoa (vendedor, representante…): tabelas de m² e regras de comissão */
+  function perfilDe(cfg, u) {
+    var id = (u && u.perfil) || (u && u.papel === 'representante' ? 'representante' : 'vendedor');
+    var p = (cfg.perfis || {})[id] || (cfg.perfis || {}).vendedor || CONFIG_PADRAO.perfis.vendedor, out = { id: (cfg.perfis || {})[id] ? id : 'vendedor' }, k;
+    for (k in p) out[k] = p[k];
+    return out;
+  }
+  function tiposPermitidos(cfg, u) {
+    if (u && u.papel === 'diretor') return TIPOS.slice();
+    var l = (u && u.tipos && u.tipos.length) ? u.tipos : perfilDe(cfg, u).tipos;
+    return (l || ['final']).filter(function (t) { return TIPOS.indexOf(t) >= 0; });
+  }
+  function modulosPermitidos(cfg, u) {
+    var todos = Object.keys(CONFIG_PADRAO.modulos);
+    if (u && u.papel === 'diretor') return todos;
+    var l = (u && u.modulos && u.modulos.length) ? u.modulos : perfilDe(cfg, u).modulos;
+    return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0; });
+  }
+  /* faixa de m² mínimo pela área: a primeira faixa cujo "até" cobre a área (vazio = sem limite) */
+  function faixaM2(perfil, area) {
+    var fs = (perfil.faixas || []).slice().sort(function (a, b) { var x = a.ate === '' || a.ate == null ? Infinity : num(a.ate), y = b.ate === '' || b.ate == null ? Infinity : num(b.ate); return x - y; });
+    var de = 0;
+    for (var i = 0; i < fs.length; i++) {
+      var ate = fs[i].ate === '' || fs[i].ate == null ? Infinity : num(fs[i].ate);
+      if (area <= ate + 1e-9) return { de: de, ate: ate === Infinity ? '' : ate, valores: fs[i].valores || {} };
+      de = ate;
+    }
+    return fs.length ? { de: de, ate: '', valores: fs[fs.length - 1].valores || {} } : null;
+  }
+  /* regra de comissão: a primeira da lista que casa com o tipo e com o desconto concedido (de < desconto ≤ até) */
+  function regraComissao(regras, tipo, descPct) {
+    var l = regras || [];
+    for (var i = 0; i < l.length; i++) {
+      var r = l[i], tOk = !r.tipo || r.tipo === '*' || r.tipo === tipo, de = num(r.descDe), ate = r.descAte === '' || r.descAte == null ? Infinity : num(r.descAte);
+      if (tOk && (de <= 0 ? descPct >= 0 : descPct > de + 1e-9) && descPct <= ate + 1e-9) { var o = JSON.parse(JSON.stringify(r)); o.indice = i; return o; }
+    }
+    return { tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida', indice: -1 };
+  }
+  function regrasDe(cfg, u) { return u && u.comissaoPropria && u.comissaoRegras && u.comissaoRegras.length ? u.comissaoRegras : perfilDe(cfg, u).regras; }
   /* Totais do orçamento: total, área, itens fora da área, desconto e valor final */
   function totais(d, cfg) {
     cfg = cfg || CONFIG_PADRAO;
@@ -119,9 +211,9 @@ var NX_CALC = (function () {
   }
   /* Análise financeira: taxas da máquina, líquido, comissão e m² efetivo.
      pagamentos = [{forma, valor, data}] (faturamento). Sem pagamentos, usa d.simulacao = [{forma, pct}]. */
-  function analise(d, cfg, pagamentos) {
-    cfg = mesclar(cfg);
-    var t = totais(d, cfg), pays;
+  function analise(d, cfg, pagamentos, vend) {
+    cfg = cfg && cfg._mx ? cfg : mesclar(cfg);
+    var t = totais(d, cfg), pays, tipo = tipoDe(d), tdef = cfg.tipos[tipo] || cfg.tipos.final, usaArea = tdef.usaArea !== false, perfil = perfilDe(cfg, vend);
     if (pagamentos && pagamentos.length) pays = pagamentos.map(function (p) { return { forma: p.forma, valor: r2(num(p.valor)), data: p.data || '' }; });
     else {
       var sim = (d.simulacao || []).filter(function (p) { return p && p.forma; });
@@ -132,23 +224,43 @@ var NX_CALC = (function () {
     pays.forEach(function (p) { var tx = taxa(cfg, p.forma, p.data || d.emissao); p.taxa = r2(p.valor * tx); p.taxaPct = tx * 100; somaPag += p.valor; taxas += p.taxa; });
     somaPag = r2(somaPag); taxas = r2(taxas);
     var liquido = r2(t.final - taxas);
-    var fixos = r2((cfg.descontarForaArea !== false ? t.foraArea : 0) + num(cfg.custoFixo));
-    var m2ef = t.area > 0 ? r2((t.final - fixos - taxas) / t.area) : 0;
-    /* comissão = (valor total − custos fixos − desconto − taxas) × %; os custos fixos são rateados entre os pagamentos */
-    var base = r2(t.final - fixos - taxas), comissao = 0, ref = somaPag > 0 ? somaPag : t.final;
+    /* custos fixos (VT01, itens fora da área e custo fixo por projeto) só existem em projeto por m² */
+    var fixos = usaArea ? r2((cfg.descontarForaArea !== false ? t.foraArea : 0) + num(cfg.custoFixo)) : 0;
+    var m2ef = usaArea && t.area > 0 ? r2((t.final - fixos - taxas) / t.area) : 0;
+    /* referência do m²: faixa de área da tabela do perfil (representante) ou a Ref. m² do produto */
+    var refM2 = usaArea ? t.ref : 0, refOrigem = 'produto', faixa = null, cat = d.categoria || ((cfg.categorias || [])[0] || {}).id || '';
+    if (usaArea && t.area > 0 && perfil.usarFaixas && (perfil.faixas || []).length) {
+      var fx = faixaM2(perfil, t.area), v = fx ? num(fx.valores[cat]) : 0;
+      if (v > 0) { refM2 = v; refOrigem = 'faixa'; faixa = { de: fx.de, ate: fx.ate, categoria: cat, valor: v }; }
+    }
+    /* sem área (kit, estoque): soma dos preços mínimos de cada item */
+    var minimoPedido = 0;
+    if (!usaArea) (d.itens || []).forEach(function (it) { var p = (cfg.produtos || {})[it.preset]; if (p && num(p.minimo) > 0) minimoPedido += num(it.qtd) * num(p.minimo); });
+    minimoPedido = r2(minimoPedido);
+    var recebe = r2(t.final - taxas);
+    /* comissão: regra do perfil (ou da pessoa) pelo tipo e pelo desconto. Base líquida = valor − custos fixos − taxas (desconto já fora);
+       base "valor final" = o que o cliente paga. % vazio = % da tabela de vigência da data de cada pagamento */
+    var descPct = t.total > 0 ? r2(t.desc / t.total * 100) : 0, regra = regraComissao(regrasDe(cfg, vend), tipo, descPct), sobreFinal = regra.base === 'final';
+    var baseLiq = r2(t.final - fixos - taxas), base = sobreFinal ? t.final : baseLiq, comissao = 0, ref = somaPag > 0 ? somaPag : t.final;
     pays.forEach(function (p) {
-      p.comissaoPct = pctComissao(cfg, p.data || d.emissao);
+      p.comissaoPct = regra.pct === '' || regra.pct == null ? pctComissao(cfg, p.data || d.emissao) : num(regra.pct);
       p.fixo = ref > 0 ? r2(fixos * p.valor / ref) : 0;
-      p.base = r2(p.valor - p.taxa - p.fixo);
+      p.baseLiquida = r2(p.valor - p.taxa - p.fixo);
+      p.base = sobreFinal ? p.valor : p.baseLiquida;
       p.comissao = r2(Math.max(0, p.base) * p.comissaoPct / 100); comissao += p.comissao;
     });
     comissao = r2(comissao);
     var pcts = pays.map(function (p) { return p.comissaoPct; }).filter(function (v, i, l) { return l.indexOf(v) === i; });
     var pct = pcts.length === 1 ? pcts[0] : (base > 0 ? r2(comissao / base * 100) : 0);
+    /* % mostrado à pessoa: o mesmo R$ expresso sobre a base escolhida no perfil */
+    var be = perfil.baseExibida || 'calculo', baseEx = be === 'final' ? t.final : be === 'liquida' ? baseLiq : base;
+    var pctEx = be === 'calculo' || (be === 'final' && sobreFinal) || (be === 'liquida' && !sobreFinal) ? pct : (baseEx > 0 ? r2(comissao / baseEx * 100) : 0);
     return {
-      total: t.total, area: t.area, foraArea: t.foraArea, desc: t.desc, nomeDesc: t.nomeDesc, final: t.final, ref: t.ref, valorM2: t.valorM2,
-      pagamentos: pays, somaPag: somaPag, taxas: taxas, liquido: liquido, fixos: fixos, baseComissao: base, m2ef: m2ef, comissaoPct: pct, comissao: comissao,
-      precisaAutorizacao: t.area > 0 && t.ref > 0 && m2ef < t.ref - 0.004
+      tipo: tipo, usaArea: usaArea, perfil: perfil.id, categoria: cat,
+      total: t.total, area: t.area, foraArea: t.foraArea, desc: t.desc, descPct: descPct, nomeDesc: t.nomeDesc, final: t.final, ref: refM2, refProduto: t.ref, refOrigem: refOrigem, faixa: faixa, valorM2: t.valorM2,
+      pagamentos: pays, somaPag: somaPag, taxas: taxas, liquido: liquido, recebe: recebe, fixos: fixos, baseComissao: base, baseLiquida: baseLiq, m2ef: m2ef, minimoPedido: minimoPedido,
+      regra: regra, baseCalculo: sobreFinal ? 'final' : 'liquida', comissaoPct: pct, comissao: comissao, baseExibida: be, baseExibidaValor: baseEx, comissaoPctExibido: pctEx,
+      precisaAutorizacao: usaArea ? (t.area > 0 && refM2 > 0 && m2ef < refM2 - 0.004) : (minimoPedido > 0 && recebe < minimoPedido - 0.004)
     };
   }
   /* Ajustes feitos no faturamento: área a mais (novo item) e desconto a mais (somado ao desconto do orçamento) */
@@ -212,12 +324,13 @@ var NX_CALC = (function () {
     var soma = function (k) { return r2(itens.reduce(function (s, x) { return s + x[k]; }, 0)); };
     return { partes: itens, valor: soma('valor'), cliente: soma('cliente'), perda: soma('perda'), recebe: soma('recebe') };
   }
-  return { FORMAS: FORMAS, CONFIG_PADRAO: CONFIG_PADRAO, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
+  return { FORMAS: FORMAS, TIPOS: TIPOS, CONFIG_PADRAO: CONFIG_PADRAO, tipoDe: tipoDe, tiposDoProduto: tiposDoProduto, perfilDe: perfilDe, tiposPermitidos: tiposPermitidos, modulosPermitidos: modulosPermitidos,
+    faixaM2: faixaM2, regraComissao: regraComissao, regrasDe: regrasDe, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
 })();
 
 /* ===================== SERVIDOR ===================== */
 var NX_ABAS = {
-  Usuarios: ['id', 'nome', 'papel', 'ativo', 'criadoEm', 'json'],
+  Usuarios: ['id', 'nome', 'papel', 'ativo', 'criadoEm', 'json'], /* não mude as colunas: o json fica sempre na última */
   Orcamentos: ['id', 'grupo', 'versao', 'numero', 'vendedor', 'cliente', 'telefone', 'local', 'status', 'emissao', 'validade', 'total', 'desconto', 'valorFinal', 'area', 'm2Efetivo', 'atualizadoEm', 'json'],
   Faturamentos: ['id', 'orcamento', 'numero', 'vendedor', 'cliente', 'telefone', 'valorFinal', 'comissao', 'primeiroPagamento', 'faturadoEm', 'json'],
   Config: ['chave', 'json'],
@@ -329,29 +442,43 @@ function nxDecodificar(s) {
   while (s.length % 4) s += '=';
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(s)).getDataAsString();
 }
-function nxPublico(u) { return { id: u.id, nome: u.nome, papel: u.papel, ativo: u.ativo }; }
+function nxPublico(u) {
+  return { id: u.id, nome: u.nome, papel: u.papel, ativo: u.ativo, login: u.login || '', email: u.email || '', cpf: u.cpf || '', perfil: u.perfil || '',
+           modulos: u.modulos || [], tipos: u.tipos || [], comissaoPropria: !!u.comissaoPropria, comissaoRegras: u.comissaoRegras || [] };
+}
+function nxUsuario(id, lista) { return (lista || nxLer('Usuarios')).filter(function (x) { return x.id === id; })[0] || null; }
+/* login: letras minúsculas, números, ponto, hífen e sublinhado */
+function nxLoginDe(s) { return nxNormNome(s).replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/\.{2,}/g, '.').replace(/^\.|\.$/g, '').slice(0, 30); }
+function nxCpfValido(c) {
+  c = String(c || '').replace(/\D/g, '');
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+  for (var t = 9; t < 11; t++) { var s = 0; for (var i = 0; i < t; i++) s += +c[i] * (t + 1 - i); if (((s * 10) % 11) % 10 !== +c[t]) return false; }
+  return true;
+}
 function nxExigirDiretor(u) { if (u.papel !== 'diretor') throw new Error('Apenas a Diretoria pode fazer isso.'); }
 function nxNormNome(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
 function nxPrimeiroAcesso(req) {
   return nxComTrava(function () {
-    if (nxLer('Usuarios').length) throw new Error('O primeiro acesso já foi feito. Entre com seu nome e PIN.');
-    nxValidarPin(req.pin);
+    if (nxLer('Usuarios').length) throw new Error('O primeiro acesso já foi feito. Entre com seu login e senha.');
+    var senha = req.senha != null ? req.senha : req.pin;
+    nxValidarPin(senha);
     if (!String(req.nome || '').trim()) throw new Error('Informe o nome.');
     var u = { id: Utilities.getUuid(), nome: String(req.nome).trim(), papel: 'diretor', ativo: true, criadoEm: new Date().toISOString() };
-    u.pinHash = nxHashPin(u.id, req.pin);
+    u.login = nxLoginDe(u.nome); u.pinHash = nxHashPin(u.id, senha);
     nxGravar('Usuarios', u);
     return nxLogin(req);
   });
 }
-function nxValidarPin(pin) { if (!/^\d{4,8}$/.test(String(pin || ''))) throw new Error('O PIN deve ter de 4 a 8 números.'); }
+function nxValidarPin(senha) { var s = String(senha || ''); if (s.length < 4 || s.length > 64) throw new Error('A senha deve ter de 4 a 64 caracteres.'); }
 function nxLogin(req) {
-  var cache = CacheService.getScriptCache(), chave = 'tent_' + nxNormNome(req.nome).slice(0, 80), tent = +(cache.get(chave) || 0);
+  var quem = String(req.login != null ? req.login : req.nome || '').trim(), senha = req.senha != null ? req.senha : req.pin;
+  var cache = CacheService.getScriptCache(), chave = 'tent_' + nxNormNome(quem).slice(0, 80), tent = +(cache.get(chave) || 0);
   if (tent >= 5) throw new Error('Muitas tentativas. Aguarde 10 minutos.');
-  var u = nxLer('Usuarios').filter(function (x) { return x.ativo && nxNormNome(x.nome) === nxNormNome(req.nome); })[0];
-  if (!u || u.pinHash !== nxHashPin(u.id, req.pin)) {
+  var n = nxNormNome(quem), u = nxLer('Usuarios').filter(function (x) { return x.ativo && ((x.login && x.login === n) || nxNormNome(x.nome) === n || (x.email && nxNormNome(x.email) === n)); })[0];
+  if (!u || u.pinHash !== nxHashPin(u.id, senha)) {
     cache.put(chave, String(tent + 1), 600);
-    throw new Error('Nome ou PIN incorretos.');
+    throw new Error('Login ou senha incorretos.');
   }
   cache.remove(chave);
   return { ok: true, token: nxToken(u), usuario: nxPublico(u) };
@@ -374,8 +501,9 @@ function nxCarregar(u) {
   return { ok: true, usuario: nxPublico(u), config: nxConfig(), orcamentos: orcs, faturamentos: fats, usuarios: usuarios, materiais: materiais, correcoes: correcoes,
            simulacoes: simulacoes, gestores: gestores, agora: new Date().toISOString() };
 }
-function nxResumo(o, cfg) {
-  var d = o.dados || {}, a = NX_CALC.analise(d, cfg);
+function nxResumo(o, cfg, vend) {
+  var d = o.dados || {}, a = NX_CALC.analise(d, cfg, null, vend || nxUsuario(o.vendedorId));
+  o.tipo = a.tipo; o.categoria = d.categoria || '';
   o.numero = d.numero; o.cliente = d.cliente || ''; o.telefone = d.telefone || ''; o.local = d.local || ''; o.projeto = d.projeto || '';
   o.emissao = d.emissao || ''; o.validadeDias = NX_CALC.num(d.validadeDias);
   var em = String(d.emissao || '').split('-');
@@ -404,9 +532,11 @@ function nxSalvarOrcamento(u, req) {
       o.anteriorId = ant.id; /* as versões anteriores continuam valendo */
     } else o.grupo = o.id;
   }
+  var vend = o.vendedorId === u.id ? u : nxUsuario(o.vendedorId);
+  if (u.papel !== 'diretor' && NX_CALC.tiposPermitidos(cfg, u).indexOf(NX_CALC.tipoDe(d)) < 0) throw new Error('Você não tem acesso a este tipo de orçamento. Fale com a Diretoria.');
   o.dados = d; o.atualizadoEm = agora;
   if (req.pdf) { o.status = 'pdf'; o.pdfEm = agora; } else o.status = 'rascunho';
-  nxResumo(o, cfg);
+  nxResumo(o, cfg, vend);
   nxGravar('Orcamentos', o);
   return { ok: true, orcamento: o };
 }
@@ -416,8 +546,8 @@ function nxFaturar(u, req) {
   if (o.status === 'faturado') throw new Error('Este orçamento já foi faturado.');
   if (todos.some(function (x) { return x.grupo === o.grupo && x.id !== o.id && x.status === 'faturado' && !x.excluido; })) throw new Error('Outra versão deste orçamento já foi faturada.');
   var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u), agora = new Date().toISOString();
-  var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados;
-  var a = NX_CALC.analise(dados, cfg, pags);
+  var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados, vend = nxUsuario(o.vendedorId);
+  var a = NX_CALC.analise(dados, cfg, pags, vend);
   if (Math.abs(a.somaPag - a.final) > 0.009) throw new Error('A soma dos pagamentos (' + a.somaPag.toFixed(2) + ') precisa ser igual ao valor final (' + a.final.toFixed(2) + ').');
   var datas = a.pagamentos.map(function (p) { return p.data; }).sort();
   var f = {
@@ -425,6 +555,7 @@ function nxFaturar(u, req) {
     cliente: o.cliente, telefone: o.telefone, local: o.local, projeto: o.projeto, orcCriadoEm: (todos.filter(function (x) { return x.grupo === o.grupo; }).map(function (x) { return x.criadoEm; }).sort()[0] || o.criadoEm),
     total: a.total, desconto: a.desc, nomeDesconto: a.nomeDesc, valorFinal: a.final, area: a.area, valorM2: a.valorM2, m2Efetivo: a.m2ef, ref: a.ref,
     taxas: a.taxas, liquido: a.liquido, fixos: a.fixos, baseComissao: a.baseComissao, comissaoPct: a.comissaoPct, comissao: a.comissao, pagamentos: a.pagamentos,
+    tipo: a.tipo, regra: a.regra, baseCalculo: a.baseCalculo, baseExibida: a.baseExibida, comissaoPctExibido: a.comissaoPctExibido, perfil: a.perfil,
     agenda: NX_CALC.agenda(a.pagamentos, cfg), modoParcelado: cfg.modoParcelado, primeiroPagamento: datas[0], faturadoEm: agora, faturadoPor: u.nome, obs: String(req.obs || ''),
     ajustes: aj ? [aj] : []
   };
@@ -435,25 +566,52 @@ function nxFaturar(u, req) {
   return { ok: true, faturamento: f, orcamento: o };
 }
 function nxSalvarConfig(cfg) {
+  cfg = cfg || {};
+  for (var k in (cfg.perfis || {})) if (cfg.perfis[k]) cfg.perfis[k].regras = nxRegrasValidas(cfg.perfis[k].regras);
   var linha = nxLer('Config').filter(function (x) { return x.chave === 'config'; })[0] || { chave: 'config' };
   linha.valor = NX_CALC.mesclar(cfg); linha.atualizadoEm = new Date().toISOString();
   nxGravar('Config', linha);
   return { ok: true, config: linha.valor };
 }
 function nxSalvarUsuario(dados) {
-  var todos = nxLer('Usuarios'), u;
+  var todos = nxLer('Usuarios'), cfg = nxConfig(), u;
   var nome = String(dados.nome || '').trim();
   if (!nome) throw new Error('Informe o nome.');
   var igual = todos.filter(function (x) { return nxNormNome(x.nome) === nxNormNome(nome) && x.id !== dados.id; })[0];
   if (igual) throw new Error('Já existe um usuário com esse nome.');
   if (dados.id) { u = todos.filter(function (x) { return x.id === dados.id; })[0]; if (!u) throw new Error('Usuário não encontrado.'); }
-  else { nxValidarPin(dados.pin); u = { id: Utilities.getUuid(), criadoEm: new Date().toISOString() }; }
-  u.nome = nome; u.papel = dados.papel === 'diretor' ? 'diretor' : 'vendedor'; u.ativo = dados.ativo !== false;
-  if (dados.pin) { nxValidarPin(dados.pin); u.pinHash = nxHashPin(u.id, dados.pin); }
+  else { if (!dados.senha && !dados.pin) throw new Error('Defina uma senha para o novo acesso.'); u = { id: Utilities.getUuid(), criadoEm: new Date().toISOString() }; }
+  /* login único (gerado do nome se vier vazio) */
+  var login = nxLoginDe(dados.login || u.login || nome);
+  if (login.length < 3) throw new Error('O login precisa ter pelo menos 3 letras ou números.');
+  if (todos.some(function (x) { return x.id !== u.id && (x.login || nxLoginDe(x.nome)) === login; })) throw new Error('Já existe alguém com o login "' + login + '".');
+  var email = String(dados.email || '').trim().toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('E-mail inválido.');
+  var cpf = String(dados.cpf || '').replace(/\D/g, '');
+  if (cpf && !nxCpfValido(cpf)) throw new Error('CPF inválido.');
+  if (cpf && todos.some(function (x) { return x.id !== u.id && x.cpf === cpf; })) throw new Error('Já existe alguém com esse CPF.');
+  u.nome = nome; u.login = login; u.email = email; u.cpf = cpf;
+  u.papel = ['diretor', 'vendedor', 'representante'].indexOf(dados.papel) >= 0 ? dados.papel : 'vendedor';
+  u.perfil = dados.perfil && cfg.perfis[dados.perfil] ? dados.perfil : (u.papel === 'representante' ? 'representante' : 'vendedor');
+  u.ativo = dados.ativo !== false;
+  var mods = Object.keys(NX_CALC.CONFIG_PADRAO.modulos);
+  u.modulos = (dados.modulos || []).filter(function (m) { return mods.indexOf(m) >= 0; });
+  u.tipos = (dados.tipos || []).filter(function (t) { return NX_CALC.TIPOS.indexOf(t) >= 0; });
+  u.comissaoPropria = !!dados.comissaoPropria;
+  u.comissaoRegras = nxRegrasValidas(dados.comissaoRegras);
+  if (u.comissaoPropria && !u.comissaoRegras.length) throw new Error('Inclua pelo menos uma regra de comissão própria, ou use as regras do perfil.');
+  var senha = dados.senha != null && dados.senha !== '' ? dados.senha : dados.pin;
+  if (senha) { nxValidarPin(senha); u.pinHash = nxHashPin(u.id, senha); }
   var diretores = todos.filter(function (x) { return x.id !== u.id && x.papel === 'diretor' && x.ativo; });
   if (!diretores.length && (u.papel !== 'diretor' || !u.ativo)) throw new Error('É preciso manter pelo menos um(a) diretor(a) ativo(a).');
   nxGravar('Usuarios', u);
   return { ok: true, usuario: nxPublico(u) };
+}
+function nxRegrasValidas(regras) {
+  return (regras || []).filter(function (r) { return r && (r.pct === '' || r.pct == null || isFinite(NX_CALC.num(r.pct))); }).slice(0, 40).map(function (r) {
+    return { tipo: NX_CALC.TIPOS.indexOf(r.tipo) >= 0 ? r.tipo : '*', descDe: NX_CALC.num(r.descDe), descAte: r.descAte === '' || r.descAte == null ? '' : NX_CALC.num(r.descAte),
+             pct: r.pct === '' || r.pct == null ? '' : NX_CALC.num(r.pct), base: r.base === 'final' ? 'final' : 'liquida' };
+  });
 }
 
 function nxVincularAsana(u, req) {
@@ -483,12 +641,13 @@ function nxAlterarFaturamento(u, req) {
   var o = nxLer('Orcamentos').filter(function (x) { return x.id === f.orcamentoId; })[0];
   if (!o) throw new Error('Orçamento do faturamento não encontrado.');
   var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u);
-  var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados, a = NX_CALC.analise(dados, cfg, pags);
+  var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados, a = NX_CALC.analise(dados, cfg, pags, nxUsuario(o.vendedorId));
   if (Math.abs(a.somaPag - a.final) > 0.009) throw new Error('A soma dos pagamentos (' + a.somaPag.toFixed(2) + ') precisa ser igual ao valor final (' + a.final.toFixed(2) + ').');
   var antes = { pagamentos: f.pagamentos, taxas: f.taxas, liquido: f.liquido, baseComissao: f.baseComissao, comissao: f.comissao, comissaoPct: f.comissaoPct, m2Efetivo: f.m2Efetivo, obs: f.obs, valorFinal: f.valorFinal, area: f.area, desconto: f.desconto };
   var datas = a.pagamentos.map(function (p) { return p.data; }).sort();
   f.total = a.total; f.desconto = a.desc; f.nomeDesconto = a.nomeDesc; f.valorFinal = a.final; f.area = a.area; f.valorM2 = a.valorM2; f.ref = a.ref;
   f.pagamentos = a.pagamentos; f.taxas = a.taxas; f.liquido = a.liquido; f.fixos = a.fixos; f.baseComissao = a.baseComissao; f.comissaoPct = a.comissaoPct; f.comissao = a.comissao; f.m2Efetivo = a.m2ef;
+  f.tipo = a.tipo; f.regra = a.regra; f.baseCalculo = a.baseCalculo; f.baseExibida = a.baseExibida; f.comissaoPctExibido = a.comissaoPctExibido; f.perfil = a.perfil;
   if (aj) { f.ajustes = f.ajustes || []; f.ajustes.push(aj); }
   f.agenda = NX_CALC.agenda(a.pagamentos, cfg); f.modoParcelado = cfg.modoParcelado; f.primeiroPagamento = datas[0];
   if (req.obs != null) f.obs = String(req.obs);

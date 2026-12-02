@@ -81,6 +81,8 @@ var IC = NX.IC = {
   alerta: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  tabelas: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9.5 4v16"/></svg>',
+  guia: '<svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 0 6 21.5h13M9 7h6M9 11h4"/></svg>',
   simulacoes: '<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8.5 6.5h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h3.5"/></svg>',
   correcao: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v4M12 14h.01"/></svg>'
 };
@@ -113,6 +115,28 @@ NX.recarregar = function () {
   });
 };
 NX.eDiretor = function () { return S.user && S.user.papel === 'diretor'; };
+NX.eRepresentante = function () { return S.user && S.user.papel === 'representante'; };
+NX.papelRotulo = function (u) { return !u ? '' : u.papel === 'diretor' ? 'Diretoria' : u.papel === 'representante' ? 'Representante' : 'Vendedor(a)'; };
+NX.usuarioPorId = function (id) { return id === (S.user && S.user.id) ? S.user : S.users.filter(function (u) { return u.id === id; })[0] || null; };
+/* acessos: a Diretoria vê tudo; os demais, os módulos e tipos de orçamento liberados para eles (ou os do perfil) */
+NX.pode = function (mod) { return !mod || (!!S.user && C.modulosPermitidos(S.cfg, S.user).indexOf(mod) >= 0); };
+NX.tiposPermitidos = function (u) { return C.tiposPermitidos(S.cfg, u || S.user); };
+NX.perfil = function (u) { return C.perfilDe(S.cfg, u || S.user); };
+/* blocos <details class="fold" data-fold="…"> lembram se ficaram abertos ou fechados */
+NX.dobras = function (view, pagina) {
+  NX.$$('details.fold[data-fold]', view).forEach(function (d) {
+    var k = 'nx-dobra-' + pagina + '-' + d.dataset.fold;
+    try { var v = localStorage.getItem(k); if (v === '1') d.open = true; else if (v === '0') d.open = false; } catch (e) {}
+    d.addEventListener('toggle', function () { try { localStorage.setItem(k, d.open ? '1' : '0'); } catch (e) {} });
+  });
+};
+NX.nomeBase = function (k) { return k === 'final' ? 'do valor final' : 'da base líquida'; };
+/* % da comissão de um faturamento: a Diretoria vê a % de cálculo; a pessoa vê a % exibida (mesmo valor em R$) */
+NX.pctComissaoFat = function (f) {
+  if (f.baseComissao == null) return NX.f2(f.comissaoPct) + '% do líquido';
+  var ex = !NX.eDiretor() && f.baseExibida && f.baseExibida !== 'calculo' && f.comissaoPctExibido != null;
+  return NX.f2(ex ? f.comissaoPctExibido : f.comissaoPct) + '% ' + NX.nomeBase(ex ? f.baseExibida : (f.baseCalculo || 'liquida'));
+};
 NX.sair = function (silencioso) {
   S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();
@@ -150,10 +174,12 @@ NX.nomeUsuario = function (id) { var u = S.users.filter(function (x) { return x.
 /* ---------- casca ---------- */
 var ROTAS = [
   { id: 'inicio', t: 'Início', ic: 'inicio' },
-  { id: 'proposta', t: 'Proposta comercial', ic: 'proposta' },
-  { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico' },
-  { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes' },
-  { id: 'comissoes', t: 'Comissões', ic: 'comissoes' },
+  { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta' },
+  { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico' },
+  { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes' },
+  { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes' },
+  { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas' },
+  { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia' },
   { id: 'diretoria', t: 'Painel da Diretoria', ic: 'diretoria', dir: true }
 ];
 NX.paginas = {};
@@ -165,7 +191,7 @@ function montarCasca() {
     '<div class="shell"><aside class="side" id="side">' +
       '<button class="collapse-btn" id="collapse" title="Recolher/expandir menu">' + IC.chev + '</button>' +
       '<div class="brandbox"><div><div class="logo">SOMMAR</div><div class="logo-sub">Nanolux · orçamentos e comissões</div></div></div>' +
-      '<nav>' + ROTAS.filter(function (r) { return !r.dir || NX.eDiretor(); }).map(function (r) {
+      '<nav>' + ROTAS.filter(function (r) { return (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
         return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : '') + '</a>';
       }).join('') +
       '<div class="sect">Asana</div>' +
@@ -174,7 +200,7 @@ function montarCasca() {
       '<div class="sect">Ajuda</div>' +
       '<button class="nav-a" id="btnCorrecao" type="button" title="Anotar uma correção ou melhoria necessária no sistema">' + IC.correcao + '<span class="label">Informar correção</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>' +
       '</nav>' +
-      '<div class="foot"><div class="avatar">' + NX.esc(iniciais(S.user.nome)) + '</div><div class="who"><b>' + NX.esc(S.user.nome) + '</b><span>' + (NX.eDiretor() ? 'Diretoria' : 'Vendedor(a)') + '</span></div>' +
+      '<div class="foot"><div class="avatar">' + NX.esc(iniciais(S.user.nome)) + '</div><div class="who"><b>' + NX.esc(S.user.nome) + '</b><span>' + NX.papelRotulo(S.user) + '</span></div>' +
       '<button class="iconbtn" id="btnSair" title="Sair">' + IC.sair + '</button></div>' +
     '</aside><div class="scrim" id="scrim"></div>' +
     '<div class="main"><div class="topbar"><button class="iconbtn" id="btnMenu" title="Menu">' + IC.menu + '</button><span class="logo">SOMMAR</span><span class="muted" style="font-size:12.5px">Nanolux</span></div>' +
@@ -193,7 +219,7 @@ NX.ir = function (rota) { if (location.hash === '#/' + rota) navegar(); else loc
 function navegar() {
   if (!S.user) return;
   var r = NX.rotaAtual(), def = ROTAS.filter(function (x) { return x.id === r; })[0];
-  if (def.dir && !NX.eDiretor()) { NX.ir('inicio'); return; }
+  if ((def.dir && !NX.eDiretor()) || !NX.pode(def.mod)) { NX.ir('inicio'); return; }
   document.body.classList.remove('menu');
   NX.$$('.modal-bg').forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
   NX.$$('.nav-a[data-rota]').forEach(function (a) { a.classList.toggle('on', a.dataset.rota === r); });
@@ -262,16 +288,17 @@ NX.telaLogin = function () {
       '<div class="gate"><div class="gate-card"><div class="logo">SOMMAR</div>' +
       (primeiro ? '<h1>Primeiro acesso</h1><p>Crie o usuário da <b>Diretoria</b>. Depois, no Painel da Diretoria, você cadastra os vendedores.</p>'
                 : '<h1>Entrar</h1><p>Orçamentos Nanolux, histórico e comissões.</p>') +
-      '<form id="fLogin" autocomplete="on"><label class="f">Nome<input type="text" name="nome" autocomplete="username" required></label>' +
-      '<label class="f">PIN <span class="hint">(4 a 8 números)</span><input type="password" name="pin" inputmode="numeric" pattern="\\d{4,8}" autocomplete="current-password" required></label>' +
-      (primeiro ? '<label class="f">Repita o PIN<input type="password" name="pin2" inputmode="numeric" required></label>' : '') +
+      '<form id="fLogin" autocomplete="on"><label class="f">' + (primeiro ? 'Seu nome' : 'Login <span class="hint">(ou nome, ou e-mail)</span>') + '<input type="text" name="nome" autocomplete="username" required></label>' +
+      '<label class="f">Senha' + (primeiro ? ' <span class="hint">(mínimo 4 caracteres)</span>' : '') + '<input type="password" name="pin" minlength="4" autocomplete="' + (primeiro ? 'new' : 'current') + '-password" required></label>' +
+      (primeiro ? '<label class="f">Repita a senha<input type="password" name="pin2" required></label>' : '') +
       '<div class="err" id="lErr"></div><button class="btn primary" type="submit">' + (primeiro ? 'Criar e entrar' : 'Entrar') + '</button></form></div></div>';
     NX.$('#fLogin').addEventListener('submit', function (e) {
       e.preventDefault();
       var f = e.target, nome = f.nome.value.trim(), pin = f.pin.value.trim(), btn = f.querySelector('button');
-      if (primeiro && pin !== f.pin2.value.trim()) { NX.$('#lErr').textContent = 'Os PINs não conferem.'; return; }
+      var pin = f.pin.value;
+      if (primeiro && pin !== f.pin2.value) { NX.$('#lErr').textContent = 'As senhas não conferem.'; return; }
       btn.disabled = true; NX.$('#lErr').textContent = '';
-      NX.api(primeiro ? 'primeiroAcesso' : 'login', { nome: nome, pin: pin }).then(function (r) {
+      NX.api(primeiro ? 'primeiroAcesso' : 'login', primeiro ? { nome: nome, senha: pin } : { login: nome, senha: pin }).then(function (r) {
         S.token = r.token; try { localStorage.setItem('nx-token', r.token); } catch (err) {}
         return NX.recarregar();
       }).then(function () { if (!location.hash) location.hash = '#/inicio'; entrar(); })
@@ -358,10 +385,12 @@ NX.paginas.inicio = function (view) {
           '<button class="btn tiny ghost" data-abrir="' + a.o.id + '">Abrir</button><button class="btn tiny warn" data-atualizar="' + a.o.id + '">Nova oferta</button></div>';
       }).join('') + '</div>' : '<p class="muted" style="margin:0">Nenhum orçamento perto de vencer. Tudo em dia!</p>') +
     '</div><div class="card"><h2>Atalhos</h2><div class="quick">' +
-      '<a class="qbtn" href="#/proposta" data-novo="1">' + IC.proposta + 'Nova proposta<small>Montar orçamento e PDF</small></a>' +
-      '<a class="qbtn" href="#/historico">' + IC.historico + 'Histórico<small>Orçamentos feitos</small></a>' +
-      '<a class="qbtn" href="#/comissoes">' + IC.comissoes + 'Comissões<small>Faturados e previsão</small></a>' +
-      (NX.eDiretor() ? '<a class="qbtn" href="#/diretoria">' + IC.diretoria + 'Diretoria<small>Taxas, comissão, usuários</small></a>' : '') +
+      (NX.pode('proposta') ? '<a class="qbtn" href="#/proposta" data-novo="1">' + IC.proposta + 'Nova proposta<small>Montar orçamento e PDF</small></a>' : '') +
+      (NX.pode('historico') ? '<a class="qbtn" href="#/historico">' + IC.historico + 'Histórico<small>Orçamentos feitos</small></a>' : '') +
+      (NX.pode('comissoes') ? '<a class="qbtn" href="#/comissoes">' + IC.comissoes + 'Comissões<small>Faturados e previsão</small></a>' : '') +
+      (NX.pode('tabelas') ? '<a class="qbtn" href="#/tabelas">' + IC.tabelas + 'Tabelas e comissões<small>Preços, m² mínimo e regras</small></a>' : '') +
+      (NX.pode('guia') ? '<a class="qbtn" href="#/guia">' + IC.guia + 'Como montar<small>Passo a passo do orçamento</small></a>' : '') +
+      (NX.eDiretor() ? '<a class="qbtn" href="#/diretoria">' + IC.diretoria + 'Diretoria<small>Usuários, textos, materiais</small></a>' : '') +
       '<a class="qbtn" href="' + NX.esc(NX.url(S.cfg.asanaUrl) || 'https://app.asana.com/') + '" target="_blank" rel="noopener">' + IC.asana + 'Asana SOMMAR<small>Informações de vendas</small></a>' +
       '<button class="qbtn" disabled title="Em breve">' + IC.sync + 'Atualizar Asana<small>Em breve</small></button>' +
     '</div></div></div></div>';

@@ -9,6 +9,21 @@ function whats() { return NX.digitos(S.cfg.whatsapp) || '558130403895'; }
 function T() { var t = (S.cfg && S.cfg.textos) || {}, d = C.CONFIG_PADRAO.textos, o = {}, k; for (k in d) o[k] = t[k] != null ? t[k] : d[k]; return o; }
 
 function PRESETS() { return S.cfg.produtos || C.CONFIG_PADRAO.produtos; }
+function TIPO(t) { var ts = S.cfg.tipos || C.CONFIG_PADRAO.tipos; return ts[t || (state && state.tipo) || 'final'] || ts.final; }
+/* textos padrão do tipo de orçamento (os do tipo valem por cima dos gerais) */
+function TT(tipo) { var o = T(), x = TIPO(tipo).textos || {}, k; for (k in x) if (x[k] != null && String(x[k]).trim()) o[k] = x[k]; return o; }
+function produtosDoTipo(tipo) { var ps = PRESETS(); return Object.keys(ps).filter(function (k) { return C.tiposDoProduto(ps[k], k).indexOf(tipo) >= 0; }); }
+function itensPadrao(tipo) {
+  if (tipo === 'final' || !tipo) return [item('protocolo', { area: '' }), item('nanolux', { area: '', qtd: '10' })];
+  var ks = produtosDoTipo(tipo).filter(function (k) { return k !== 'outro'; });
+  return [item(ks[0] || 'outro', { qtd: '1' })];
+}
+/* quem vendeu o orçamento aberto: as tabelas de m² e as regras de comissão são as dessa pessoa */
+function vendAtual() {
+  var id = meta && meta.id ? (reg(meta.id) || {}).vendedorId : meta && meta.atualizaDe ? (reg(meta.atualizaDe) || {}).vendedorId : null;
+  return (id && NX.usuarioPorId(id)) || S.user;
+}
+function tipoInicial() { var l = NX.tiposPermitidos(); return l.indexOf('final') >= 0 ? 'final' : (l[0] || 'final'); }
 function rnd() { var a = new Uint8Array(3); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('').toUpperCase(); }
 function novoNumero(iso) { return 'ORC-' + String(iso || NX.hoje()).replace(/-/g, '') + '-' + rnd(); }
 function uid() { return Math.random().toString(36).slice(2, 9); }
@@ -18,19 +33,21 @@ function item(preset, extra) {
   for (var k in (extra || {})) it[k] = extra[k];
   return it;
 }
-function padrao() {
-  var e = NX.hoje();
+function padrao(tipo) {
+  var e = NX.hoje(); tipo = tipo || tipoInicial();
+  var tx = TT(tipo);
   return {
+    tipo: tipo, categoria: ((S.cfg.categorias || [])[0] || {}).id || '',
     cliente: '', telefone: '', projeto: '', local: '', asanaUrl: '', numero: novoNumero(e), emissao: e, validadeDias: String(S.cfg.validadePadrao || 10),
     representante: (S.user && S.user.nome) || 'Equipe SOMMAR', versao: 'V01', anteriores: 'Primeira proposta',
-    prazo: T().prazo, pagResumo: T().pagResumo, pagDetalhe: T().pagDetalhe,
-    turnos: (T().turnos || []).slice(), execucao: T().execucao, obs: T().obs, intro: T().intro,
+    prazo: tx.prazo, pagResumo: tx.pagResumo, pagDetalhe: tx.pagDetalhe,
+    turnos: tipo === 'final' ? (tx.turnos || []).slice() : [], execucao: tx.execucao, obs: tx.obs, intro: tx.intro,
     descNome: '', descTipo: 'valor', descValor: '',
-    simulacao: [{ forma: C.formaDoTexto(T().pagResumo) || 'PIX', pct: '100' }], capaId: '', materiaisSel: [],
-    itens: [item('protocolo', { area: '' }), item('nanolux', { area: '', qtd: '10' })]
+    simulacao: [{ forma: C.formaDoTexto(tx.pagResumo) || 'PIX', pct: '100' }], capaId: '', materiaisSel: [],
+    itens: itensPadrao(tipo)
   };
 }
-function completar(d) { var p = padrao(), k; d = JSON.parse(JSON.stringify(d || {})); for (k in p) if (d[k] === undefined) d[k] = p[k]; (d.itens || []).forEach(function (it) { if (!it.id) it.id = uid(); }); return d; }
+function completar(d) { d = JSON.parse(JSON.stringify(d || {})); if (!d.tipo) d.tipo = 'final'; var p = padrao(d.tipo), k; for (k in p) if (d[k] === undefined) d[k] = p[k]; (d.itens || []).forEach(function (it) { if (!it.id) it.id = uid(); }); return d; }
 
 /* estado da tela: dados do orçamento + metadados do registro salvo */
 var state, meta;
@@ -87,12 +104,15 @@ P.limpar = function () { state = null; meta = null; preview = null; };
 P.meta = function () { return meta; };
 
 /* ---------- cálculos locais da pré-visualização ---------- */
+function rotPrazo() { return String(TIPO().rotuloPrazo || 'Prazo').toUpperCase(); }
+function rotArea(c) { return TIPO().usaArea !== false ? { l: 'ÁREA TOTAL', v: f2(c.area) + ' m²', k: 'ÁREA' } : { l: 'ITENS', v: c.qtdItens + (c.qtdItens === 1 ? ' item' : ' itens'), k: 'ITENS' }; }
 function calc() {
   var linhas = state.itens.map(function (it) { var q = num(it.qtd), v = num(it.valor); return { it: it, q: q, v: v, sub: Math.round(q * v * 100) / 100 }; });
   var t = C.totais(state, S.cfg);
   var em = NX.parseISO(state.emissao) || new Date(), vd = Math.max(0, Math.round(num(state.validadeDias)));
   var val = new Date(em.getFullYear(), em.getMonth(), em.getDate() + vd);
-  return { linhas: linhas, total: t.total, area: t.area, desc: t.desc, nomeDesc: t.nomeDesc, final: t.final, emissao: NX.dataBR(em), validade: NX.dataBR(val), vd: vd, turnos: (state.turnos || []).join(', ') };
+  var qtdItens = linhas.reduce(function (s, l) { return s + (l.q > 0 ? l.q : 0); }, 0);
+  return { linhas: linhas, total: t.total, area: t.area, desc: t.desc, nomeDesc: t.nomeDesc, final: t.final, emissao: NX.dataBR(em), validade: NX.dataBR(val), vd: vd, turnos: (state.turnos || []).join(', '), qtdItens: Math.round(qtdItens * 100) / 100 };
 }
 function fq(l) { return f2(l.q) + (l.it.unidade ? ' ' + l.it.unidade : ''); }
 
@@ -145,7 +165,7 @@ function page1(c, ls, i, n){
   if ((state.obs || '').trim()) obs.push(state.obs.trim());
   var pag = [state.pagResumo, state.pagDetalhe].filter(function(s){ return (s || '').trim(); }).join(': ');
   return '<div class="pg" data-kind="p1">' + header() +
-    '<div class="a b" style="left:68px;top:118.2px;font-size:12.9px;color:#079dbb">PROPOSTA PERSONALIZADA</div>' +
+    '<div class="a b" style="left:68px;top:118.2px;font-size:12.9px;color:#079dbb">PROPOSTA PERSONALIZADA' + (state.tipo && state.tipo !== 'final' ? ' · ' + esc(TIPO().nome).toUpperCase() : '') + '</div>' +
     '<div class="a b" style="left:68px;top:140.2px;font-size:47.9px;color:#111719">Proposta comercial</div>' +
     infoCol(89, 205, 'CLIENTE', NX.clienteRotulo(state)) + '<div class="a vline" style="left:302.1px;top:208.3px;height:39.6px"></div>' +
     infoCol(337, 320, 'PROJETO', state.projeto) + '<div class="a vline" style="left:670.8px;top:208.3px;height:39.6px"></div>' +
@@ -153,13 +173,14 @@ function page1(c, ls, i, n){
     infoCol(922, 245, 'REPRESENTANTE', state.representante) + '<div class="a vline" style="left:1177.1px;top:208.3px;height:39.6px"></div>' +
     infoCol(1212, 225, 'ORÇAMENTO', state.numero) +
     '<div class="flow">' + ((state.intro || '').trim() ? '<div class="intro">' + esc(state.intro.trim()) + '</div>' : '') + tableHTML(ls) + '</div>' +
-    '<div class="a slbl" style="left:85px">ÁREA TOTAL</div><div class="a sval" style="left:85px">' + f2(c.area) + ' m²</div>' +
+    '<div class="a slbl" style="left:85px">' + rotArea(c).l + '</div><div class="a sval" style="left:85px">' + rotArea(c).v + '</div>' +
     '<div class="a vline" style="left:283.3px;top:593.8px;height:52.1px"></div>' +
-    '<div class="a slbl" style="left:310px">PRAZO ESTIMADO</div><div class="a sval" style="left:310px">' + esc(state.prazo) + '</div>' +
+    '<div class="a slbl wrap" style="left:310px;width:190px' + (rotPrazo().length > 26 ? ';top:583.5px;line-height:11px' : '') + '">' + esc(rotPrazo()) + '</div>' +
+    '<div class="a sval wrap" style="left:310px;width:196px' + (String(state.prazo || '').length > 15 ? ';font-size:12px;line-height:14px' : '') + '">' + esc(state.prazo) + '</div>' +
     '<div class="a vline" style="left:508.3px;top:593.8px;height:52.1px"></div>' +
     '<div class="a slbl" style="left:535px">EMISSÃO</div><div class="a sval" style="left:535px">' + c.emissao + '</div>' +
     '<div class="a vline" style="left:733.3px;top:593.8px;height:52.1px"></div>' +
-    '<div class="a slbl" style="left:760px">VALIDADE</div><div class="a sval" style="left:760px">' + c.validade + '</div>' +
+    '<div class="a slbl" style="left:760px">VALIDADE · ' + c.vd + (c.vd === 1 ? ' DIA' : ' DIAS') + '</div><div class="a sval" style="left:760px">' + c.validade + '</div>' +
     (pag ? '<div class="a note" style="left:85px">Condição de pagamento: ' + esc(pag) + '</div>' : '') +
     (obs.length ? '<div class="a note" style="left:531px">Observações do projeto: ' + esc(obs.join(' • ')) + '</div>' : '') +
     invBox(c) + pnum(i, n) + '</div>';
@@ -189,17 +210,17 @@ function page2(c, i, n){
     '<div class="a dpan"></div><div class="a dbar"></div>' +
     '<div class="a b" style="left:102px;top:202.4px;font-size:10px;color:#147d70">PAINEL DE DECISÃO</div>' +
     '<div class="a" style="left:102px;top:234.4px;font-size:11px;color:#53636b">Dados consolidados para validação comercial e continuidade do projeto.</div>' +
-    '<div class="a dlbl" style="left:587px">ÁREA TOTAL</div><div class="a dval" style="left:587px">' + f2(c.area) + ' m²</div>' +
+    '<div class="a dlbl" style="left:587px">' + rotArea(c).l + '</div><div class="a dval" style="left:587px">' + rotArea(c).v + '</div>' +
     '<div class="a vline" style="left:770.8px;top:197.9px;height:52.1px;background:#d9e5e8"></div>' +
     '<div class="a dlbl" style="left:802px">' + (c.desc > 0 ? 'INVESTIMENTO (COM DESCONTO)' : 'INVESTIMENTO') + '</div><div class="a dval" style="left:802px">' + brl(c.final) + '</div>' +
     '<div class="a vline" style="left:985.4px;top:197.9px;height:52.1px;background:#d9e5e8"></div>' +
-    '<div class="a dlbl" style="left:1016px">PRAZO</div><div class="a dval" style="left:1016px">' + esc(state.prazo) + '</div>' +
+    '<div class="a dlbl" style="left:1016px">' + esc(TIPO().rotuloPrazoCurto || 'Prazo').toUpperCase() + '</div><div class="a dval wrap" style="left:1016px;width:175px;line-height:15px">' + esc(state.prazo) + '</div>' +
     '<div class="a vline" style="left:1200px;top:197.9px;height:52.1px;background:#d9e5e8"></div>' +
     '<div class="a dlbl" style="left:1231px">PAGAMENTO</div><div class="a dval wrap" style="left:1231px;top:225px;width:200px;font-size:10.4px;line-height:12px">' + esc(state.pagResumo) + '</div>' +
     '<div class="a tpan"></div>' +
     '<div class="a b" style="left:102px;top:313.9px;font-size:18.8px;color:#1f2e35">Painel técnico do projeto</div>' +
     '<div class="a" style="left:739.6px;top:304.2px;width:191.7px;height:33.3px;border-radius:5.6px;background:#e2f5f2;display:flex;align-items:center;justify-content:center;font-size:9.4px;font-weight:700;color:#147d70">PRONTO PARA REVISÃO</div>' +
-    kcard(87.5, '#079dbb', 'ÁREA', f2(c.area) + ' m²', true) + kcard(303.1, '#55be4b', 'PRAZO', state.prazo, true) +
+    kcard(87.5, '#079dbb', rotArea(c).k, rotArea(c).v, true) + kcard(303.1, '#55be4b', esc(TIPO().rotuloPrazoCurto || 'Prazo').toUpperCase(), state.prazo, String(state.prazo || '').length < 22) +
     kcard(518.8, '#079dbb', 'PAGAMENTO', state.pagResumo, false) + kcard(734.4, '#55be4b', 'EXECUÇÃO', state.execucao, false) +
     '<div class="a icard"></div>' +
     '<div class="a b" style="left:131px;top:486px;font-size:16.3px;color:#26343b">Informações gerais deste orçamento</div>' + li +
@@ -275,7 +296,7 @@ NX.paginas.proposta = function (view) {
           '<div class="inline" style="justify-content:space-between;margin-top:6px"><button class="btn add tiny" id="simAdd" type="button">+ forma de pagamento</button><span class="sumline" id="simSum"></span></div>' +
           '<div id="simAviso"></div><div class="muted" id="simTab" style="font-size:11.5px;margin-top:8px"></div>' +
           '<button class="linkbtn" id="simPag" type="button" style="margin-top:8px">usar esta simulação na “Condição de pagamento” do PDF</button></div>' +
-        '<div class="cbox"><h3>m² efetivo</h3><div class="sim-bar" id="simBar" hidden><span>Simulando nas barras — ainda não está no orçamento</span><span class="inline" style="gap:6px"><button class="btn tiny primary" id="simTudo" type="button">Aplicar tudo</button><button class="linkbtn" id="simReset" type="button">descartar</button></span></div>' +
+        '<div class="cbox"><h3 id="m2h">m² efetivo</h3><div class="sim-bar" id="simBar" hidden><span>Simulando nas barras — ainda não está no orçamento</span><span class="inline" style="gap:6px"><button class="btn tiny primary" id="simTudo" type="button">Aplicar tudo</button><button class="linkbtn" id="simReset" type="button">descartar</button></span></div>' +
           '<div class="m2big"><div class="v" id="m2v">—</div><div class="r" id="m2r"></div></div><div class="muted" id="m2nota" style="font-size:11.5px;margin:-6px 0 10px"></div><div id="verdict"></div>' +
           '<div class="slider-box" id="slBox"><div class="top"><span>Valor do m² no orçamento</span><b id="slV"></b></div><input type="range" id="sl" min="0" max="1000" step="1" aria-label="Valor do m²"><div class="range-scale"><span id="slMin"></span><span id="slMax"></span></div>' +
           '<div class="minline"><span id="minTxt" class="muted"></span><span class="inline" style="gap:6px"><button class="btn tiny dark" id="slApl" type="button" hidden>Aplicar</button><button class="btn tiny ghost" id="minApl" type="button">Aplicar mínimo</button></span></div></div>' +
@@ -284,21 +305,22 @@ NX.paginas.proposta = function (view) {
         '<div class="cbox"><h3>Resumo financeiro</h3><div id="fin"></div></div>' +
       '</div></details>' +
     '<div class="app-grid"><section class="form" id="form">' +
+      '<div class="card" id="tipoCard"><h2><span class="n">0</span>Tipo de orçamento <a class="opt" href="#/guia" style="margin-left:auto">como montar?</a></h2><div class="tipo-cards" id="tipoCards"></div></div>' +
       '<div class="card"><h2><span class="n">1</span>Dados do orçamento</h2><div class="grid">' +
         '<label class="f">Cliente<input type="text" data-f="cliente" placeholder="Nome do cliente"></label>' +
         '<label class="f">Telefone do cliente<input type="tel" data-f="telefone" placeholder="(81) 90000-0000"></label>' +
         '<label class="f">Projeto<input type="text" data-f="projeto" placeholder="' + esc(T().exProjeto) + '"></label>' +
         '<label class="f">Local<input type="text" data-f="local" placeholder="' + esc(T().exLocal) + '"></label>' +
+        '<label class="f" id="catBox">Categoria do projeto <span class="hint">(define o m² mínimo pela tabela)</span><select data-f="categoria">' + (S.cfg.categorias || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nome) + '</option>'; }).join('') + '</select></label>' +
         '<label class="f full">Link do cliente no Asana <span class="hint">(fica salvo no histórico)</span><input type="url" data-f="asanaUrl" placeholder="https://app.asana.com/…"></label>' +
         '<label class="f full">Nº do orçamento<div class="inline"><input type="text" data-f="numero"><button class="btn ghost small" id="btnNum" type="button" title="Gerar outro número aleatório">🎲 Gerar novo</button></div></label>' +
         '<label class="f">Emissão<input type="date" data-f="emissao"></label>' +
         '<label class="f">Validade <span class="hint">(dias após a emissão)</span><input type="number" min="1" step="1" data-f="validadeDias"></label>' +
       '</div></div>' +
-      '<div class="card"><h2><span class="n">2</span>Itens do orçamento</h2><div id="itens"></div><div class="add-row">' +
-        '<button class="btn add small" type="button" data-add="nanolux">+ Aplicação Nanolux</button><button class="btn add small" type="button" data-add="protocolo">+ Protocolo técnico</button><button class="btn add small" type="button" data-add="outro">+ Outro item</button></div></div>' +
+      '<div class="card"><h2><span class="n">2</span>Itens do orçamento</h2><div id="itens"></div><div class="add-row" id="addRow"></div></div>' +
       '<div class="card"><h2><span class="n">3</span>Resumo e investimento</h2><div class="grid">' +
-        '<label class="f">Prazo estimado<input type="text" data-f="prazo" placeholder="Ex.: 1 dia"></label>' +
-        '<label class="f">Área total <span class="hint">(automática)</span><input type="text" id="areaCalc" readonly></label></div>' +
+        '<label class="f"><span id="prazoTxt">Prazo estimado para conclusão do projeto</span><input type="text" data-f="prazo" placeholder="Ex.: 1 dia"></label>' +
+        '<label class="f" id="areaBox">Área total <span class="hint">(automática)</span><input type="text" id="areaCalc" readonly></label></div>' +
         '<div class="disc"><div class="ttl">Desconto <span class="hint" style="font-weight:400">opcional — deixe o valor vazio para não aplicar</span></div><div class="grid">' +
           '<label class="f full">Nome do desconto<input type="text" data-f="descNome" placeholder="' + esc(T().exDesconto) + '"></label>' +
           '<div class="f">Tipo<div class="seg" id="descTipo"><button type="button" data-v="valor">R$</button><button type="button" data-v="pct">%</button></div></div>' +
@@ -413,10 +435,39 @@ function preencher() {
   $$('[data-f]', form).forEach(function (el) { el.value = state[el.dataset.f] == null ? '' : state[el.dataset.f]; });
   $$('[data-turno]', form).forEach(function (el) { el.checked = (state.turnos || []).indexOf(el.dataset.turno) >= 0; });
   $$('#descTipo button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === state.descTipo); });
-  renderItens(); renderSim(); renderMateriais();
+  renderTipo(); renderItens(); renderSim(); renderMateriais();
+}
+function renderTipo() {
+  var ts = S.cfg.tipos || {}, perm = NX.tiposPermitidos(vendAtual()), atual = state.tipo || 'final', box = $('#tipoCards');
+  if (perm.indexOf(atual) < 0) perm = perm.concat([atual]);
+  if (box) box.innerHTML = perm.map(function (k) {
+    var t = ts[k] || {};
+    return '<button type="button" class="tipo-card' + (k === atual ? ' on' : '') + '" data-tipo="' + k + '"' + (meta && meta.ro ? ' disabled' : '') + '><b>' + esc(t.nome || k) + '</b><span>' + esc(t.desc || '') + '</span></button>';
+  }).join('');
+  var usa = TIPO().usaArea !== false;
+  if ($('#catBox')) $('#catBox').hidden = !usa;
+  if ($('#areaBox')) $('#areaBox').hidden = !usa;
+  if ($('#prazoTxt')) $('#prazoTxt').textContent = TIPO().rotuloPrazo || 'Prazo';
+  var ps = PRESETS(), ks = produtosDoTipo(atual).filter(function (k) { return k !== 'outro'; }).slice(0, 5);
+  if ($('#addRow')) $('#addRow').innerHTML = ks.map(function (k) { return '<button class="btn add small" type="button" data-add="' + esc(k) + '">+ ' + esc((ps[k].rotulo || ps[k].nome || k).replace(/^Aplicação completa da resina /, 'Aplicação ')) + '</button>'; }).join('') +
+    '<button class="btn add small" type="button" data-add="outro">+ Outro item</button>';
+}
+/* troca o tipo: itens e textos padrão passam a ser os do novo tipo */
+function trocarTipo(novo) {
+  if (novo === state.tipo) return;
+  var nome = (TIPO(novo) || {}).nome || novo;
+  if (!confirm('Mudar para “' + nome + '”? Os itens e os textos padrão serão trocados pelos deste tipo. Cliente, telefone e local continuam.')) { renderTipo(); return; }
+  var tx = TT(novo);
+  state.tipo = novo; state.itens = itensPadrao(novo);
+  ['prazo', 'pagResumo', 'pagDetalhe', 'execucao', 'obs', 'intro'].forEach(function (k) { state[k] = tx[k]; });
+  state.turnos = novo === 'final' ? (tx.turnos || []).slice() : [];
+  state.simulacao = [{ forma: C.formaDoTexto(state.pagResumo) || 'PIX', pct: '100' }];
+  sim = { preco: null, desc: null };
+  preencher(); agendar();
+  NX.toast('Tipo de orçamento: ' + nome);
 }
 function presetOpts(sel) {
-  var ps = PRESETS(), ks = Object.keys(ps);
+  var ps = PRESETS(), ks = produtosDoTipo(state.tipo);
   if (sel && ks.indexOf(sel) < 0) ks.push(sel);
   return ks.map(function (k) { return '<option value="' + esc(k) + '"' + (k === sel ? ' selected' : '') + '>' + esc((ps[k] && ps[k].rotulo) || k) + '</option>'; }).join('');
 }
@@ -432,7 +483,7 @@ function renderItens() {
       '<div class="grid3"><label class="f">Quantidade<input type="text" inputmode="decimal" data-k="qtd" value="' + esc(it.qtd) + '"></label>' +
       '<label class="f">Unidade<input type="text" list="unidades" data-k="unidade" value="' + esc(it.unidade) + '"></label>' +
       '<label class="f">Valor unitário (R$)<input type="text" inputmode="decimal" data-k="valor" value="' + esc(it.valor) + '"></label></div>' +
-      '<div class="item-foot"><label class="chk"><input type="checkbox" data-k="contaArea"' + (it.contaArea ? ' checked' : '') + '> Somar na área total</label>' +
+      '<div class="item-foot">' + (TIPO().usaArea !== false ? '<label class="chk"><input type="checkbox" data-k="contaArea"' + (it.contaArea ? ' checked' : '') + '> Somar na área total</label>' : '<span class="muted" style="font-size:12px">' + (num((PRESETS()[it.preset] || {}).minimo) > 0 ? 'Preço mínimo: ' + brl(num(PRESETS()[it.preset].minimo)) + '/' + esc(it.unidade || 'un') : '') + '</span>') +
       '<span class="sub">Subtotal: <b data-sub="' + it.id + '">' + brl(num(it.qtd) * num(it.valor)) + '</b></span></div></div></div>';
   }).join('') || '<p class="sub" style="margin:0 0 12px">Nenhum item. Adicione abaixo.</p>';
 }
@@ -453,21 +504,34 @@ function comSim(over) {
   var d = JSON.parse(JSON.stringify(state)), preco = over.preco !== undefined ? over.preco : sim.preco, desc = over.desc !== undefined ? over.desc : sim.desc;
   if (preco != null) d.itens.forEach(function (it) { if (it.contaArea) it.valor = preco; });
   if (desc != null) d.descValor = desc;
-  return C.analise(d, S.cfg);
+  return C.analise(d, S.cfg, null, vendAtual());
 }
-function precoMinimo(ref) {
+function okSim(over) { return !comSim(over).precisaAutorizacao; }
+function precoMinimo() {
   var lo = 0, hi = 1e6;
-  if (comSim({ preco: hi }).m2ef < ref) return null;
-  for (var i = 0; i < 60; i++) { var mid = (lo + hi) / 2; if (comSim({ preco: mid }).m2ef >= ref) hi = mid; else lo = mid; }
+  if (!okSim({ preco: hi })) return null;
+  for (var i = 0; i < 50; i++) { var mid = (lo + hi) / 2; if (okSim({ preco: mid })) hi = mid; else lo = mid; }
   return Math.ceil(hi * 100) / 100;
 }
-function descontoMaximo(ref) {
+function descontoMaximo() {
   var pct = state.descTipo === 'pct', hi = pct ? 100 : comSim({ desc: 0 }).total;
-  if (comSim({ desc: 0 }).m2ef < ref) return null;
-  if (comSim({ desc: hi }).m2ef >= ref) return hi;
+  if (!okSim({ desc: 0 })) return null;
+  if (okSim({ desc: hi })) return hi;
   var lo = 0;
-  for (var i = 0; i < 60; i++) { var mid = (lo + hi) / 2; if (comSim({ desc: mid }).m2ef >= ref) lo = mid; else hi = mid; }
+  for (var i = 0; i < 50; i++) { var mid = (lo + hi) / 2; if (okSim({ desc: mid })) lo = mid; else hi = mid; }
   return pct ? Math.floor(lo * 10) / 10 : Math.floor(lo * 100) / 100;
+}
+function catNome(id) { var c = (S.cfg.categorias || []).filter(function (x) { return x.id === id; })[0]; return c ? c.nome : id || ''; }
+function faixaTxt(fx) { return fx.ate === '' ? 'acima de ' + f2(fx.de) + ' m²' : (fx.de > 0 ? 'de ' + f2(fx.de) + ' até ' : 'até ') + f2(fx.ate) + ' m²'; }
+NX.faixaTxt = faixaTxt;
+/* "Regra: Cliente final · desconto de 5% até 10% → 8% da base líquida" */
+function regraTxt(a) {
+  var r = a.regra || {}, tipos = S.cfg.tipos || {}, partes = [];
+  partes.push(r.tipo && r.tipo !== '*' ? (tipos[r.tipo] || {}).curto || r.tipo : 'Todos os tipos');
+  var de = num(r.descDe), ate = r.descAte === '' || r.descAte == null ? null : num(r.descAte);
+  if (de > 0 || ate != null) partes.push('desconto ' + (de > 0 ? 'acima de ' + f2(de) + '%' : '') + (de > 0 && ate != null ? ' e ' : '') + (ate != null ? 'até ' + f2(ate) + '%' : ''));
+  var pct = r.pct === '' || r.pct == null ? f2(a.comissaoPct) + '% (tabela de vigência)' : f2(num(r.pct)) + '%';
+  return 'Regra' + (r.indice < 0 ? ' padrão' : '') + ': ' + esc(partes.join(' · ')) + ' → ' + pct + (a.baseCalculo === 'final' ? ' do valor final' : ' da base líquida');
 }
 function fmtDesc(v) { return state.descTipo === 'pct' ? String(Math.round(v * 10) / 10).replace('.', ',') + '%' : brl(v); }
 function calculadora() {
@@ -480,28 +544,44 @@ function calculadora() {
   var ss = $('#simSum'); ss.textContent = 'Total: ' + String(Math.round(soma * 100) / 100).replace('.', ',') + '%' + (sOk ? '' : ' (precisa somar 100%)'); ss.classList.toggle('bad', !sOk);
   var formaPdf = C.formaDoTexto(state.pagResumo), simCartao = state.simulacao.some(function (p) { return /^Cart/.test(p.forma) && num(p.pct) > 0; }), av = $('#simAviso');
   if (av) av.innerHTML = /^Cart/.test(formaPdf) && !simCartao ? '<div class="verdict no" style="margin-top:10px;font-size:12.5px">' + NX.IC.alerta + '<span>O PDF diz “' + esc(state.pagResumo) + '”, mas a simulação não tem cartão: as taxas do cartão não estão entrando no m² efetivo nem na comissão. <button class="linkbtn" id="simComoPdf" type="button" data-forma="' + esc(formaPdf) + '">Simular ' + esc(formaPdf) + '</button></span></div>' : '';
+  var vend = vendAtual(), outro = vend && S.user && vend.id !== S.user.id, sobreFinal = a.baseCalculo === 'final';
+  var nomeBase = function (k) { return k === 'final' ? 'do valor final' : 'da base líquida'; };
+  var pctMostrado = NX.eDiretor() ? a.comissaoPct : a.comissaoPctExibido, baseMostrada = NX.eDiretor() || a.baseExibida === 'calculo' ? a.baseCalculo : a.baseExibida;
   $('#fin').innerHTML = (simulando ? '<div class="sim-tag">Valores com a simulação das barras</div>' : '') +
     '<div class="kv"><span>Valor total</span><b>' + brl(a.total) + '</b></div>' +
-    '<div class="kv"><span>Custos fixos <small class="muted">(VT01 e itens fora da área + fixo)</small></span><b>− ' + brl(a.fixos) + '</b></div>' +
-    (a.desc > 0 ? '<div class="kv"><span>Desconto</span><b>− ' + brl(a.desc) + '</b></div>' : '') +
+    (a.usaArea ? '<div class="kv"><span>Custos fixos <small class="muted">(VT01 e itens fora da área + fixo)</small></span><b>− ' + brl(a.fixos) + '</b></div>' : '') +
+    (a.desc > 0 ? '<div class="kv"><span>Desconto <small class="muted">(' + f2(a.descPct) + '%)</small></span><b>− ' + brl(a.desc) + '</b></div>' : '') +
     '<div class="kv"><span>Taxas da forma de pagamento</span><b>− ' + brl(a.taxas) + '</b></div>' +
-    '<div class="kv"><span><b>Base</b> <small class="muted">(total − fixos − desconto − taxas)</small></span><b>' + brl(a.baseComissao) + '</b></div>' +
-    '<div class="kv" style="font-size:14px"><span><b>Sua comissão</b> <small class="muted">(' + f2(a.comissaoPct) + '% da base)</small></span><b style="color:#126e64;font-size:16px">' + brl(a.comissao) + '</b></div>' +
+    '<div class="kv"><span><b>Base líquida</b> <small class="muted">(total' + (a.usaArea ? ' − fixos' : '') + ' − desconto − taxas)</small></span><b>' + brl(a.baseLiquida) + '</b></div>' +
+    '<div class="kv" style="font-size:14px"><span><b>' + (outro ? 'Comissão de ' + esc(vend.nome) : 'Sua comissão') + '</b> <small class="muted">(' + f2(pctMostrado) + '% ' + nomeBase(baseMostrada) + ')</small></span><b style="color:#126e64;font-size:16px">' + brl(a.comissao) + '</b></div>' +
+    '<div class="regra-linha">' + regraTxt(a) + (NX.eDiretor() && a.baseExibida !== 'calculo' && Math.abs(a.comissaoPctExibido - a.comissaoPct) > 0.004 ? '<br>A pessoa vê: <b>' + f2(a.comissaoPctExibido) + '% ' + nomeBase(a.baseExibida) + '</b> (mesmo valor em R$).' : '') + '</div>' +
     '<div class="kv" style="font-size:12px;color:var(--muted)"><span>Valor final ao cliente</span><span>' + brl(a.final) + '</span></div>';
-  $('#m2v').textContent = temArea ? brl(a.m2ef) : '—';
-  $('#m2r').innerHTML = temArea ? 'referência<br><b>' + brl(a.ref) + '</b>' : '';
-  var m2n = $('#m2nota'); if (m2n) m2n.innerHTML = temArea ? '= (' + brl(a.total) + ' − ' + brl(a.fixos) + ' − ' + brl(a.desc) + ' − ' + brl(a.taxas) + ') ÷ ' + f2(a.area) + ' m²' : '';
-  var v = $('#verdict');
-  if (!temArea) v.innerHTML = '<div class="verdict ok" style="background:var(--soft);color:var(--muted)">Adicione um item que some na área total para calcular o m² efetivo.</div>';
-  else if (!a.ref) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Sem valor de referência cadastrado para este produto na Diretoria.</span></div>';
-  else if (a.precisaAutorizacao) v.innerHTML = '<div class="verdict no">' + NX.IC.alerta + '<span>m² efetivo abaixo da referência: <b>este valor precisa de autorização da Diretoria</b> para ser ofertado ao cliente.</span></div>';
-  else v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Dentro da referência — pode ofertar sem autorização.</span></div>';
+  var m2h = $('#m2h'), m2n = $('#m2nota'), v = $('#verdict'), temLimite = a.usaArea ? !!a.ref : a.minimoPedido > 0;
+  if (a.usaArea) {
+    m2h.textContent = 'm² efetivo';
+    $('#m2v').textContent = temArea ? brl(a.m2ef) : '—';
+    $('#m2r').innerHTML = temArea ? (a.refOrigem === 'faixa' ? 'mínimo da tabela' : 'referência') + '<br><b>' + brl(a.ref) + '</b>' : '';
+    if (m2n) m2n.innerHTML = temArea ? '= (' + brl(a.total) + ' − ' + brl(a.fixos) + ' − ' + brl(a.desc) + ' − ' + brl(a.taxas) + ') ÷ ' + f2(a.area) + ' m²' + (a.faixa ? '<br>Faixa ' + faixaTxt(a.faixa) + ' · ' + esc(catNome(a.faixa.categoria)) + ' (tabela ' + esc(NX.perfil(vendAtual()).nome) + ')' : '') : '';
+    if (!temArea) v.innerHTML = '<div class="verdict ok" style="background:var(--soft);color:var(--muted)">Adicione um item que some na área total para calcular o m² efetivo.</div>';
+    else if (!a.ref) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Sem valor de referência cadastrado para este produto.</span></div>';
+    else if (a.precisaAutorizacao) v.innerHTML = '<div class="verdict no">' + NX.IC.alerta + '<span>m² efetivo abaixo do mínimo: <b>este valor precisa de autorização da Diretoria</b> para ser ofertado ao cliente.</span></div>';
+    else v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Acima do mínimo — pode ofertar sem autorização.</span></div>';
+  } else {
+    m2h.textContent = 'Preço mínimo do pedido';
+    $('#m2v').textContent = brl(a.recebe);
+    $('#m2r').innerHTML = a.minimoPedido > 0 ? 'mínimo<br><b>' + brl(a.minimoPedido) + '</b>' : '';
+    if (m2n) m2n.innerHTML = '= valor final ' + brl(a.final) + ' − taxas ' + brl(a.taxas) + ' (o que a SOMMAR recebe). Mínimo = soma dos preços mínimos dos produtos.';
+    if (!a.minimoPedido) v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Nenhum produto com preço mínimo cadastrado.</span></div>';
+    else if (a.precisaAutorizacao) v.innerHTML = '<div class="verdict no">' + NX.IC.alerta + '<span>Abaixo do preço mínimo: <b>este valor precisa de autorização da Diretoria</b> para ser ofertado.</span></div>';
+    else v.innerHTML = '<div class="verdict ok">' + NX.IC.ok + '<span>Acima do preço mínimo — pode ofertar sem autorização.</span></div>';
+  }
   $('#simBar').hidden = !simulando;
-  var areaItens = state.itens.filter(function (it) { return it.contaArea; });
-  $('#slBox').hidden = $('#sdBox').hidden = !areaItens.length;
-  if (!areaItens.length) return;
+  var areaItens = a.usaArea ? state.itens.filter(function (it) { return it.contaArea; }) : [];
+  $('#slBox').hidden = !areaItens.length;
+  $('#sdBox').hidden = a.usaArea ? !areaItens.length : !(a.total > 0);
   /* barra do m² */
-  var aplicado = num(areaItens[0].valor), p = sim.preco != null ? sim.preco : aplicado, min = a.ref ? precoMinimo(a.ref) : null, sl = $('#sl');
+  if (areaItens.length) {
+  var aplicado = num(areaItens[0].valor), p = sim.preco != null ? sim.preco : aplicado, min = a.ref ? precoMinimo() : null, sl = $('#sl');
   if (sim.preco == null) {
     var lo = Math.max(0, Math.floor(Math.min(p, a.ref || p, min || p) * 0.6 / 5) * 5), hi = Math.ceil(Math.max(p * 1.4, (a.ref || 0) * 1.6, (min || 0) * 1.3, 100) / 5) * 5;
     sl.min = lo; sl.max = hi; sl.value = p; $('#slMin').textContent = brl(lo); $('#slMax').textContent = brl(hi);
@@ -511,8 +591,10 @@ function calculadora() {
   var mt = $('#minTxt'), mb = $('#minApl');
   if (min != null) { mt.innerHTML = 'Mínimo sem autorização: <b>' + brl(min) + '/m²</b>'; mb.hidden = Math.abs(aplicado - min) < 0.005 && sim.preco == null; mb.dataset.v = min; }
   else { mt.textContent = a.ref ? 'Nem com m² alto sai da autorização: revise o desconto ou a forma de pagamento.' : ''; mb.hidden = true; }
+  }
+  if ($('#sdBox').hidden) return;
   /* barra do desconto */
-  var pct = state.descTipo === 'pct', dAplic = num(state.descValor), dv = sim.desc != null ? sim.desc : dAplic, dmax = a.ref ? descontoMaximo(a.ref) : null, sd = $('#sd');
+  var pct = state.descTipo === 'pct', dAplic = num(state.descValor), dv = sim.desc != null ? sim.desc : dAplic, dmax = temLimite ? descontoMaximo() : null, sd = $('#sd');
   if (sim.desc == null) {
     var totalSemDesc = comSim({ desc: 0 }).total, dhi = pct ? Math.min(100, Math.max(30, dv * 1.5, (dmax || 0) * 1.4)) : Math.ceil(Math.max(totalSemDesc * 0.3, dv * 1.5, (dmax || 0) * 1.4, 100) / 10) * 10;
     sd.min = 0; sd.max = Math.round(dhi * 10) / 10; sd.step = pct ? 0.5 : 1; sd.value = dv; $('#sdMin').textContent = pct ? '0%' : brl(0); $('#sdMax').textContent = fmtDesc(+sd.max);
@@ -522,7 +604,7 @@ function calculadora() {
   var da = $('#sdApl'); da.hidden = sim.desc == null || Math.abs(dv - dAplic) < 0.005; da.textContent = dv > 0 ? 'Aplicar desconto de ' + fmtDesc(dv) : 'Remover desconto';
   var xt = $('#maxTxt'), xb = $('#maxApl');
   if (dmax != null) { xt.innerHTML = 'Desconto máximo sem autorização: <b>' + fmtDesc(dmax) + '</b>'; xb.hidden = Math.abs(dAplic - dmax) < 0.005 && sim.desc == null; xb.dataset.v = dmax; }
-  else { xt.textContent = a.ref ? 'Mesmo sem desconto, precisa de autorização: suba o m².' : ''; xb.hidden = true; }
+  else { xt.textContent = temLimite ? (a.usaArea ? 'Mesmo sem desconto, precisa de autorização: suba o m².' : 'Mesmo sem desconto, está abaixo do preço mínimo: revise os valores.') : ''; xb.hidden = true; }
 }
 function definirPrecoArea(v) {
   state.itens.forEach(function (it, i) {
@@ -571,12 +653,13 @@ function ligar(view) {
   });
   form.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tipo) { trocarTipo(b.dataset.tipo); return; }
     if (b.dataset.add) {
       state.itens.push(item(b.dataset.add, { area: state.projeto || '' })); renderItens(); agendar();
-      var last = $('#itens .item:last-child'); if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var inp = last.querySelector(b.dataset.add === 'nanolux' ? '[data-k="qtd"]' : '[data-k="nome"]'); if (inp) setTimeout(function () { inp.focus(); if (inp.select) inp.select(); }, 250); }
+      var last = $('#itens .item:last-child'); if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var inp = last.querySelector(b.dataset.add !== 'outro' ? '[data-k="qtd"]' : '[data-k="nome"]'); if (inp) setTimeout(function () { inp.focus(); if (inp.select) inp.select(); }, 250); }
       return;
     }
-    if (b.dataset.reset) { state[b.dataset.reset] = T()[b.dataset.reset]; $('[data-f="' + b.dataset.reset + '"]').value = state[b.dataset.reset]; agendar(); return; }
+    if (b.dataset.reset) { state[b.dataset.reset] = TT()[b.dataset.reset]; $('[data-f="' + b.dataset.reset + '"]').value = state[b.dataset.reset]; agendar(); return; }
     if (b.parentNode.id === 'descTipo') { sim.desc = null; state.descTipo = b.dataset.v; $$('#descTipo button').forEach(function (x) { x.classList.toggle('on', x === b); }); agendar(); return; }
     if (b.id === 'btnNum') { state.numero = novoNumero(state.emissao); $('[data-f="numero"]').value = state.numero; agendar(); NX.toast('Novo número: ' + state.numero); return; }
     var act = b.dataset.act; if (!act) return;

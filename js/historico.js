@@ -234,7 +234,7 @@ function modalPagamentos(op) {
         }).join('');
       }
       function atualizar() {
-        var temAj = C.temAjustes(aj), a = C.analise(dadosAj(), S.cfg, pags.map(function (p) { return { forma: p.forma, valor: num(p.valor), data: p.data }; }));
+        var temAj = C.temAjustes(aj), a = C.analise(dadosAj(), S.cfg, pags.map(function (p) { return { forma: p.forma, valor: num(p.valor), data: p.data }; }), NX.usuarioPorId(o.vendedorId));
         alvo = a.final; $('#fAlvo', m).textContent = brl(a.final);
         var dif = Math.round((a.final - a.somaPag) * 100) / 100, ok = Math.abs(dif) < 0.01;
         var s = $('#fSum', m); s.textContent = 'Soma: ' + brl(a.somaPag) + (ok ? ' ✓' : dif > 0 ? ' · faltam ' + brl(dif) : ' · passou ' + brl(-dif)); s.classList.toggle('bad', !ok);
@@ -248,7 +248,7 @@ function modalPagamentos(op) {
           '<div class="kv"><span>m² efetivo <small class="muted">(ref. ' + brl(a.ref) + ')</small></span><b>' + (a.area > 0 ? brl(a.m2ef) : '—') + '</b></div>' +
           (a.precisaAutorizacao ? '<div class="verdict no" style="margin:6px 0">' + NX.IC.alerta + '<span>m² efetivo abaixo da referência — confirme a autorização da Diretoria.</span></div>' : '') +
           a.pagamentos.map(function (p, i) { return '<div class="kv" style="font-size:12px;color:var(--muted)"><span>' + (LETRAS[i] || i + 1) + '. ' + esc(p.forma) + ' · ' + NX.dataBR(p.data) + ' · ' + f2(p.comissaoPct) + '% / taxa ' + f2(p.taxaPct) + '%</span><span>' + brl(p.comissao) + '</span></div>'; }).join('') +
-          '<div class="kv" style="font-size:14px"><span><b>Comissão</b> <small class="muted">(' + f2(a.comissaoPct) + '% da base)</small></span><b style="color:#126e64;font-size:16px">' + brl(a.comissao) + '</b></div>' +
+          '<div class="kv" style="font-size:14px"><span><b>Comissão</b> <small class="muted">(' + f2(NX.eDiretor() ? a.comissaoPct : a.comissaoPctExibido) + '% ' + NX.nomeBase(NX.eDiretor() || a.baseExibida === 'calculo' ? a.baseCalculo : a.baseExibida) + ')</small></span><b style="color:#126e64;font-size:16px">' + brl(a.comissao) + '</b></div>' +
           (op.antes != null ? '<div class="muted" style="font-size:12px">Antes da alteração: ' + brl(op.antes) + '</div>' : '') +
           (Object.keys(porMes).length ? '<div class="muted" style="font-size:12px;margin-top:6px">Recebimento da comissão: ' + Object.keys(porMes).sort().map(function (k) { return '<b>' + brl(porMes[k]) + '</b> em ' + NX.mesNome(k, true); }).join(' · ') + '</div>' : '');
         var itens = textoWhats({ cliente: o.cliente, telefone: o.telefone, valorFinal: a.final }, pags);
@@ -291,7 +291,7 @@ NX.faturar = function (id) {
   if (!o) return NX.toast('Orçamento não encontrado', true);
   if (o.status === 'faturado') return NX.toast('Este orçamento já foi faturado.', true);
   if (S.orcs.some(function (x) { return x.grupo === o.grupo && x.id !== o.id && x.status === 'faturado'; })) return NX.toast('Outra versão deste orçamento já foi faturada.', true);
-  var a0 = C.analise(o.dados, S.cfg), h = NX.hoje();
+  var a0 = C.analise(o.dados, S.cfg, null, NX.usuarioPorId(o.vendedorId)), h = NX.hoje();
   modalPagamentos({
     orc: o, titulo: 'Faturar projeto', botao: 'Confirmar faturamento',
     pags: a0.pagamentos.map(function (p) { return { forma: p.forma, valor: f2(p.valor), data: h }; }),
@@ -356,7 +356,7 @@ NX.verFaturamento = function (fid) {
     }).join('') + '</div><div class="cbox" style="margin-top:12px"><h3>Comissão</h3>' +
       '<div class="kv"><span>Valor final</span><b>' + brl(f.valorFinal) + '</b></div><div class="kv"><span>Taxas da máquina</span><b>− ' + brl(f.taxas) + '</b></div>' +
       (f.baseComissao != null ? '<div class="kv"><span>Custos fixos</span><b>− ' + brl(f.fixos) + '</b></div><div class="kv"><span>Base da comissão</span><b>' + brl(f.baseComissao) + '</b></div>' : '<div class="kv"><span>Valor líquido <small class="muted">(regra antiga)</small></span><b>' + brl(f.liquido) + '</b></div>') + '<div class="kv"><span>m² efetivo</span><b>' + (f.area > 0 ? brl(f.m2Efetivo) : '—') + '</b></div>' +
-      '<div class="kv"><span><b>Comissão</b> (' + f2(f.comissaoPct) + '%' + (f.baseComissao != null ? ' da base' : ' do líquido') + ')</span><b style="color:#126e64">' + brl(f.comissao) + '</b></div>' +
+      '<div class="kv"><span><b>Comissão</b> (' + NX.pctComissaoFat(f) + ')</span><b style="color:#126e64">' + brl(f.comissao) + '</b></div>' +
       '<div class="muted" style="font-size:12px;margin-top:6px">Recebimento: ' + Object.keys(porMes).sort().map(function (k) { return '<b>' + brl(porMes[k]) + '</b> em ' + NX.mesNome(k, true); }).join(' · ') + '</div></div>' +
       (f.obs ? '<p class="muted" style="font-size:13px">Obs.: ' + esc(f.obs) + '</p>' : '') +
       ((f.ajustes || []).length ? '<div class="cbox" style="margin-top:12px;border-color:#f1cf7a;background:#fffbf0"><h3 style="color:#8a5300">Ajustes no faturamento</h3>' + f.ajustes.map(function (x) {

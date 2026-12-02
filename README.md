@@ -5,10 +5,12 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 ## Páginas
 
 - **Início**: resumo (total de orçamentos, últimos 30 dias, este mês, última semana, % de conversão, tempo médio de conversão), alertas de orçamentos perto de vencer, comissão a receber no próximo mês e atalhos.
-- **Proposta comercial**: cliente, telefone (no PDF aparece "Nome | telefone"), projeto, local, link do Asana, itens, desconto e o PDF.
-  - **Calculadora de m² e comissão**: simulação das formas de pagamento, taxas, custos fixos, comissão e **m² efetivo** comparado à referência do produto. Se ficar abaixo, aparece o aviso de que precisa de autorização.
-    - m² efetivo = (valor total − custos fixos como o VT01 − desconto − taxas da forma de pagamento) ÷ área total
-    - Comissão = (valor total − custos fixos − desconto − taxas da forma de pagamento) × % de comissão
+- **Proposta comercial**: tipo de orçamento, cliente, telefone (no PDF aparece "Nome | telefone"), projeto, local, categoria do projeto, link do Asana, itens, desconto e o PDF.
+  - **Tipo de orçamento** (cartões no topo do formulário): *Projeto para cliente final* (preço por m²), *Kit / produto para aplicador certificado* (venda do Nanolux físico) e *Estoque aprovisionado*. Cada tipo tem os seus produtos, textos padrão, rótulos no PDF e regras de comissão. Cada pessoa só vê os tipos liberados para ela.
+  - **Calculadora de m² e comissão**: simulação das formas de pagamento, taxas, custos fixos, comissão e o mínimo sem autorização. Se ficar abaixo, aparece o aviso de que precisa de autorização.
+    - Cliente final: m² efetivo = (valor total − custos fixos como o VT01 − desconto − taxas da forma de pagamento) ÷ área total. O mínimo é a Ref. m² do produto ou, no perfil com tabela de faixas (representantes), o valor da faixa de área × categoria do projeto.
+    - Kit e estoque: o que a SOMMAR recebe (valor final − taxas) precisa ficar acima da soma dos preços mínimos dos produtos.
+    - Comissão: vale a regra do perfil (ou da pessoa) que combina com o tipo e com o desconto concedido; a % incide sobre a base líquida (valor total − custos fixos − desconto − taxas) ou sobre o valor final, conforme a regra. A calculadora mostra a regra aplicada.
     - A simulação começa com a forma escrita em "Pagamento (resumo)" do PDF (ex.: "Cartão em até 3 vezes" → Cartão 3x). Se o PDF fala em cartão e a simulação não tem cartão, aparece um aviso com o botão para corrigir.
   - Duas barras simulam ao vivo, sem mexer no orçamento até você aplicar: uma para o **valor do m²**, outra para o **desconto**. Os botões aplicam o valor escolhido, o **m² mínimo** ou o **desconto máximo** sem autorização.
   - Ao digitar um cliente que já existe (mesmo nome ou telefone), o site pergunta se é um **projeto novo** ou a **atualização** do orçamento antigo. O topo mostra um resumo dos orçamentos anteriores desse cliente.
@@ -36,19 +38,24 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Simulações A e B** lado a lado, cada uma dividida em partes (por % ou R$) com uma forma de pagamento por parte, e a diferença de perda entre elas.
   - Cabeçalho com os dados do cliente, **Baixar PDF** e **Imprimir** para mandar ao gestor.
   - **Enviar para aprovação**: o vendedor escolhe o gestor (usuários da Diretoria). O gestor vê a demanda com o orçamento original ao lado, ajusta as formas de pagamento, coloca desconto e aprova ou recusa com um comentário. O menu mostra um aviso para o gestor (pendentes) e para o vendedor (respondidas e ainda não vistas).
+- **Tabelas e comissões**: a Diretoria edita; vendedores e representantes veem só o que vale para eles.
+  - Tipos de orçamento (nome, descrição, rótulo do prazo e textos padrão de kit e estoque).
+  - Tabela de preços por tipo: preço padrão, Ref. m² (cliente final) e preço mínimo por unidade (kit e estoque).
+  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² mínimo por faixa de área** e categoria de projeto, e **regras de comissão** (tipo, faixa de desconto, %, base). Há um simulador para testar as regras.
+  - **% que a pessoa vê**: a mesma do cálculo ou convertida para outra base (ex.: 4% do valor final aparece como ~5% da base líquida). O valor em R$ é sempre o real; a Diretoria sempre vê a % do cálculo.
+  - Taxas das formas de pagamento e % padrão de comissão por vigência, cartão parcelado, custo fixo e validade padrão.
+  - Os valores de kit, estoque, faixas e regras dos representantes começam como **exemplo** (aviso amarelo) até a Diretoria salvar a página.
+- **Como montar seu orçamento**: passo a passo para vendedores e representantes.
 - **Comissões**: o vendedor vê só os dele; a Diretoria vê todos e um resumo por vendedor.
   - Gráfico das comissões por mês de faturamento.
   - Formas de pagamento mais usadas.
   - Média do m² real, área média e tempo médio do orçamento ao 1º pagamento.
   - Previsão de recebimento: a comissão é calculada pelas datas inseridas em cada pagamento e paga no mês seguinte ao recebimento, proporcional ao que foi recebido em cada mês.
-- **Painel da Diretoria**:
-  - **Tabelas de vigência** com a % de comissão e as taxas da máquina (PIX, Cartão 1x a 12x, Boleto, Transferência e Dinheiro). Cada tabela vale a partir de uma data até a véspera da próxima: orçamentos usam a tabela da data de emissão e faturamentos, a da **data de cada pagamento**. Assim, mudar taxas ou comissão não altera o que já foi feito.
-  - Cartão parcelado: comissão integral ou dividida pelas parcelas.
-  - Custo fixo por projeto e catálogo de produtos com preço padrão e **referência do m²**.
+- **Painel da Diretoria** (blocos recolhíveis; cada um lembra se ficou aberto):
+  - **Usuários e acessos**: nome, tipo de acesso (Vendedor(a), Representante comercial ou Diretoria), login, senha, CPF (conferido), e-mail, perfil comercial, páginas que pode acessar, tipos de orçamento liberados e comissão pelas regras do perfil ou **regras próprias** da pessoa.
   - **Textos padrão da proposta** (apresentação, observações, pagamento, prazo, execução, turnos, informações da pág. 2) e os exemplos dos campos vazios.
   - **Motivos de exclusão de orçamento** (um por linha).
   - Links do Asana e do WhatsApp.
-  - Cadastro de usuários (nome + PIN, papel Vendedor ou Diretoria).
   - **Materiais em PDF**: envie capas e materiais (até ~25 MB cada). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
   - **Correções informadas**: lista do que foi anotado pelo botão **Informar correção** (menu lateral, para todos os usuários), com prioridade e o botão "Marcar resolvida".
 
@@ -71,7 +78,7 @@ Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implanta�
 
 ## Segurança
 
-O login é feito por nome + PIN. O PIN é guardado com hash e sal, e a sessão usa um token assinado com validade de 30 dias. Depois de 5 tentativas erradas, o login fica bloqueado por 10 minutos. O servidor confere quem é cada usuário: vendedores só recebem os próprios orçamentos e faturamentos, e só a Diretoria altera configurações e usuários.
+O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valendo como senha). A senha é guardada com hash e sal, e a sessão usa um token assinado com validade de 30 dias. Depois de 5 tentativas erradas, o login fica bloqueado por 10 minutos. O servidor confere quem é cada usuário: vendedores e representantes só recebem os próprios orçamentos e faturamentos, o servidor recusa tipos de orçamento não liberados para a pessoa, e só a Diretoria altera configurações e usuários.
 
 ## Ideias para depois
 
@@ -80,7 +87,7 @@ O login é feito por nome + PIN. O PIN é guardado com hash e sal, e a sessão u
 
 ## Arquivos
 
-- `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js` e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
+- `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js`, `tabelas.js` (Tabelas e comissões e o guia) e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
 - `backend/Codigo.js`: o servidor do Apps Script, que também traz os cálculos de comissão e m² usados pelo site
 - `dev/gas-mock.js`: simulação da planilha para o modo demonstração
 - `assets.js`: logos, QR Code e fonte embutidos
