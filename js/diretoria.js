@@ -5,6 +5,7 @@ var NX = window.NX, C = window.NX_CALC, S = NX.S;
 var $ = NX.$, $$ = NX.$$, esc = NX.esc, num = NX.num, f2 = NX.f2;
 
 var cfg;
+var ACEITA = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.svg,.mp4,.mov,.webm,.m4v,.mp3,.wav,.m4a,.zip,.rar,.txt,.csv,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.ai,.eps,.psd,.cdr';
 function dobra(id, titulo, sub, corpo, aberto) {
   return '<details class="card fold" data-fold="' + id + '"' + (aberto ? ' open' : '') + '><summary><h2>' + titulo + (sub ? ' <span class="opt">' + sub + '</span>' : '') + '</h2></summary><div class="fold-b">' + corpo + '</div></details>';
 }
@@ -55,20 +56,27 @@ NX.paginas.diretoria = function (view) {
         '<label class="f full">WhatsApp do botão “negociar” no PDF <span class="hint">(só números, com DDI)</span><input type="text" inputmode="numeric" id="dWa"></label>' +
         '<label class="f full">Emissor de NFS-e <span class="hint">(abre ao emitir a nota)</span><input type="url" id="dNfse" placeholder="https://www.nfse.gov.br/EmissorNacional"></label>' +
         '<label class="f full">WhatsApp para cobrar notas fiscais <span class="hint">(link do grupo, ex.: https://chat.whatsapp.com/…, ou número com DDI)</span><input type="text" id="dWaNF" placeholder="https://chat.whatsapp.com/…"></label></div>', false) +
+      dobra('empresa', 'Dados da empresa', 'emitente no PDF de faturamento', '<div class="grid">' +
+        '<label class="f full">Razão social<input type="text" data-emp="razao"></label><label class="f">CNPJ<input type="text" data-emp="cnpj"></label><label class="f">Telefone<input type="text" data-emp="telefone"></label>' +
+        '<label class="f">E-mail<input type="text" data-emp="email"></label><label class="f">Site<input type="text" data-emp="site"></label><label class="f full">Endereço <span class="hint">(opcional)</span><input type="text" data-emp="endereco"></label></div>', false) +
     '</div><div style="display:flex;flex-direction:column;gap:16px">' +
       dobra('corr', 'Solicitações Sistema SOMMAR', '<span id="dCorrN"></span>', '<div id="dCorr"></div>', true) +
-      dobra('materiais', 'Materiais em PDF', 'capas e materiais do PDF completo',
-        '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Os arquivos ficam numa pasta do seu Google Drive (“Nanolux · Materiais em PDF”). Na proposta, o vendedor escolhe a capa e marca os materiais; eles entram antes do orçamento, nesta ordem, e todas as páginas saem do mesmo tamanho do orçamento.</p>' +
-        '<div class="sub-sec" style="margin-top:0"><b>Espaços de materiais</b> <span class="muted">(aparecem em Marketing e na proposta; vazios ficam como “em breve”)</span><div id="dEsp" class="esp-list"></div>' +
-          '<div class="inline" style="justify-content:space-between;margin-top:8px"><button class="btn add small" id="dEspAdd" type="button">+ Espaço</button><span class="muted" style="font-size:12px">Nomes e “sugerido para” são salvos em Salvar configurações.</span></div></div>' +
-        '<div class="up-box"><div class="grid"><label class="f">Tipo<select id="mTipo"><option value="material">Material</option><option value="capa">Capa</option></select></label>' +
-        '<label class="f">Espaço<select id="mEsp"></select></label>' +
-        '<label class="f">Arquivos PDF<input type="file" id="mArq" accept="application/pdf,.pdf" multiple></label></div>' +
+      dobra('materiais', 'Materiais (biblioteca)', 'seções, subdivisões, arquivos, vídeos e links',
+        '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Os arquivos ficam numa pasta do seu Google Drive (“Nanolux · Materiais em PDF”). Vendedores e representantes baixam em <a href="#/materiais">Marketing e materiais</a>. Os <b>PDFs</b> também podem entrar no PDF completo da proposta e no PDF de faturamento (seção “Documentos do faturamento” já vem marcada). Vídeos grandes: envie para o Google Drive ou YouTube e cadastre o <b>link</b>.</p>' +
+        '<div class="sub-sec" style="margin-top:0"><b>Seções e subdivisões</b> <span class="muted">(nomes e “sugerido para” são salvos em Salvar configurações)</span><div id="dEsp" class="esp-list"></div>' +
+          '<div class="inline" style="margin-top:8px"><button class="btn add small" id="dSecAdd" type="button">+ Seção</button></div></div>' +
+        '<div class="up-box"><div class="grid"><label class="f">Enviar<select id="mTipo"><option value="material">Arquivos (PDF, imagem, vídeo, documento…)</option><option value="link">Link (vídeo no YouTube, Google Drive…)</option><option value="capa">Capa do PDF da proposta (PDF)</option></select></label>' +
+        '<label class="f">Subdivisão<select id="mEsp"></select></label>' +
+        '<label class="f" id="mArqBox">Arquivos<input type="file" id="mArq" accept="' + ACEITA + '" multiple></label>' +
+        '<label class="f" id="mLinkNomeBox" hidden>Nome<input type="text" id="mLinkNome" placeholder="Ex.: Vídeo de aplicação em condomínio"></label>' +
+        '<label class="f full" id="mLinkBox" hidden>Link<input type="url" id="mLinkUrl" placeholder="https://drive.google.com/… ou https://youtu.be/…"></label>' +
+        '<label class="f full">Descrição <span class="hint">(opcional, aparece para quem baixa)</span><input type="text" id="mDesc" maxlength="300" placeholder="Ex.: versão para WhatsApp, 1080×1920"></label></div>' +
         '<div class="inline" style="justify-content:space-between;margin-top:10px"><span class="muted" id="mMsg" style="font-size:12.5px">Até ~25 MB por arquivo.</span><button class="btn dark small" id="mEnviar" type="button" disabled>Enviar</button></div></div>' +
         '<div id="dMats" style="margin-top:12px"></div>', false) +
     '</div></div>' +
     '<div class="savebar"><div class="inner"><span class="muted" id="dMsg" style="font-size:12.5px">Textos padrão, motivos e links.</span><button class="btn primary" id="dSalvar" type="button">Salvar configurações</button></div></div></div>';
   NX.dobras(view, 'diretoria');
+  var emp = cfg.empresa || C.CONFIG_PADRAO.empresa; $$('[data-emp]').forEach(function (i) { i.value = emp[i.dataset.emp] || ''; });
   $('#dAsana').value = cfg.asanaUrl || ''; $('#dWa').value = cfg.whatsapp || ''; $('#dNfse').value = cfg.nfseUrl || ''; $('#dWaNF').value = cfg.whatsappNF || '';
   var tx = cfg.textos || {};
   $('#tIntro').value = tx.intro || ''; $('#tObs').value = tx.obs || ''; $('#tPagR').value = tx.pagResumo || ''; $('#tPagD').value = tx.pagDetalhe || '';
@@ -76,16 +84,24 @@ NX.paginas.diretoria = function (view) {
   $('#dMotivos').value = (cfg.motivosExclusao || C.CONFIG_PADRAO.motivosExclusao || []).join('\n');
   $('#tExProj').value = tx.exProjeto || ''; $('#tExLocal').value = tx.exLocal || ''; $('#tExArea').value = tx.exArea || ''; $('#tExDesc').value = tx.exDesconto || '';
   $$('[data-tturno]').forEach(function (c) { c.checked = (tx.turnos || []).indexOf(c.dataset.tturno) >= 0; });
-  usuarios(); materiais(); correcoes(); limparU(); condicoes(); espacos();
+  usuarios(); materiais(); correcoes(); limparU(); condicoes(); espacos(); modoEnvio();
   $('#dConds').addEventListener('click', function (e) { var b = e.target.closest('[data-cdel]'); if (b) { lerCond(); cfg.condicoes.splice(+b.dataset.cdel, 1); condicoes(); } });
   $('#dCondAdd').onclick = function () { lerCond(); cfg.condicoes.push({ id: 'c' + Math.random().toString(36).slice(2, 7), nome: 'Nova condição', resumo: '', detalhe: '', formas: [], tipos: C.TIPOS.slice() }); condicoes(); };
-  $('#dEspAdd').onclick = function () { lerEsp(); cfg.materiaisEspacos.push({ id: 'e' + Math.random().toString(36).slice(2, 7), nome: 'Novo espaço' }); espacos(); var l = $$('#dEsp [data-en]').pop(); if (l) { l.focus(); l.select(); } };
+  $('#dSecAdd').onclick = function () { lerEsp(); cfg.materiaisSecoes.push({ id: 's' + Math.random().toString(36).slice(2, 7), nome: 'Nova seção' }); espacos(); var l = $$('#dEsp [data-sn]').pop(); if (l) { l.focus(); l.select(); } };
   $('#dEsp').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.edel != null) { lerEsp(); var x = cfg.materiaisEspacos[+b.dataset.edel]; if (S.materiais.some(function (m) { return m.espaco === x.id; }) && !confirm('Há materiais neste espaço. Remover o espaço? Os PDFs continuam na biblioteca, sem espaço.')) return; cfg.materiaisEspacos.splice(+b.dataset.edel, 1); espacos(); }
-    else if (b.dataset.eup != null) { $('#mEsp').value = b.dataset.eup; $('#mTipo').value = 'material'; $('#mArq').click(); }
+    if (b.dataset.edel != null) { lerEsp(); var x = cfg.materiaisEspacos[+b.dataset.edel]; if (S.materiais.some(function (m) { return m.espaco === x.id; }) && !confirm('Há materiais nesta subdivisão. Remover? Os arquivos continuam na biblioteca, em “Outros materiais”.')) return; cfg.materiaisEspacos.splice(+b.dataset.edel, 1); espacos(); }
+    else if (b.dataset.eup != null) { $('#mEsp').value = b.dataset.eup; if ($('#mTipo').value === 'capa') { $('#mTipo').value = 'material'; modoEnvio(); } if ($('#mTipo').value === 'link') $('#mLinkUrl').focus(); else $('#mArq').click(); }
+    else if (b.dataset.espadd != null) { lerEsp(); cfg.materiaisEspacos.push({ id: 'e' + Math.random().toString(36).slice(2, 7), nome: 'Nova subdivisão', secao: b.dataset.espadd }); espacos(); var ins = $$('#dEsp [data-sec="' + b.dataset.espadd + '"] [data-en]'); var l = ins[ins.length - 1]; if (l) { l.focus(); l.select(); } }
+    else if (b.dataset.sdel != null) {
+      lerEsp(); var sc = cfg.materiaisSecoes[+b.dataset.sdel], filhos = cfg.materiaisEspacos.filter(function (x) { return x.secao === sc.id; });
+      if (filhos.length && !confirm('Remover a seção “' + sc.nome + '” e as ' + filhos.length + ' subdivisões dela? Os arquivos continuam na biblioteca, em “Outros materiais”.')) return;
+      cfg.materiaisEspacos = cfg.materiaisEspacos.filter(function (x) { return x.secao !== sc.id; }); cfg.materiaisSecoes.splice(+b.dataset.sdel, 1); espacos();
+    }
   });
-  $('#mTipo').addEventListener('change', function () { $('#mEsp').disabled = this.value === 'capa'; });
+  $('#dEsp').addEventListener('change', function (e) { if (e.target.dataset.es != null) { lerEsp(); espacos(); } });
+  $('#mTipo').addEventListener('change', modoEnvio);
+  $('#mLinkUrl').addEventListener('input', function () { $('#mEnviar').disabled = !/^https:\/\/\S+$/i.test(this.value.trim()); });
   $('#mArq').onchange = function () { $('#mEnviar').disabled = !this.files.length; $('#mMsg').textContent = this.files.length ? this.files.length + ' arquivo(s) selecionado(s)' : 'Até ~25 MB por arquivo.'; };
   $('#mEnviar').onclick = enviarMateriais;
   $('#dMats').addEventListener('click', acaoMaterial);
@@ -113,8 +129,15 @@ NX.paginas.diretoria = function (view) {
   $('#uCpf').addEventListener('input', function () { var d = NX.digitos(this.value).slice(0, 11); this.value = d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); });
   $('#dUsers').addEventListener('click', function (e) { var b = e.target.closest('[data-uedit]'); if (!b) return; var u = S.users.filter(function (x) { return x.id === b.dataset.uedit; })[0]; if (u) editarU(u); });
 };
+function modoEnvio() {
+  var t = $('#mTipo').value, link = t === 'link';
+  $('#mEsp').disabled = t === 'capa'; $('#mArqBox').hidden = link; $('#mLinkBox').hidden = !link; $('#mLinkNomeBox').hidden = !link;
+  $('#mArq').accept = t === 'capa' ? 'application/pdf,.pdf' : ACEITA; $('#mArq').value = '';
+  $('#mEnviar').disabled = true; $('#mMsg').textContent = link ? 'Cole o link (Google Drive, YouTube, Vimeo…). Quem abrir precisa ter acesso ao link.' : t === 'capa' ? 'Capa: um PDF. Até ~25 MB.' : 'Até ~25 MB por arquivo. Vídeos maiores: use um link.';
+}
 function salvarCfg() {
   lerCond(); lerEsp();
+  cfg.empresa = cfg.empresa || {}; $$('[data-emp]').forEach(function (i) { cfg.empresa[i.dataset.emp] = i.value.trim(); }); if (!cfg.empresa.razao) cfg.empresa.razao = C.CONFIG_PADRAO.empresa.razao;
   cfg.asanaUrl = $('#dAsana').value.trim(); cfg.whatsapp = NX.digitos($('#dWa').value);
   cfg.nfseUrl = $('#dNfse').value.trim() || C.CONFIG_PADRAO.nfseUrl; cfg.whatsappNF = $('#dWaNF').value.trim();
   cfg.motivosExclusao = $('#dMotivos').value.split('\n').map(function (x) { return x.trim(); }).filter(function (x, i, l) { return x && l.indexOf(x) === i; });
@@ -127,20 +150,20 @@ function salvarCfg() {
     S.cfg = C.mesclar(r.config); cfg = JSON.parse(JSON.stringify(S.cfg)); b.disabled = false; $('#dMsg').textContent = 'Salvo às ' + new Date().toTimeString().slice(0, 5) + '.'; NX.toast('Configurações salvas');
   }).catch(function (e) { b.disabled = false; $('#dMsg').textContent = ''; NX.toast(e.message, true); });
 }
-/* ---------- materiais em PDF ---------- */
-function tamTxt(b) { return b > 1048576 ? NX.f2(b / 1048576) + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB'; }
+/* ---------- biblioteca de materiais ---------- */
 function trocarMat(m) { var i = S.materiais.findIndex(function (x) { return x.id === m.id; }); if (m.removido) { if (i >= 0) S.materiais.splice(i, 1); } else if (i >= 0) S.materiais[i] = m; else S.materiais.push(m); S.materiais.sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); }); materiais(); }
 function materiais() {
   var ms = S.materiais.slice().sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
-  $('#dMats').innerHTML = ms.length ? ms.map(function (m, i) {
-    return '<div class="mat-row' + (m.ativo === false ? ' off' : '') + '" data-mid="' + esc(m.id) + '"><span class="tag ' + (m.tipo === 'capa' ? 'faturado' : 'valido') + '">' + (m.tipo === 'capa' ? 'Capa' : 'Material') + '</span>' +
-      '<input type="text" data-mk="nome" value="' + esc(m.nome) + '" title="Nome que aparece na proposta">' +
-      (m.tipo === 'capa' ? '' : '<select data-mk="espaco" title="Espaço do material">' + espOpts(m.espaco) + '</select>') +
-      '<small class="muted nowrap">' + (m.paginas ? m.paginas + ' pág. · ' : '') + tamTxt(m.tamanho) + '</small>' +
-      '<label class="chk" title="Disponível para os vendedores"><input type="checkbox" data-mk="ativo"' + (m.ativo !== false ? ' checked' : '') + '> ativo</label>' +
+  $('#dMats').innerHTML = ms.length ? '<div class="sec-t" style="margin:0 0 6px">Arquivos e links (' + ms.length + ')</div>' + ms.map(function (m, i) {
+    var f = NX.matFormato(m);
+    return '<div class="mat-row' + (m.ativo === false ? ' off' : '') + '" data-mid="' + esc(m.id) + '"><span class="tag ' + (m.tipo === 'capa' ? 'faturado' : f === 'pdf' ? 'valido' : f === 'link' ? 'alerta' : 'ok') + '">' + (m.tipo === 'capa' ? 'Capa' : esc(NX.matSelo(m))) + '</span>' +
+      '<input type="text" data-mk="nome" value="' + esc(m.nome) + '" title="Nome que aparece para quem baixa">' +
+      (m.tipo === 'capa' ? '' : '<select data-mk="espaco" title="Subdivisão">' + NX.matEspOpts(m.espaco, cfg) + '</select>') +
+      '<small class="muted nowrap">' + esc(NX.matInfo(m)) + '</small>' +
+      '<label class="chk" title="Disponível para vendedores e representantes"><input type="checkbox" data-mk="ativo"' + (m.ativo !== false ? ' checked' : '') + '> ativo</label>' +
       '<button class="ibtn" type="button" data-ma="up"' + (i === 0 ? ' disabled' : '') + ' title="Subir">↑</button><button class="ibtn" type="button" data-ma="down"' + (i === ms.length - 1 ? ' disabled' : '') + ' title="Descer">↓</button>' +
-      '<button class="btn tiny ghost" type="button" data-ma="ver">Ver</button><button class="ibtn del" type="button" data-ma="del" title="Remover da biblioteca">✕</button></div>';
-  }).join('') : '<p class="muted" style="margin:0">Nenhum PDF enviado ainda.</p>';
+      '<button class="btn tiny ghost" type="button" data-ma="ver">' + (f === 'link' ? 'Abrir' : 'Ver') + '</button><button class="ibtn del" type="button" data-ma="del" title="Remover da biblioteca">✕</button></div>';
+  }).join('') : '<p class="muted" style="margin:0">Nenhum arquivo enviado ainda.</p>';
 }
 function acaoMaterial(e) {
   var b = e.target.closest('[data-ma]'); if (!b) return;
@@ -153,51 +176,67 @@ function acaoMaterial(e) {
   } else if (a === 'del') {
     if (!confirm('Remover “' + ms[i].nome + '” da biblioteca? O arquivo vai para a lixeira do Google Drive.')) return;
     NX.api('salvarMaterial', { id: id, remover: true }).then(function (r) { trocarMat(r.material); NX.toast('Material removido'); }).catch(function (er) { NX.toast(er.message, true); });
-  } else if (a === 'ver') {
-    b.disabled = true; b.textContent = 'Abrindo…';
-    NX.api('baixarMaterial', { id: id }).then(function (r) {
-      var bin = atob(r.base64), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-      NX.baixarArquivo(u8, r.nome + '.pdf', 'application/pdf'); b.disabled = false; b.textContent = 'Ver';
-    }).catch(function (er) { b.disabled = false; b.textContent = 'Ver'; NX.toast(er.message, true); });
-  }
+  } else if (a === 'ver') NX.baixarMaterial(id, b);
 }
 function lerArquivo(f) { return new Promise(function (ok, erro) { var r = new FileReader(); r.onload = function () { ok(new Uint8Array(r.result)); }; r.onerror = function () { erro(new Error('Não foi possível ler ' + f.name)); }; r.readAsArrayBuffer(f); }); }
 function paraB64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
 async function enviarMateriais() {
-  var arqs = Array.prototype.slice.call($('#mArq').files), tipo = $('#mTipo').value, b = $('#mEnviar'), msg = $('#mMsg');
+  var tipo = $('#mTipo').value, b = $('#mEnviar'), msg = $('#mMsg'), esp = tipo === 'capa' ? '' : $('#mEsp').value, desc = $('#mDesc').value.trim();
+  if (tipo === 'link') {
+    var url = $('#mLinkUrl').value.trim(), nome = $('#mLinkNome').value.trim();
+    if (!nome) { try { nome = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { nome = 'Link'; } }
+    b.disabled = true; msg.textContent = 'Salvando o link…';
+    try { var rl = await NX.api('enviarMaterial', { nome: nome, url: url, espaco: esp, desc: desc }); trocarMat(rl.material); $('#mLinkUrl').value = ''; $('#mLinkNome').value = ''; $('#mDesc').value = ''; msg.textContent = 'Link salvo.'; }
+    catch (er) { b.disabled = false; msg.textContent = er.message; NX.toast(er.message, true); }
+    espacos(); return;
+  }
+  var arqs = Array.prototype.slice.call($('#mArq').files);
   if (!arqs.length) return;
   b.disabled = true;
-  var lib = null; try { await NX.carregarScript('lib/pdf-lib.min.js?v=1.17.1'); lib = window.PDFLib; } catch (e) {}
+  var lib = null;
   for (var i = 0; i < arqs.length; i++) {
-    var f = arqs[i];
+    var f = arqs[i], ext = (/\.([a-z0-9]+)$/i.exec(f.name) || [, ''])[1].toLowerCase();
     msg.textContent = 'Enviando ' + (i + 1) + ' de ' + arqs.length + ': ' + f.name + '…';
     try {
-      if (f.size > 26 * 1048576) throw new Error(f.name + ' passa de 25 MB. Comprima o PDF e tente de novo.');
+      if (f.size > 26 * 1048576) throw new Error(f.name + ' passa de 25 MB. ' + (ext === 'pdf' ? 'Comprima o PDF' : 'Envie para o Google Drive e cadastre o link') + '.');
+      if (tipo === 'capa' && ext !== 'pdf') throw new Error(f.name + ': a capa precisa ser um PDF.');
+      if (ACEITA.split(',').indexOf('.' + ext) < 0) throw new Error(f.name + ': tipo de arquivo não aceito.');
       var u8 = await lerArquivo(f), pags = 0;
-      if (String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== '%PDF') throw new Error(f.name + ' não é um PDF.');
-      if (lib) { try { pags = (await lib.PDFDocument.load(u8, { ignoreEncryption: true })).getPageCount(); } catch (e) {} }
-      var r = await NX.api('enviarMaterial', { nome: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim(), tipo: tipo, espaco: tipo === 'capa' ? '' : $('#mEsp').value, base64: paraB64(u8), paginas: pags });
+      if (ext === 'pdf') {
+        if (String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== '%PDF') throw new Error(f.name + ' não é um PDF.');
+        if (!lib) { try { await NX.carregarScript('lib/pdf-lib.min.js?v=1.17.1'); lib = window.PDFLib; } catch (e) {} }
+        if (lib) { try { pags = (await lib.PDFDocument.load(u8, { ignoreEncryption: true })).getPageCount(); } catch (e) {} }
+      }
+      var r = await NX.api('enviarMaterial', { nome: f.name.replace(/\.[a-z0-9]+$/i, '').replace(/_+/g, ' ').trim(), tipo: tipo, espaco: esp, desc: desc, ext: ext, base64: paraB64(u8), paginas: pags });
       trocarMat(r.material);
     } catch (er) { NX.toast(er.message, true); }
   }
-  msg.textContent = 'Pronto. Até ~25 MB por arquivo.'; $('#mArq').value = ''; b.disabled = true; espacos();
+  msg.textContent = 'Pronto. Até ~25 MB por arquivo.'; $('#mArq').value = ''; $('#mDesc').value = ''; b.disabled = true; espacos();
 }
-/* ---------- espaços de materiais ---------- */
-function espOpts(sel) { return '<option value="">Sem espaço</option>' + (cfg.materiaisEspacos || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === sel ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join(''); }
+/* ---------- seções e subdivisões ---------- */
 function espacos() {
   if (!cfg.materiaisEspacos) cfg.materiaisEspacos = JSON.parse(JSON.stringify(C.CONFIG_PADRAO.materiaisEspacos));
-  var cats = S.cfg.categorias || [];
-  $('#dEsp').innerHTML = cfg.materiaisEspacos.map(function (x, i) {
-    var ms = S.materiais.filter(function (m) { return m.espaco === x.id && m.tipo !== 'capa'; });
+  if (!(cfg.materiaisSecoes && cfg.materiaisSecoes.length)) cfg.materiaisSecoes = JSON.parse(JSON.stringify(C.CONFIG_PADRAO.materiaisSecoes));
+  var cats = S.cfg.categorias || [], secs = cfg.materiaisSecoes, ids = secs.map(function (x) { return x.id; });
+  var linha = function (x) {
+    var i = cfg.materiaisEspacos.indexOf(x), ms = S.materiais.filter(function (m) { return m.espaco === x.id && m.tipo !== 'capa'; });
     return '<div class="esp-row" data-ei="' + i + '"><input type="text" data-en value="' + esc(x.nome) + '">' +
       '<select data-ec title="Sugerido na proposta para esta categoria de projeto"><option value="">sugerido para: —</option>' + cats.map(function (c) { return '<option value="' + esc(c.id) + '"' + (x.categoria === c.id ? ' selected' : '') + '>sugerido para: ' + esc(c.nome) + '</option>'; }).join('') + '</select>' +
-      '<span class="esp-st ' + (ms.length ? 'ok' : 'vazio') + '">' + (ms.length ? ms.map(function (m) { return esc(m.nome); }).join(', ') : 'vazio') + '</span>' +
-      '<button class="btn tiny ghost" type="button" data-eup="' + esc(x.id) + '">Enviar PDF</button><button class="ibtn del" type="button" data-edel="' + i + '" title="Remover espaço">✕</button></div>';
-  }).join('') || '<p class="muted" style="margin:6px 0 0">Nenhum espaço.</p>';
-  var sel = $('#mEsp'); if (sel) { var v = sel.value; sel.innerHTML = espOpts(v); }
+      '<span class="esp-st ' + (ms.length ? 'ok' : 'vazio') + '">' + (ms.length ? ms.length + (ms.length === 1 ? ' arquivo' : ' arquivos') : 'vazio') + '</span>' +
+      '<button class="btn tiny ghost" type="button" data-eup="' + esc(x.id) + '">Enviar</button><button class="ibtn del" type="button" data-edel="' + i + '" title="Remover subdivisão">✕</button></div>';
+  };
+  var soltas = cfg.materiaisEspacos.filter(function (x) { return ids.indexOf(x.secao) < 0; });
+  $('#dEsp').innerHTML = secs.map(function (sc, si) {
+    var l = cfg.materiaisEspacos.filter(function (x) { return x.secao === sc.id; });
+    return '<div class="sec-ed" data-sec="' + esc(sc.id) + '" data-si="' + si + '"><div class="sec-h"><input type="text" data-sn value="' + esc(sc.nome) + '" title="Nome da seção"><span class="muted">' + l.length + (l.length === 1 ? ' subdivisão' : ' subdivisões') + '</span><button class="ibtn del" type="button" data-sdel="' + si + '" title="Remover seção">✕</button></div>' +
+      l.map(linha).join('') + '<button class="btn add tiny" type="button" data-espadd="' + esc(sc.id) + '">+ Subdivisão</button></div>';
+  }).join('') + (soltas.length ? '<div class="sec-ed"><div class="sec-h"><b>Sem seção</b><span class="muted">escolha a seção de cada uma</span></div>' + soltas.map(function (x) { return linha(x).replace('<input type="text" data-en', '<select data-es title="Seção"><option value="">Seção…</option>' + secs.map(function (sc) { return '<option value="' + esc(sc.id) + '">' + esc(sc.nome) + '</option>'; }).join('') + '</select><input type="text" data-en'); }).join('') + '</div>' : '');
+  var sel = $('#mEsp'); if (sel) { var v = sel.value; sel.innerHTML = NX.matEspOpts(v, cfg); }
+  materiais();
 }
 function lerEsp() {
-  $$('#dEsp [data-ei]').forEach(function (r) { var x = cfg.materiaisEspacos[+r.dataset.ei]; x.nome = $('[data-en]', r).value.trim() || x.nome; var c = $('[data-ec]', r).value; if (c) x.categoria = c; else delete x.categoria; });
+  $$('#dEsp [data-si]').forEach(function (r) { var x = cfg.materiaisSecoes[+r.dataset.si]; if (x) x.nome = $('[data-sn]', r).value.trim() || x.nome; });
+  $$('#dEsp [data-ei]').forEach(function (r) { var x = cfg.materiaisEspacos[+r.dataset.ei]; if (!x) return; x.nome = $('[data-en]', r).value.trim() || x.nome; var se = $('[data-es]', r); if (se && se.value) x.secao = se.value; var c = $('[data-ec]', r).value; if (c) x.categoria = c; else delete x.categoria; });
 }
 /* ---------- condições de pagamento prontas ---------- */
 function condicoes() {

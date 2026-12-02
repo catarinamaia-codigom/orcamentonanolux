@@ -77,15 +77,16 @@ NX.explicacoes = function (perfil, cfg, tipos) {
       '<p class="muted" style="font-size:12.5px">Na proposta, informe a área na aplicação e use “calcular pela área” no produto para chegar à quantidade de litros. O prazo do projeto considera a chegada do estoque.</p>' });
   }
   if (tipos.indexOf('kit') >= 0) {
-    var ps = cfg.produtos || {}, p20 = ps['pacote-20l'], lic = ps['licenca-treinamento'];
+    /* valores do pacote e da capacitação: só o texto que a Diretoria escreveu no perfil (Tabelas → aba do perfil → Preços) */
+    var t20 = C.textoPreco(p, 'pacote-20l'), tlic = C.textoPreco(p, 'licenca-treinamento');
     out.push({ id: 'aplicador', titulo: 'Venda para aplicador certificado', sub: 'Nanolux físico, treinamento e licenciamento', html:
       '<p>A venda só de Nanolux (sem aplicação) é autorizada <b>apenas para aplicadores certificados</b>. A SOMMAR vai lançar uma plataforma de treinamento e licenciamento para empresas, que serão <b>selecionadas</b>: a ideia é ter aplicadores em locais estratégicos, com perfil parecido com o que a SOMMAR espera, ou seja, empresas que saibam executar o serviço, que trabalhem com obras ou áreas correlatas e que tenham equipe própria.</p>' +
       '<p><b>O treinamento tem duas etapas:</b></p><ol class="exp-ol">' +
         '<li><b>Online</b>: para a equipe de vendas e o engenheiro ou responsável técnico do projeto (parte técnica do Nanolux, vendas, produto, como ocorre a aplicação e casos específicos) e para os aplicadores (o produto e, principalmente, a aplicação).</li>' +
         '<li><b>Presencial</b>: treinamento prático de aplicação.</li></ol>' +
       '<div class="exp-grid">' +
-        '<div class="exp-c"><b>Com compra de estoque</b><p>Na compra de 20 litros: 5 treinamentos online + treinamento presencial de 3 dias, usando o estoque comprado pelo cliente.' + (p20 ? ' Na tabela: <b>' + esc(p20.nome || p20.rotulo) + '</b>, ' + brl(num(p20.valor)) + '.' : '') + '</p></div>' +
-        '<div class="exp-c"><b>Só capacitação</b><p>Sem comprar estoque próprio: treinamento SOMMAR por ' + (lic ? '<b>' + brl(num(lic.valor)) + '</b>' : 'valor de tabela') + ', com 2 litros de Nanolux usados no treinamento presencial; a sobra dá para começar obras de até cerca de 80 m².</p></div>' +
+        '<div class="exp-c"><b>Com compra de estoque</b><p>Na compra de 20 litros: 5 treinamentos online + treinamento presencial de 3 dias, usando o estoque comprado pelo cliente.' + (t20 ? ' Valor: <b>' + esc(t20) + '</b>.' : '') + '</p></div>' +
+        '<div class="exp-c"><b>Só capacitação</b><p>Sem comprar estoque próprio: treinamento SOMMAR' + (tlic ? ' (<b>' + esc(tlic) + '</b>)' : '') + ', com 2 litros de Nanolux usados no treinamento presencial; a sobra dá para começar obras de até cerca de 80 m².</p></div>' +
       '</div>' +
       '<p>Na compra de Nanolux, é obrigatório comprar também o <b>kit inicial de aplicação</b> (kit mínimo). Depois, o aplicador pode comprar reposições diretamente com a SOMMAR e alguns itens com fornecedores validados (lista em breve no HUB).</p>' });
   }

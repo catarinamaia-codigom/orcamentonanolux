@@ -245,19 +245,30 @@ NX.nomeUsuario = function (id) { var u = S.users.filter(function (x) { return x.
 
 /* ---------- casca ---------- */
 var ROTAS = [
-  { id: 'inicio', t: 'Início', ic: 'inicio' },
-  { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta' },
-  { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico' },
-  { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes' },
-  { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes' },
-  { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes' },
-  { id: 'notas', t: 'Notas fiscais', ic: 'notas', mod: 'notas' },
-  { id: 'atividades', t: 'Atividades e BSC', ic: 'atividades' },
-  { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas' },
-  { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia' },
-  { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais' },
-  { id: 'diretoria', t: 'Painel da Diretoria', ic: 'diretoria', dir: true }
+  { id: 'inicio', t: 'Resumo comercial', ic: 'inicio', g: 'comercial' },
+  { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta', g: 'comercial' },
+  { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico', g: 'comercial' },
+  { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes', g: 'comercial' },
+  { id: 'simulacoes', t: 'Simulações taxa', ic: 'simulacoes', mod: 'simulacoes', g: 'comercial' },
+  { id: 'comissoes', t: 'Comissões', ic: 'comissoes', mod: 'comissoes', g: 'faturamento' },
+  { id: 'notas', t: 'Notas fiscais', ic: 'notas', mod: 'notas', g: 'faturamento' },
+  { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas', g: 'regras' },
+  { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia', g: 'regras' },
+  { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais', g: 'marketing' },
+  { id: 'atividades', t: 'Atividades e BSC', ic: 'atividades', g: 'demandas' },
+  { id: 'diretoria', t: 'Painel da Diretoria', ic: 'diretoria', dir: true, g: 'diretoria' }
 ];
+/* setores do menu lateral: cada um recolhe e abre (e lembra); o do lugar em que você está abre sozinho */
+var SETORES = [
+  { id: 'comercial', t: 'Comercial' },
+  { id: 'faturamento', t: 'Faturamento e comissões' },
+  { id: 'regras', t: 'Tabelas e treinamento' },
+  { id: 'marketing', t: 'Marketing' },
+  { id: 'demandas', t: 'Demandas e gestão' },
+  { id: 'diretoria', t: 'Diretoria' },
+  { id: 'links', t: 'Links' }
+];
+NX.ROTAS = ROTAS;
 NX.paginas = {};
 function iniciais(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase(); }
 function montarCasca() {
@@ -267,16 +278,20 @@ function montarCasca() {
     '<div class="shell"><aside class="side" id="side">' +
       '<button class="collapse-btn" id="collapse" title="Recolher/expandir menu">' + IC.chev + '</button>' +
       '<a class="brandbox" href="#/hub" title="Voltar ao HUB SOMMAR"><div><div class="logo">SOMMAR</div><div class="logo-sub">Plataforma de orçamentos</div></div></a>' +
-      '<nav><a class="nav-a hub-link" href="#/hub" title="HUB SOMMAR">' + IC.hub + '<span class="label">HUB SOMMAR</span></a>' + ROTAS.filter(function (r) { return (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
-        return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : r.id === 'notas' ? '<span class="soon badge-sim" id="nfBadge" hidden></span>' : '') + '</a>';
-      }).join('') +
-      '<div class="sect">Asana</div>' +
-      '<a class="nav-a" href="' + NX.esc(asana) + '" target="_blank" rel="noopener" title="Asana da SOMMAR (vendas)">' + IC.asana + '<span class="label">Asana SOMMAR</span></a>' +
-      '<button class="nav-a" disabled title="Em breve: enviar os valores do orçamento para o cliente no Asana">' + IC.sync + '<span class="label">Atualizar Asana</span><span class="soon">em breve</span></button>' +
-      '<div class="sect">Ajuda</div>' +
-      '<button class="nav-a" id="btnCorrecao" type="button" title="Pedir uma correção no sistema ou uma atividade a um gestor">' + IC.correcao + '<span class="label">Solicitações Sistema SOMMAR</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>' +
+      '<nav><a class="nav-a hub-link" href="#/hub" title="Voltar para a tela de início (HUB SOMMAR)">' + IC.hub + '<span class="label">Início · HUB SOMMAR</span></a>' +
+        '<div class="nav-tools"><button type="button" class="nav-tool" id="navAbrir">Abrir todos</button><button type="button" class="nav-tool" id="navFechar">Recolher todos</button></div>' +
+        SETORES.map(function (g) {
+          var itens = ROTAS.filter(function (r) { return r.g === g.id && (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
+            return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : r.id === 'notas' ? '<span class="soon badge-sim" id="nfBadge" hidden></span>' : '') + '</a>';
+          });
+          if (g.id === 'demandas') itens.push('<button class="nav-a" id="btnCorrecao" type="button" title="Pedir uma correção no sistema ou uma atividade a um gestor">' + IC.correcao + '<span class="label">Solicitações Sistema SOMMAR</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>');
+          if (g.id === 'links') itens.push('<a class="nav-a" href="' + NX.esc(asana) + '" target="_blank" rel="noopener" title="Asana da SOMMAR (vendas)">' + IC.asana + '<span class="label">Asana SOMMAR</span></a>',
+            '<button class="nav-a" disabled title="Em breve: enviar os valores do orçamento para o cliente no Asana">' + IC.sync + '<span class="label">Atualizar Asana</span><span class="soon">em breve</span></button>');
+          if (!itens.length) return '';
+          return '<div class="nav-g" data-g="' + g.id + '"><button type="button" class="nav-gh" data-gh="' + g.id + '" aria-expanded="true"><span class="label">' + g.t + '</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="nav-gb">' + itens.join('') + '</div></div>';
+        }).join('') +
       '</nav>' +
-      '<div class="foot"><div class="avatar">' + NX.esc(iniciais(S.user.nome)) + '</div><div class="who"><b>' + NX.esc(S.user.nome) + '</b><span>' + NX.papelRotulo(S.user) + '</span></div>' +
+      '<div class="foot"><button type="button" class="eu" id="btnEu" title="Minha conta: trocar minha senha"><span class="avatar">' + NX.esc(iniciais(S.user.nome)) + '</span><span class="who"><b>' + NX.esc(S.user.nome) + '</b><span>' + NX.papelRotulo(S.user) + ' · trocar senha</span></span></button>' +
       '<button class="iconbtn" id="btnSair" title="Sair">' + IC.sair + '</button></div>' +
     '</aside><div class="scrim" id="scrim"></div>' +
     '<div class="main"><div class="topbar"><button class="iconbtn" id="btnMenu" title="Menu">' + IC.menu + '</button><span class="logo">SOMMAR</span><span class="muted" style="font-size:12.5px">Nanolux</span></div>' +
@@ -286,7 +301,18 @@ function montarCasca() {
   NX.$('#btnMenu').onclick = function () { document.body.classList.add('menu'); };
   NX.$('#scrim').onclick = function () { document.body.classList.remove('menu'); };
   NX.$('#btnSair').onclick = NX.pedirSair;
-  NX.$('#btnCorrecao').onclick = function () { document.body.classList.remove('menu'); NX.solicitacoes(); };
+  NX.$('#btnEu').onclick = function () { document.body.classList.remove('menu'); NX.trocarSenha(false); };
+  var bc = NX.$('#btnCorrecao'); if (bc) bc.onclick = function () { document.body.classList.remove('menu'); NX.solicitacoes(); };
+  /* setores recolhíveis: lembra no navegador quais ficaram fechados */
+  var fechados = {}; try { fechados = JSON.parse(localStorage.getItem('nx-setores') || '{}') || {}; } catch (e) {}
+  var aplicar = function (g, fechado) { g.classList.toggle('fechado', fechado); NX.$('.nav-gh', g).setAttribute('aria-expanded', fechado ? 'false' : 'true'); };
+  var guardar = function () { try { localStorage.setItem('nx-setores', JSON.stringify(fechados)); } catch (e) {} };
+  NX.$$('.nav-g').forEach(function (g) { aplicar(g, !!fechados[g.dataset.g]); });
+  NX.$('#side nav').addEventListener('click', function (e) {
+    var h = e.target.closest('[data-gh]');
+    if (h) { var g = h.parentNode, f = !g.classList.contains('fechado'); aplicar(g, f); fechados[g.dataset.g] = f; guardar(); return; }
+    if (e.target.id === 'navAbrir' || e.target.id === 'navFechar') { var fe = e.target.id === 'navFechar'; NX.$$('.nav-g').forEach(function (g) { aplicar(g, fe); fechados[g.dataset.g] = fe; }); guardar(); }
+  });
   NX.badgeCorrecoes(); NX.badgeSimulacoes(); NX.badgeNotas();
   var sd = NX.$('#sairDemo'); if (sd) sd.onclick = function () { try { localStorage.removeItem('nx-demo'); localStorage.removeItem('nx-token'); } catch (e) {} location.href = location.pathname; };
 }
@@ -311,6 +337,8 @@ function navegar() {
   document.body.classList.remove('menu');
   NX.$$('.modal-bg').forEach(function (m) { if (m.parentNode) m.parentNode.removeChild(m); });
   NX.$$('.nav-a[data-rota]').forEach(function (a) { a.classList.toggle('on', a.dataset.rota === r); });
+  /* o setor da página aberta fica sempre aberto */
+  NX.$$('.nav-g').forEach(function (g) { if (NX.$('.nav-a.on', g) && g.classList.contains('fechado')) { g.classList.remove('fechado'); NX.$('.nav-gh', g).setAttribute('aria-expanded', 'true'); } });
   var view = NX.$('#view'); view.innerHTML = '';
   window.scrollTo(0, 0);
   document.title = def.t + ' · Nanolux SOMMAR';
@@ -338,6 +366,7 @@ function entrar() {
   cascaMontada = false; rotaAnterior = null;
   if (NX.montarBarra) { NX.montarBarra(); NX.iniciarNovidades(); }
   navegar();
+  if (S.user.senhaTemporaria) setTimeout(function () { NX.trocarSenha(true); }, 400);
   var n = NX.simulacoesNovas().length;
   if (n && NX.rotaAtual() !== 'simulacoes') setTimeout(function () { NX.toast(NX.eDiretor() ? n + (n === 1 ? ' simulação esperando' : ' simulações esperando') + ' a sua aprovação em Simulações taxa.' : 'O gestor respondeu ' + (n === 1 ? '1 simulação sua' : n + ' simulações suas') + '. Veja em Simulações taxa.'); }, 600);
 }
@@ -397,6 +426,31 @@ NX.telaLogin = function () {
     });
     setTimeout(function () { var i = NX.$('#fLogin input'); if (i) i.focus(); }, 50);
   }
+};
+
+/* ---------- minha senha ---------- */
+NX.trocarSenha = function (obrigatoria) {
+  NX.modal('<div class="modal-h"><div><h2>Trocar minha senha</h2><p>' + (obrigatoria ? 'Você entrou com uma <b>senha temporária</b>. Crie a sua agora.' : 'Login: <b>' + NX.esc(S.user.login || '') + '</b> · você também pode entrar com o nome ou o e-mail.') + '</p></div>' + (obrigatoria ? '' : '<button class="btn ghost small" data-fechar>Fechar</button>') + '</div>' +
+    '<div class="modal-b"><form id="tsF" autocomplete="on"><input type="text" name="username" autocomplete="username" value="' + NX.esc(S.user.login || '') + '" hidden>' +
+    '<label class="f">Senha atual' + (obrigatoria ? ' <span class="hint">(a temporária)</span>' : '') + '<input type="password" id="tsA" autocomplete="current-password" required></label>' +
+    '<label class="f">Nova senha <span class="hint">(mínimo 4 caracteres)</span><input type="password" id="tsN" minlength="4" autocomplete="new-password" required></label>' +
+    '<label class="f">Repita a nova senha<input type="password" id="tsN2" autocomplete="new-password" required></label>' +
+    '<div class="err" id="tsE"></div></form></div>' +
+    '<div class="modal-f">' + (obrigatoria ? '<button class="btn ghost" data-fechar>Depois</button>' : '<button class="btn ghost" data-fechar>Cancelar</button>') + '<button class="btn primary" id="tsOk" type="button">Salvar nova senha</button></div>',
+    function (m, fechar) {
+      m.style.maxWidth = '460px';
+      setTimeout(function () { NX.$('#tsA', m).focus(); }, 50);
+      var ir = function () {
+        var a = NX.$('#tsA', m).value, n = NX.$('#tsN', m).value, e = NX.$('#tsE', m), b = NX.$('#tsOk', m);
+        if (n.length < 4) { e.textContent = 'A nova senha precisa ter pelo menos 4 caracteres.'; return; }
+        if (n !== NX.$('#tsN2', m).value) { e.textContent = 'As senhas novas não conferem.'; return; }
+        b.disabled = true; e.textContent = '';
+        NX.api('trocarSenha', { atual: a, nova: n }).then(function (r) { S.user = r.usuario; fechar(); NX.toast('Senha trocada'); })
+          .catch(function (er) { b.disabled = false; e.textContent = er.message; });
+      };
+      NX.$('#tsOk', m).onclick = ir;
+      NX.$('#tsF', m).addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); ir(); } });
+    });
 };
 
 /* ---------- correções informadas ---------- */

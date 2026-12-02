@@ -84,6 +84,9 @@ var NX_CALC = (function () {
         usarFaixas: false, faixas: [], baseExibida: 'calculo', modelo: 'regras',
         excedente: { pctMinimo: 8, zonas: [{ id: 'ruim', nome: 'Ruim', de: 0, pct: 20 }, { id: 'ok', nome: 'Ok · não ideal', de: 10, pct: 30 }, { id: 'otima', nome: 'Ótima · ideal', de: 20, pct: 40 }] },
         deslocamento: { ativo: false, ateM2: 120, custo: 600 }, bonus: { ativo: false, faixas: [] },
+        /* preços próprios do perfil (vazio = Tabela de preços geral): valor = preço inicial no orçamento (m² base), minimo = mínimo efetivo (m²) ou por unidade,
+           texto = o que a pessoa lê no lugar do valor (tabela e explicações) */
+        precos: { 'pacote-20l': { texto: 'Valor em definição pela Diretoria' }, 'licenca-treinamento': { texto: 'Valor em definição pela Diretoria' } },
         regras: [{ tipo: '*', descDe: 0, descAte: '', pct: '', base: 'liquida' }] },
       representante: { nome: 'Representante comercial', tipos: ['final', 'kit', 'estoque'], modulos: ['proposta', 'historico', 'clientes', 'comissoes', 'tabelas', 'guia', 'materiais'],
         usarFaixas: true, baseExibida: 'calculo',
@@ -92,6 +95,7 @@ var NX_CALC = (function () {
         excedente: { pctMinimo: 8, zonas: [{ id: 'ruim', nome: 'Ruim', de: 0, pct: 20 }, { id: 'ok', nome: 'Ok · não ideal', de: 10, pct: 30 }, { id: 'otima', nome: 'Ótima · ideal', de: 20, pct: 40 }] },
         /* projetos abaixo de ateM2: o custo do deslocamento da SOMMAR sai do m² efetivo quando não é cobrado no orçamento */
         deslocamento: { ativo: true, ateM2: 120, custo: 600 },
+        precos: { 'pacote-20l': { texto: 'Valor em definição pela Diretoria' }, 'licenca-treinamento': { texto: 'Valor em definição pela Diretoria' } },
         /* bônus do trimestre: m² faturados no trimestre (sem projetos subsidiados) × zona média */
         bonus: { ativo: true, faixas: [{ m2: 300, otima: 4000, ok: 2000, ruim: 800 }, { m2: 600, otima: 9000, ok: 4500, ruim: 1800 }, { m2: 1000, otima: 16000, ok: 8000, ruim: 3000 }] },
         /* por faixa de área: base = m² sugerido para ofertar; valores = m² mínimo efetivo autorizado */
@@ -110,17 +114,37 @@ var NX_CALC = (function () {
       { id: 'cartao3', nome: 'Cartão em até 3x', resumo: 'Cartão em até 3x sem juros', detalhe: 'O pagamento no cartão é feito antes, no ato da marcação do serviço, sujeito à aprovação.', formas: [{ forma: 'Cartão 3x', pct: 100 }], tipos: ['final', 'kit'] },
       { id: 'estoque6040', nome: 'Produto antecipado + aplicação 60/40', resumo: 'Produto antecipado + aplicação 60/40', detalhe: 'Produto Nanolux: 100% antecipado na confirmação do pedido (regras de importação). Aplicação e taxas: 60% no agendamento e 40% na conclusão.', formas: [{ forma: 'PIX', pct: 100 }], tipos: ['estoque'] }
     ],
-    /* espaços de materiais: a Diretoria envia um PDF para cada; categoria = sugerido para essa categoria de projeto */
-    materiaisEspacos: [
-      { id: 'institucional', nome: 'Apresentação institucional SOMMAR' },
-      { id: 'tec-residencial', nome: 'Material técnico · Residencial', categoria: 'residencial' },
-      { id: 'tec-concessionaria', nome: 'Material técnico · Concessionária' },
-      { id: 'tec-predio', nome: 'Material técnico · Prédio / condomínio', categoria: 'condominio' },
-      { id: 'tec-comercial', nome: 'Material técnico · Comercial / corporativo', categoria: 'comercial' },
-      { id: 'estoque', nome: 'Estoque aprovisionado', tipo: 'estoque' },
-      { id: 'aplicador', nome: 'Aplicador certificado e licenciamento', tipo: 'kit' },
-      { id: 'cases', nome: 'Cases e depoimentos' }
+    /* biblioteca de materiais: seções (técnicos, vídeos, para postar…) com subdivisões (espaços).
+       categoria/tipo do espaço = sugerido na proposta para essa categoria de projeto ou tipo de orçamento */
+    materiaisSecoes: [
+      { id: 'apresentacao', nome: 'Apresentações e cases' },
+      { id: 'tecnico', nome: 'Materiais técnicos' },
+      { id: 'comercial', nome: 'Modelos de venda' },
+      { id: 'videos', nome: 'Vídeos' },
+      { id: 'posts', nome: 'Para postar (redes sociais)' },
+      { id: 'faturamento', nome: 'Documentos do faturamento' }
     ],
+    materiaisEspacos: [
+      { id: 'institucional', nome: 'Apresentação institucional SOMMAR', secao: 'apresentacao' },
+      { id: 'tec-residencial', nome: 'Material técnico · Residencial', categoria: 'residencial', secao: 'tecnico' },
+      { id: 'tec-concessionaria', nome: 'Material técnico · Concessionária', secao: 'tecnico' },
+      { id: 'tec-predio', nome: 'Material técnico · Prédio / condomínio', categoria: 'condominio', secao: 'tecnico' },
+      { id: 'tec-comercial', nome: 'Material técnico · Comercial / corporativo', categoria: 'comercial', secao: 'tecnico' },
+      { id: 'estoque', nome: 'Estoque aprovisionado', tipo: 'estoque', secao: 'comercial' },
+      { id: 'aplicador', nome: 'Aplicador certificado e licenciamento', tipo: 'kit', secao: 'comercial' },
+      { id: 'cases', nome: 'Cases e depoimentos', secao: 'apresentacao' },
+      { id: 'vid-institucional', nome: 'Vídeos institucionais', secao: 'videos' },
+      { id: 'vid-aplicacao', nome: 'Aplicação e antes / depois', secao: 'videos' },
+      { id: 'vid-depoimentos', nome: 'Depoimentos de clientes', secao: 'videos' },
+      { id: 'post-feed', nome: 'Feed e carrossel', secao: 'posts' },
+      { id: 'post-stories', nome: 'Stories e reels', secao: 'posts' },
+      { id: 'post-textos', nome: 'Legendas e textos prontos', secao: 'posts' },
+      { id: 'fat-garantia', nome: 'Termo de garantia', secao: 'faturamento' },
+      { id: 'fat-cuidados', nome: 'Manual de cuidados após a aplicação', secao: 'faturamento' },
+      { id: 'fat-contrato', nome: 'Contrato e condições gerais', secao: 'faturamento' }
+    ],
+    /* dados da empresa no PDF de faturamento */
+    empresa: { razao: 'SOMMAR Soluções Sustentáveis LTDA.', cnpj: '28.222.310/0001-70', telefone: '(81) 3040-3895', email: 'contato@sommar.eco.br', site: 'www.sommar.eco.br', endereco: '' },
     modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', clientes: 'Clientes', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento', materiais: 'Marketing e materiais', notas: 'Emitir notas fiscais' }
   };
   var TIPOS = ['final', 'kit', 'estoque'];
@@ -184,7 +208,15 @@ var NX_CALC = (function () {
       c.perfis[k] = pd;
     }
     if (!(cfg.categorias && cfg.categorias.length)) c.categorias = JSON.parse(JSON.stringify(CONFIG_PADRAO.categorias));
-    c.versaoTabelas = 3;
+    /* versão 4: espaços de materiais ganham seções (técnicos, vídeos, para postar, faturamento) */
+    if (ver < 4 && cfg.materiaisEspacos) {
+      var EP = CONFIG_PADRAO.materiaisEspacos, idsE = c.materiaisEspacos.map(function (x) { return x.id; });
+      c.materiaisEspacos.forEach(function (x) { if (!x.secao) { var d = EP.filter(function (e) { return e.id === x.id; })[0]; x.secao = d ? d.secao : 'apresentacao'; } });
+      EP.forEach(function (e) { if (idsE.indexOf(e.id) < 0 && ['videos', 'posts', 'faturamento'].indexOf(e.secao) >= 0) c.materiaisEspacos.push(JSON.parse(JSON.stringify(e))); });
+    }
+    if (!(c.materiaisSecoes && c.materiaisSecoes.length)) c.materiaisSecoes = JSON.parse(JSON.stringify(CONFIG_PADRAO.materiaisSecoes));
+    c.empresa = (function () { var e = JSON.parse(JSON.stringify(CONFIG_PADRAO.empresa)), k2; for (k2 in (cfg.empresa || {})) if (cfg.empresa[k2] != null) e[k2] = cfg.empresa[k2]; return e; })();
+    c.versaoTabelas = 4;
     try { Object.defineProperty(c, '_mx', { value: true, enumerable: false }); } catch (e) {}
     c.tabelasTaxas = normTabelas(cfg);
     var atual = tabelaEm(c, hojeISO());
@@ -221,6 +253,30 @@ var NX_CALC = (function () {
     var l = (u && u.modulos && u.modulos.length) ? u.modulos : perfilDe(cfg, u).modulos;
     return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0 && (m !== 'notas' || (u && u.modulos && u.modulos.indexOf('notas') >= 0)); });
   }
+  /* produtos com os preços próprios do perfil (vazio = Tabela de preços geral) */
+  function temPrecosProprios(perfil) { var pr = (perfil && perfil.precos) || {}, k; for (k in pr) if (pr[k] && (num(pr[k].valor) > 0 || num(pr[k].minimo) > 0)) return true; return false; }
+  function produtosDoPerfil(cfg, perfil) {
+    var ps = (cfg && cfg.produtos) || {}, pr = (perfil && perfil.precos) || {}, out = {}, k;
+    for (k in ps) {
+      var o = ps[k], x = pr[k];
+      if (x && (num(x.valor) > 0 || num(x.minimo) > 0)) {
+        o = JSON.parse(JSON.stringify(o));
+        if (num(x.valor) > 0) o.valor = num(x.valor);
+        if (num(x.minimo) > 0) { if (o.contaArea) o.ref = num(x.minimo); else o.minimo = num(x.minimo); }
+      }
+      out[k] = o;
+    }
+    return out;
+  }
+  function cfgDoPerfil(cfg, perfil) {
+    if (!temPrecosProprios(perfil)) return cfg;
+    var c = {}, k; for (k in cfg) c[k] = cfg[k];
+    c.produtos = produtosDoPerfil(cfg, perfil);
+    try { Object.defineProperty(c, '_mx', { value: true, enumerable: false }); } catch (e) {}
+    return c;
+  }
+  /* o que a pessoa lê no lugar do valor de um produto (vazio = o valor) */
+  function textoPreco(perfil, k) { var x = ((perfil && perfil.precos) || {})[k]; return x && String(x.texto || '').trim() ? String(x.texto).trim() : ''; }
   /* faixa de m² mínimo pela área: a primeira faixa cujo "até" cobre a área (vazio = sem limite) */
   function faixaM2(perfil, area) {
     var fs = (perfil.faixas || []).slice().sort(function (a, b) { var x = a.ate === '' || a.ate == null ? Infinity : num(a.ate), y = b.ate === '' || b.ate == null ? Infinity : num(b.ate); return x - y; });
@@ -290,7 +346,9 @@ var NX_CALC = (function () {
      pagamentos = [{forma, valor, data}] (faturamento). Sem pagamentos, usa d.simulacao = [{forma, pct}]. */
   function analise(d, cfg, pagamentos, vend) {
     cfg = cfg && cfg._mx ? cfg : mesclar(cfg);
-    var t = totais(d, cfg), pays, tipo = tipoDe(d), tdef = cfg.tipos[tipo] || cfg.tipos.final, usaArea = tdef.usaArea !== false, perfil = perfilDe(cfg, vend);
+    var perfil = perfilDe(cfg, vend);
+    cfg = cfgDoPerfil(cfg, perfil);
+    var t = totais(d, cfg), pays, tipo = tipoDe(d), tdef = cfg.tipos[tipo] || cfg.tipos.final, usaArea = tdef.usaArea !== false;
     /* estoque antigo (antes da versão 3, por unidade, sem item de área) continua sem área */
     if (usaArea && tipo === 'estoque' && !(d.itens || []).some(function (it) { return it.contaArea; })) usaArea = false;
     var red = usaArea ? num(tdef.reducaoMinimo) : 0;
@@ -443,7 +501,7 @@ var NX_CALC = (function () {
     var soma = function (k) { return r2(itens.reduce(function (s, x) { return s + x[k]; }, 0)); };
     return { partes: itens, valor: soma('valor'), cliente: soma('cliente'), perda: soma('perda'), recebe: soma('recebe') };
   }
-  return { FORMAS: FORMAS, TIPOS: TIPOS, CONFIG_PADRAO: CONFIG_PADRAO, tipoDe: tipoDe, tiposDoProduto: tiposDoProduto, perfilDe: perfilDe, tiposPermitidos: tiposPermitidos, modulosPermitidos: modulosPermitidos,
+  return { FORMAS: FORMAS, TIPOS: TIPOS, CONFIG_PADRAO: CONFIG_PADRAO, tipoDe: tipoDe, tiposDoProduto: tiposDoProduto, perfilDe: perfilDe, produtosDoPerfil: produtosDoPerfil, cfgDoPerfil: cfgDoPerfil, textoPreco: textoPreco, tiposPermitidos: tiposPermitidos, modulosPermitidos: modulosPermitidos,
     faixaM2: faixaM2, regraComissao: regraComissao, zonaDe: zonaDe, bonusTrimestre: bonusTrimestre, trimestre: trimestre, regrasDe: regrasDe, custoForma: custoForma, simularPartes: simularPartes, num: num, r2: r2, f2s: f2s, hojeISO: hojeISO, mesclar: mesclar, tabelaEm: tabelaEm, taxa: taxa, pctComissao: pctComissao, totais: totais, analise: analise, agenda: agenda, temAjustes: temAjustes, aplicarAjustes: aplicarAjustes, formaDoTexto: formaDoTexto, ym: ym, somaMes: somaMes, parcelas: parcelas, eCartao: eCartao };
 })();
 
@@ -480,6 +538,7 @@ function nxRotear(req) {
   if (a === 'primeiroAcesso') return nxPrimeiroAcesso(req);
   if (a === 'login') return nxLogin(req);
   var u = nxAutenticar(req.token);
+  if (a === 'trocarSenha') return nxComTrava(function () { return nxTrocarSenha(u, req); });
   if (a === 'carregar') return nxCarregar(u);
   if (a === 'salvarOrcamento') return nxComTrava(function () { return nxSalvarOrcamento(u, req); });
   if (a === 'faturar') return nxComTrava(function () { return nxFaturar(u, req); });
@@ -578,7 +637,7 @@ function nxDecodificar(s) {
 }
 function nxPublico(u) {
   return { id: u.id, nome: u.nome, papel: u.papel, ativo: u.ativo, login: u.login || '', email: u.email || '', cpf: u.cpf || '', perfil: u.perfil || '',
-           modulos: u.modulos || [], tipos: u.tipos || [], comissaoPropria: !!u.comissaoPropria, comissaoRegras: u.comissaoRegras || [] };
+           modulos: u.modulos || [], tipos: u.tipos || [], comissaoPropria: !!u.comissaoPropria, comissaoRegras: u.comissaoRegras || [], senhaTemporaria: !!u.senhaTemporaria };
 }
 function nxUsuario(id, lista) { return (lista || nxLer('Usuarios')).filter(function (x) { return x.id === id; })[0] || null; }
 /* login: letras minúsculas, números, ponto, hífen e sublinhado */
@@ -609,13 +668,48 @@ function nxLogin(req) {
   var quem = String(req.login != null ? req.login : req.nome || '').trim(), senha = req.senha != null ? req.senha : req.pin;
   var cache = CacheService.getScriptCache(), chave = 'tent_' + nxNormNome(quem).slice(0, 80), tent = +(cache.get(chave) || 0);
   if (tent >= 5) throw new Error('Muitas tentativas. Aguarde 10 minutos.');
-  var n = nxNormNome(quem), u = nxLer('Usuarios').filter(function (x) { return x.ativo && ((x.login && x.login === n) || nxNormNome(x.nome) === n || (x.email && nxNormNome(x.email) === n)); })[0];
+  var n = nxNormNome(quem), us = nxLer('Usuarios').filter(function (x) { return x.ativo; });
+  var u = us.filter(function (x) { return (x.login && x.login === n) || nxNormNome(x.nome) === n || (x.email && nxNormNome(x.email) === n); })[0];
+  /* tolerante: "catarinamaia" encontra "catarina.maia" (ignora ponto, espaço, hífen), desde que só uma pessoa combine */
+  if (!u) { var cn = nxCompacto(n), cs = us.filter(function (x) { return cn && (nxCompacto(x.login) === cn || nxCompacto(x.nome) === cn); }); if (cs.length === 1) u = cs[0]; }
   if (!u || u.pinHash !== nxHashPin(u.id, senha)) {
     cache.put(chave, String(tent + 1), 600);
     throw new Error('Login ou senha incorretos.');
   }
   cache.remove(chave);
   return { ok: true, token: nxToken(u), usuario: nxPublico(u) };
+}
+
+function nxCompacto(s) { return nxNormNome(s).replace(/[^a-z0-9]/g, ''); }
+/* a própria pessoa troca a senha (precisa da senha atual) */
+function nxTrocarSenha(u, req) {
+  var eu = nxUsuario(u.id);
+  if (!eu || eu.pinHash !== nxHashPin(eu.id, req.atual)) throw new Error('A senha atual não confere.');
+  nxValidarPin(req.nova);
+  eu.pinHash = nxHashPin(eu.id, req.nova); eu.senhaTemporaria = false; eu.senhaTrocadaEm = new Date().toISOString();
+  nxGravar('Usuarios', eu);
+  return { ok: true, usuario: nxPublico(eu) };
+}
+/* RECUPERAR O ACESSO DA DIRETORIA — rode esta função no editor do Apps Script
+   (selecione "redefinirSenhaDiretoria" ao lado de "Depurar" e clique em Executar).
+   Ela cria uma senha temporária para a Diretoria (a primeira cadastrada, ou o login informado)
+   e mostra no Registro de execução. Só quem edita este projeto consegue rodar. Depois de entrar,
+   troque a senha no HUB (menu lateral → seu nome → Trocar minha senha). */
+function redefinirSenhaDiretoria(login) {
+  return nxComTrava(function () {
+    var ds = nxLer('Usuarios').filter(function (x) { return x.papel === 'diretor'; }).sort(function (a, b) { return String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')); });
+    if (typeof login === 'string' && login) { var c = nxCompacto(login); ds = ds.filter(function (x) { return nxCompacto(x.login) === c || nxCompacto(x.nome) === c; }); }
+    var u = ds[0]; if (!u) throw new Error('Nenhum usuário da Diretoria encontrado.');
+    var abc = 'abcdefghjkmnpqrstuvwxyz23456789', bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now()), t = '';
+    for (var i = 0; i < 10; i++) t += abc.charAt((bytes[i] + 256) % abc.length);
+    u.pinHash = nxHashPin(u.id, t); u.ativo = true; u.senhaTemporaria = true; if (!u.login) u.login = nxLoginDe(u.nome);
+    nxGravar('Usuarios', u);
+    CacheService.getScriptCache().removeAll(['tent_' + nxNormNome(u.login), 'tent_' + nxNormNome(u.nome), 'tent_' + nxCompacto(u.login)]);
+    Logger.log('Login: ' + u.login + '   (ou o nome: ' + u.nome + ')');
+    Logger.log('Senha temporária: ' + t);
+    Logger.log('Entre no HUB SOMMAR e troque em: menu lateral → seu nome → Trocar minha senha.');
+    return u.login;
+  });
 }
 
 /* ---------- dados ---------- */
@@ -1180,15 +1274,34 @@ function nxPastaMateriais() {
   p.setProperty('NX_PASTA_MATERIAIS', pasta.getId());
   return pasta;
 }
+/* tipos de arquivo aceitos na biblioteca (a capa precisa ser PDF) */
+var NX_MIMES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', svg: 'image/svg+xml',
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/x-m4v', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4',
+  zip: 'application/zip', rar: 'application/vnd.rar', txt: 'text/plain', csv: 'text/csv', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ai: 'application/postscript', eps: 'application/postscript', psd: 'image/vnd.adobe.photoshop', cdr: 'application/octet-stream' };
+function nxFormatoDe(ext) { var m = NX_MIMES[ext] || ''; return ext === 'pdf' ? 'pdf' : /^image\//.test(m) ? 'imagem' : /^video\//.test(m) ? 'video' : /^audio\//.test(m) ? 'audio' : 'arquivo'; }
 function nxEnviarMaterial(u, req) {
   var nome = String(req.nome || '').trim() || 'Material', tipo = req.tipo === 'capa' ? 'capa' : 'material';
-  if (!req.base64) throw new Error('Arquivo vazio.');
-  var bytes = Utilities.base64Decode(req.base64);
-  if (bytes.length < 5 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') throw new Error('O arquivo precisa ser um PDF.');
-  var arq = nxPastaMateriais().createFile(Utilities.newBlob(bytes, 'application/pdf', nome.replace(/[\\\/:*?"<>|]+/g, '-') + '.pdf'));
   var lista = nxLer('Materiais').filter(function (m) { return !m.removido; });
-  var m = { id: Utilities.getUuid(), nome: nome, tipo: tipo, espaco: tipo === 'capa' ? '' : String(req.espaco || '').slice(0, 40), ativo: true, tamanho: bytes.length, arquivo: arq.getId(), paginas: NX_CALC.num(req.paginas) || 0,
+  var m = { id: Utilities.getUuid(), nome: nome, tipo: tipo, espaco: tipo === 'capa' ? '' : String(req.espaco || '').slice(0, 40), desc: String(req.desc || '').slice(0, 300), ativo: true,
             ordem: lista.length ? Math.max.apply(null, lista.map(function (x) { return x.ordem || 0; })) + 1 : 1, criadoEm: new Date().toISOString(), por: u.nome };
+  /* link (vídeo no YouTube, pasta ou arquivo grande no Google Drive…) */
+  if (req.url) {
+    if (tipo === 'capa') throw new Error('A capa precisa ser um arquivo PDF.');
+    var url = String(req.url).trim(); if (!/^https:\/\/\S+$/i.test(url)) throw new Error('Cole um link completo, começando com https://');
+    m.formato = 'link'; m.url = url.slice(0, 600); m.tamanho = 0; m.arquivo = '';
+    nxGravar('Materiais', m);
+    return { ok: true, material: m };
+  }
+  if (!req.base64) throw new Error('Arquivo vazio.');
+  var ext = String(req.ext || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'pdf';
+  if (!NX_MIMES[ext]) throw new Error('Tipo de arquivo não aceito (.' + ext + ').');
+  if (tipo === 'capa' && ext !== 'pdf') throw new Error('A capa precisa ser um PDF.');
+  var bytes = Utilities.base64Decode(req.base64);
+  if (ext === 'pdf' && (bytes.length < 5 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF')) throw new Error('O arquivo precisa ser um PDF.');
+  var arq = nxPastaMateriais().createFile(Utilities.newBlob(bytes, NX_MIMES[ext], nome.replace(/[\\\/:*?"<>|]+/g, '-') + '.' + ext));
+  m.formato = nxFormatoDe(ext); m.ext = ext; m.mime = NX_MIMES[ext]; m.tamanho = bytes.length; m.arquivo = arq.getId(); m.paginas = ext === 'pdf' ? (NX_CALC.num(req.paginas) || 0) : 0;
   nxGravar('Materiais', m);
   return { ok: true, material: m };
 }
@@ -1197,13 +1310,15 @@ function nxSalvarMaterial(req) {
   if (!m) throw new Error('Material não encontrado.');
   if (req.remover) {
     m.removido = true; m.ativo = false;
-    try { DriveApp.getFileById(m.arquivo).setTrashed(true); } catch (e) {}
+    if (m.arquivo) try { DriveApp.getFileById(m.arquivo).setTrashed(true); } catch (e) {}
   } else {
     if (req.nome != null) m.nome = String(req.nome).trim() || m.nome;
     if (req.tipo) m.tipo = req.tipo === 'capa' ? 'capa' : 'material';
     if (req.ativo != null) m.ativo = !!req.ativo;
     if (req.espaco != null) m.espaco = String(req.espaco).slice(0, 40);
     if (req.ordem != null) m.ordem = NX_CALC.num(req.ordem);
+    if (req.desc != null) m.desc = String(req.desc).slice(0, 300);
+    if (req.url != null && m.formato === 'link') { var url = String(req.url).trim(); if (!/^https:\/\/\S+$/i.test(url)) throw new Error('Cole um link completo, começando com https://'); m.url = url.slice(0, 600); }
   }
   nxGravar('Materiais', m);
   return { ok: true, material: m };
@@ -1211,6 +1326,7 @@ function nxSalvarMaterial(req) {
 function nxBaixarMaterial(req) {
   var m = nxLer('Materiais').filter(function (x) { return x.id === req.id && !x.removido; })[0];
   if (!m) throw new Error('Material não encontrado.');
+  if (m.formato === 'link') return { ok: true, id: m.id, nome: m.nome, url: m.url };
   var bytes = DriveApp.getFileById(m.arquivo).getBlob().getBytes();
-  return { ok: true, id: m.id, nome: m.nome, base64: Utilities.base64Encode(bytes) };
+  return { ok: true, id: m.id, nome: m.nome, ext: m.ext || 'pdf', mime: m.mime || 'application/pdf', base64: Utilities.base64Encode(bytes) };
 }

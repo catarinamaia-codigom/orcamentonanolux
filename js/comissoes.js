@@ -88,7 +88,7 @@ NX.paginas.comissoes = function (view) {
   $$('.filters input, .filters select', view).forEach(function (el) { el.addEventListener('input', function () { if (el.type === 'date') { F.per = ''; $$('#cper button').forEach(function (b) { b.classList.remove('on'); }); } upd(); }); });
   $('#cper').addEventListener('click', function (e) { var b = e.target.closest('[data-per]'); if (!b) return; F.per = b.dataset.per; var p = NX.periodo(F.per); $('#cde').value = p[0]; $('#cate').value = p[1]; $$('#cper button').forEach(function (x) { x.classList.toggle('on', x === b); }); upd(); });
   $('#cRec').onclick = function () { var b = this; b.disabled = true; NX.recarregar().then(function () { b.disabled = false; corpo(); NX.toast('Dados atualizados'); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
-  view.addEventListener('click', function (e) { var t = e.target.closest('[data-tri]'); if (t) { TRI = t.dataset.tri; corpo(); return; } var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); var c = e.target.closest('[data-altfat]'); if (c) NX.alterarFaturamento(c.dataset.altfat); var d = e.target.closest('[data-delfat]'); if (d) NX.excluirFaturamento(d.dataset.delfat); });
+  view.firstElementChild.addEventListener('click', function (e) { var t = e.target.closest('[data-tri]'); if (t) { TRI = t.dataset.tri; corpo(); return; } var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); var c = e.target.closest('[data-altfat]'); if (c) NX.alterarFaturamento(c.dataset.altfat); var d = e.target.closest('[data-delfat]'); if (d) NX.excluirFaturamento(d.dataset.delfat); });
   corpo();
 };
 

@@ -8,7 +8,8 @@ var CONTRATO = 'https://www.sommar.eco.br/contratonanolux';
 function whats() { return NX.digitos(S.cfg.whatsapp) || '558130403895'; }
 function T() { var t = (S.cfg && S.cfg.textos) || {}, d = C.CONFIG_PADRAO.textos, o = {}, k; for (k in d) o[k] = t[k] != null ? t[k] : d[k]; return o; }
 
-function PRESETS() { return S.cfg.produtos || C.CONFIG_PADRAO.produtos; }
+/* produtos com os preços do perfil de quem vende (ex.: vendedor começa o m² em 440, representante em outro valor) */
+function PRESETS() { return S.cfg.produtos ? C.produtosDoPerfil(S.cfg, NX.perfil(vendAtual())) : C.CONFIG_PADRAO.produtos; }
 function TIPO(t) { var ts = S.cfg.tipos || C.CONFIG_PADRAO.tipos; return ts[t || (state && state.tipo) || 'final'] || ts.final; }
 /* textos padrão do tipo de orçamento (os do tipo valem por cima dos gerais) */
 function TT(tipo) { var o = T(), x = TIPO(tipo).textos || {}, k; for (k in x) if (x[k] != null && String(x[k]).trim()) o[k] = x[k]; return o; }
@@ -135,7 +136,7 @@ function rotPrazo() { return String(TIPO().rotuloPrazo || 'Prazo').toUpperCase()
 function rotArea(c) { return TIPO().usaArea !== false ? { l: 'ÁREA TOTAL', v: f2(c.area) + ' m²', k: 'ÁREA' } : { l: 'ITENS', v: c.qtdItens + (c.qtdItens === 1 ? ' item' : ' itens'), k: 'ITENS' }; }
 function calc() {
   var linhas = state.itens.map(function (it) { var q = num(it.qtd), v = num(it.valor); return { it: it, q: q, v: v, sub: Math.round(q * v * 100) / 100 }; });
-  var t = C.totais(state, S.cfg);
+  var t = C.totais(state, C.cfgDoPerfil(S.cfg, NX.perfil(vendAtual())));
   var em = NX.parseISO(state.emissao) || new Date(), vd = Math.max(0, Math.round(num(state.validadeDias)));
   var val = new Date(em.getFullYear(), em.getMonth(), em.getDate() + vd);
   var qtdItens = linhas.reduce(function (s, l) { return s + (l.q > 0 ? l.q : 0); }, 0);
@@ -323,7 +324,9 @@ function agendar(semCalc) { if (meta) { meta.sujo = true; if (salvando) meta.suj
 
 /* ---------- página ---------- */
 var IC_DL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>';
-function temMateriais() { return (S.materiais || []).some(function (m) { return m.ativo !== false; }); }
+/* só PDFs entram no PDF completo (vídeos, imagens e links ficam em Marketing e materiais) */
+function matsPdf() { return (S.materiais || []).filter(function (m) { return m.ativo !== false && NX.matEhPdf(m); }); }
+function temMateriais() { return matsPdf().length > 0; }
 NX.paginas.proposta = function (view) {
   if (!state) carregarLocal();
   view.innerHTML = '<div class="page">' +
@@ -1047,7 +1050,7 @@ function bytesMaterial(id) {
   return NX.api('baixarMaterial', { id: id }).then(function (r) { matCache[id] = b64bytes(r.base64); return matCache[id]; });
 }
 function selecionados() {
-  var ms = (S.materiais || []).filter(function (m) { return m.ativo !== false; }), ids = ms.map(function (m) { return m.id; });
+  var ms = matsPdf(), ids = ms.map(function (m) { return m.id; });
   var capa = state.capaId && ids.indexOf(state.capaId) >= 0 ? state.capaId : '';
   var mats = ms.filter(function (m) { return m.id !== capa && (state.materiaisSel || []).indexOf(m.id) >= 0; }).map(function (m) { return m.id; });
   return (capa ? [capa] : []).concat(mats);
@@ -1119,7 +1122,7 @@ P.anexarPaginas = anexarPaginas;
 /* quadro "PDF completo": capa + materiais */
 function renderMateriais() {
   var box = $('#matBox'); if (!box) return;
-  var ms = (S.materiais || []).filter(function (m) { return m.ativo !== false; }), capas = ms.filter(function (m) { return m.tipo === 'capa'; }), mats = ms.filter(function (m) { return m.tipo !== 'capa'; });
+  var ms = matsPdf(), capas = ms.filter(function (m) { return m.tipo === 'capa'; }), mats = ms.filter(function (m) { return m.tipo !== 'capa'; });
   var sel = state.materiaisSel || [], tam = function (m) { return m.tamanho ? (m.tamanho > 1048576 ? NX.f2(m.tamanho / 1048576) + ' MB' : Math.max(1, Math.round(m.tamanho / 1024)) + ' KB') : ''; };
   box.innerHTML = '<label class="f">Capa<select id="capaSel"><option value="">Sem capa</option>' + capas.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === state.capaId ? ' selected' : '') + '>' + esc(m.nome) + '</option>'; }).join('') + '</select></label>' +
     '<div class="f" style="margin-top:12px">Materiais <span class="hint">(escolha a opção de cada espaço; entram na ordem definida pela Diretoria)</span></div>' +

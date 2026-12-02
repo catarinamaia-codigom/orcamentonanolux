@@ -185,7 +185,7 @@ function faturados(view) {
   $('#hAbas').addEventListener('click', function (e) { var b = e.target.closest('[data-aba]'); if (!b) return; aba = b.dataset.aba; NX.paginas.historico(view); });
   $('#ffNf').addEventListener('click', function (e) { var b = e.target.closest('[data-nf-f]'); if (!b) return; FF.nf = b.dataset.nfF; faturados(view); });
   $('#ffQ').oninput = function () { FF.q = this.value; tabelaFat(); };
-  $('#ffTab').addEventListener('click', function (e) { var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); });
+  $('#ffTab').addEventListener('click', function (e) { var b = e.target.closest('[data-verfat]'); if (b) NX.verFaturamento(b.dataset.verfat); var p = e.target.closest('[data-pdffat]'); if (p) NX.pdfFaturamento(p.dataset.pdffat, NX.anexosFatPadrao()); });
   tabelaFat();
 }
 function tabelaFat() {
@@ -202,7 +202,7 @@ function tabelaFat() {
       '<td class="nowrap">' + esc(f.numero || '') + '</td>' + (dir ? '<td>' + esc(f.vendedor || '') + '</td>' : '') + '<td class="right nowrap">' + brl(f.valorFinal) + '</td>' +
       '<td style="font-size:12.5px">' + (f.pagamentos || []).map(function (p) { return esc(p.forma); }).join(' + ') + '</td>' +
       '<td><span class="tag ' + st.cls + '">' + esc(st.t) + '</span>' + (f.nf && f.nf.status !== 'emitida' && f.nf.prazo ? '<div class="muted" style="font-size:12px">prazo ' + NX.dataBR(f.nf.prazo) + '</div>' : '') + '</td>' +
-      '<td class="nowrap"><span class="acts">' + NX.botoesNF(f) + '<button class="btn tiny ghost" type="button" data-verfat="' + f.id + '">Ver faturamento</button></span></td></tr>';
+      '<td class="nowrap"><span class="acts">' + NX.botoesNF(f) + '<button class="btn tiny ghost" type="button" data-pdffat="' + f.id + '" title="PDF de faturamento (A4) com os documentos do faturamento anexados">PDF</button><button class="btn tiny ghost" type="button" data-verfat="' + f.id + '">Ver faturamento</button></span></td></tr>';
   }).join('') + '</tbody></table>' : '<p class="muted" style="padding:18px;margin:0">Nenhum projeto faturado neste filtro.</p>';
 }
 
@@ -262,7 +262,7 @@ function modalPagamentos(op) {
       '<label class="f" style="margin-top:12px">Observações do faturamento <span class="hint">(opcional)</span><textarea id="fObs" rows="2">' + esc(op.obs || '') + '</textarea></label>' +
     '</div><div><div class="wa-box"><div class="hd"><b>Para facilitar colocar no Grupo de Pagamentos</b>, copie e cole cada item separadamente e sem assinatura do WhatsApp:</div><div class="copy-list" id="fWa"></div>' +
       '<button class="btn tiny ghost" id="fWaAll" type="button" style="margin-top:10px">Copiar tudo de uma vez</button></div>' +
-      '<div class="cbox" style="margin-top:12px"><h3>PDF de faturamento</h3><p class="muted" style="margin:0;font-size:12.5px">O modelo do PDF de faturamento será adicionado em breve.</p></div></div></div></div>' +
+      '<div class="cbox" style="margin-top:12px"><h3>PDF de faturamento</h3><p class="muted" style="margin:0;font-size:12.5px">Depois de confirmar, a janela do faturamento abre com o botão <b>Baixar PDF de faturamento</b> (A4, no formato de nota), onde você escolhe os anexos.</p></div></div></div></div>' +
     '<div class="modal-f"><span class="err" id="fErr" style="margin-right:auto;align-self:center"></span><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="fOk">' + op.botao + '</button></div>',
     function (m, fechar) {
       var aj = { areaQtd: '', areaValor: '', areaRef: '', descExtra: '', obsInterna: '' }, alvo = o.valorFinal;
@@ -412,13 +412,18 @@ NX.verFaturamento = function (fid) {
     '</div><div><div class="wa-box"><div class="hd"><b>Para facilitar colocar no Grupo de Pagamentos</b>, copie e cole cada item separadamente e sem assinatura do WhatsApp:</div><div class="copy-list">' +
       itens.map(function (it, i) { return '<div class="copy-row"><div class="t"><small>' + esc(it[0]) + '</small><span>' + esc(it[1] || '—') + '</span></div><button type="button" data-cp="' + i + '">Copiar</button></div>'; }).join('') +
       '</div><button class="btn tiny ghost" data-all type="button" style="margin-top:10px">Copiar tudo de uma vez</button></div>' +
-      '<div class="cbox" style="margin-top:12px"><h3>PDF de faturamento</h3><button class="btn ghost small" disabled title="O modelo será adicionado em breve">Baixar PDF de faturamento · em breve</button></div></div></div></div>' +
+      '<div class="cbox fat-pdf" style="margin-top:12px"><h3>PDF de faturamento <span class="tag valido">A4 · formato de nota</span></h3>' +
+        '<p class="muted" style="margin:-4px 0 10px;font-size:12.5px">Cliente, itens, valores, pagamentos e informações complementares. Marque o que vai anexado depois das páginas do faturamento:</p>' +
+        '<div class="anx-list" id="vAnx">' + NX.anexosFatHTML(NX.anexosFatPadrao()) + '</div>' +
+        '<label class="f" style="margin-top:10px">Anexar PDF do computador <span class="hint">(só neste arquivo, não vai para a biblioteca)</span><input type="file" id="vAnxArq" accept="application/pdf,.pdf" multiple></label>' +
+        '<button class="btn primary small" id="vPdf" type="button" style="margin-top:10px">Baixar PDF de faturamento</button></div></div></div></div>' +
     '<div class="modal-f"><button class="btn danger" id="vDel" type="button" style="margin-right:auto">Excluir faturamento</button><button class="btn ghost" id="vAlt" type="button">Alterar faturamento</button><button class="btn primary" data-fechar>Fechar</button></div>',
     function (m, fechar) {
       m.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return;
         if (b.dataset.cp != null) NX.copiar(String(itens[+b.dataset.cp][1] || ''), b);
         else if (b.hasAttribute('data-all')) NX.copiar(itens.map(function (it) { return it[1]; }).join('\n'), b);
+        else if (b.id === 'vPdf') NX.pdfFaturamento(fid, $$('#vAnx [data-anx]', m).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.anx; }), Array.prototype.slice.call($('#vAnxArq', m).files || []));
         else if (b.id === 'vAlt') { fechar(); NX.alterarFaturamento(fid); }
         else if (b.id === 'vDel') { fechar(); NX.excluirFaturamento(fid); }
       });

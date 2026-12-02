@@ -42,7 +42,7 @@ NX.paginas.hub = function (root) {
   ].concat(NX.blocosHubExtras ? NX.blocosHubExtras() : []).filter(function (b) { return b.breve || b.ok; });
   root.innerHTML = (S.demo ? '<div class="demo-band">Modo demonstração — os dados ficam só neste navegador.</div>' : '') +
     '<div class="hub">' +
-      '<header class="hub-top">' + NX.logoHub('HUB') + '<div class="hub-user"><span id="hubAlertas"></span><span class="hub-who"><b>' + esc(u.nome) + '</b><small>' + esc(NX.papelRotulo(u)) + '</small></span>' +
+      '<header class="hub-top">' + NX.logoHub('HUB') + '<div class="hub-user"><span id="hubAlertas"></span><button type="button" class="hub-who" id="hubEu" title="Trocar minha senha"><b>' + esc(u.nome) + '</b><small>' + esc(NX.papelRotulo(u)) + ' · trocar senha</small></button>' +
         '<button class="hub-sair" id="hubSair" type="button" title="Sair">Sair</button></div></header>' +
       '<main class="hub-main"><div class="hub-eyebrow"><i></i>HUB SOMMAR · Plataforma interna</div>' +
         '<h1>Olá, ' + esc(prim) + '.<br><span class="grad">Para onde vamos hoje?</span></h1>' +
@@ -54,41 +54,9 @@ NX.paginas.hub = function (root) {
       '<footer class="hub-foot">SOMMAR Soluções Sustentáveis · Nanotecnologia · Exclusividade SOMMAR</footer>' +
     '</div>';
   $('#hubSair').onclick = NX.pedirSair;
+  $('#hubEu').onclick = function () { NX.trocarSenha(false); };
   if (NX.atualizarBarra) NX.atualizarBarra();
   if (NX.aoMontarHub) NX.aoMontarHub(root);
 };
 
-/* ---------- Marketing e materiais ---------- */
-function tamTxt(b) { return b > 1048576 ? NX.f2(b / 1048576) + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB'; }
-NX.paginas.materiais = function (view) {
-  if (!NX.pode('materiais')) return NX.ir('inicio');
-  var ms = (S.materiais || []).filter(function (m) { return m.ativo !== false; }).sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
-  var mats = ms.filter(function (m) { return m.tipo !== 'capa'; }), capas = ms.filter(function (m) { return m.tipo === 'capa'; });
-  var card = function (m) {
-    return '<div class="mat-card"><div class="mc-ic">PDF</div><div class="mc-t"><b>' + esc(m.nome) + '</b><small>' + (m.paginas ? m.paginas + ' página' + (m.paginas === 1 ? '' : 's') + ' · ' : '') + tamTxt(m.tamanho) + '</small></div>' +
-      '<button class="btn tiny ghost" type="button" data-baixar="' + esc(m.id) + '">Baixar</button></div>';
-  };
-  /* espaços (Material técnico residencial, concessionária, prédio…): vazios aparecem como "em breve" */
-  var esps = (S.cfg.materiaisEspacos || []), ids = esps.map(function (x) { return x.id; });
-  var grupos = esps.map(function (x) {
-    var l = mats.filter(function (m) { return m.espaco === x.id; });
-    return '<div class="esp-g' + (l.length ? '' : ' vazio') + '"><h3>' + esc(x.nome) + (l.length ? '' : ' <span class="tag breve">em breve</span>') + '</h3>' + (l.length ? '<div class="mat-grid">' + l.map(card).join('') + '</div>' : '') + '</div>';
-  }).join('');
-  var soltos = mats.filter(function (m) { return !m.espaco || ids.indexOf(m.espaco) < 0; });
-  view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Marketing e materiais</h1><div class="sub">PDFs para baixar e enviar ao cliente. Os mesmos materiais podem entrar no “PDF completo” da proposta.</div></div>' +
-      '<div class="actions"><a class="btn ghost" href="#/hub">' + NX.IC.hub + ' HUB SOMMAR</a>' + (NX.eDiretor() ? '<a class="btn ghost" href="#/diretoria">Gerenciar materiais</a>' : '') + '</div></div>' +
-    (esps.length ? '<div class="card"><h2>Materiais</h2><div class="esp-grupos">' + grupos + '</div></div>' : '') +
-    (soltos.length ? '<div class="card"><h2>' + (esps.length ? 'Outros materiais' : 'Materiais') + '</h2><div class="mat-grid">' + soltos.map(card).join('') + '</div></div>' : (!esps.length ? '<div class="card"><p class="muted" style="margin:0">Nenhum material publicado ainda.' + (NX.eDiretor() ? ' Envie os PDFs em Painel da Diretoria → Materiais em PDF.' : '') + '</p></div>' : '')) +
-    (capas.length ? '<details class="card fold" data-fold="capas"><summary><h2>Capas <span class="opt">usadas no PDF completo da proposta</span></h2></summary><div class="fold-b"><div class="mat-grid">' + capas.map(card).join('') + '</div></div></details>' : '') +
-    '<div class="card soon-card"><h2>Treinamentos e fornecedores validados</h2><p class="muted" style="margin:0">Treinamento comercial e técnico (vídeos, materiais e provas) e a lista de fornecedores validados para reposição — em breve.</p></div></div>';
-  NX.dobras(view, 'materiais');
-  view.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-baixar]'); if (!b) return;
-    var t = b.textContent; b.disabled = true; b.textContent = 'Baixando…';
-    NX.api('baixarMaterial', { id: b.dataset.baixar }).then(function (r) {
-      var bin = atob(r.base64), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-      NX.baixarArquivo(u8, r.nome + '.pdf', 'application/pdf'); b.disabled = false; b.textContent = t;
-    }).catch(function (er) { b.disabled = false; b.textContent = t; NX.toast(er.message, true); });
-  });
-};
 })();

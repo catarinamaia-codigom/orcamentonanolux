@@ -74,7 +74,8 @@
   };
   g.PropertiesService = { getScriptProperties: function () { return { getProperty: function (k) { return db.props[k] || null; }, setProperty: function (k, v) { db.props[k] = v; persistir(); } }; } };
   var cache = {};
-  g.CacheService = { getScriptCache: function () { return { get: function (k) { return cache[k] || null; }, put: function (k, v) { cache[k] = v; }, remove: function (k) { delete cache[k]; } }; } };
+  g.CacheService = { getScriptCache: function () { return { get: function (k) { return cache[k] || null; }, put: function (k, v) { cache[k] = v; }, remove: function (k) { delete cache[k]; }, removeAll: function (ks) { (ks || []).forEach(function (k) { delete cache[k]; }); } }; } };
+  g.Logger = g.Logger || { log: function () { (g.NX_LOG = g.NX_LOG || []).push([].slice.call(arguments).join(' ')); } };
   g.LockService = { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } };
   g.Utilities = {
     DigestAlgorithm: { SHA_256: 'SHA_256' },

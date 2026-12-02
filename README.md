@@ -4,8 +4,9 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 
 ## Páginas
 
-- **HUB SOMMAR** (primeira tela depois do login, com a identidade do site sommar.eco.br): blocos para a Plataforma de orçamentos, Marketing e materiais, Atividades e solicitações, Treinamento comercial, Treinamento técnico e Fornecedores validados (em breve). O menu lateral tem o atalho “HUB SOMMAR” para voltar.
-- **Marketing e materiais**: os PDFs da biblioteca (Diretoria → Materiais em PDF) para baixar e enviar ao cliente, organizados por **espaços** (Apresentação institucional, Material técnico · Residencial, Concessionária, Prédio / condomínio, Comercial, Estoque aprovisionado, Aplicador certificado, Cases). Espaços ainda sem PDF aparecem como “em breve”.
+- **HUB SOMMAR** (primeira tela depois do login, com a identidade do site sommar.eco.br): blocos para a Plataforma de orçamentos, Marketing e materiais, Atividades e solicitações, Treinamento comercial, Treinamento técnico e Fornecedores validados (em breve). Clicar no nome (no HUB ou no rodapé do menu) abre **Trocar minha senha**.
+- **Menu lateral por setor**: o botão **Início · HUB SOMMAR** no topo e os setores Comercial, Faturamento e comissões, Tabelas e treinamento, Marketing, Demandas e gestão, Diretoria e Links. Cada setor recolhe e abre (e o navegador lembra); o setor da página aberta sempre fica aberto. Há os botões “Abrir todos” e “Recolher todos”.
+- **Marketing e materiais**: a biblioteca (Diretoria → Materiais) organizada em **seções com subdivisões**: Apresentações e cases, Materiais técnicos (Residencial, Concessionária, Prédio, Comercial), Modelos de venda, **Vídeos**, **Para postar** (feed, stories, legendas) e **Documentos do faturamento** (garantia, cuidados, contrato). Aceita PDF, imagens, vídeos, áudio, documentos e ZIP (até ~25 MB) e **links** (YouTube, Google Drive) para vídeos grandes. Filtro por seção; vendedores e representantes clicam para baixar (ou abrir o link). Subdivisões vazias aparecem como “em breve”.
 - **Notas fiscais**: no Histórico, a aba **Faturados** mostra os projetos faturados e a nota de cada um. O vendedor clica em **Solicitar NF** (prazo: até o último dia do mês do faturamento). Quem emite (Diretoria ou quem tiver o acesso “Emitir notas fiscais”) vê a fila na página **Notas fiscais**, com os dados do cliente, o botão para o emissor de NFS-e (gov.br) e o campo para anexar o PDF e o número da nota; depois, o vendedor baixa o PDF. O gestor vê avisos enquanto houver notas pendentes; o vendedor recebe aviso a partir da véspera do prazo, com o botão **Cobrar gestor no WhatsApp** (link do grupo em Diretoria → Links). Os PDFs ficam na pasta “Nanolux · Notas fiscais” do Google Drive.
 - **Clientes**: cadastro com telefone, e-mail, CPF/CNPJ, contato e endereço; quantos orçamentos cada cliente recebeu, quais foram faturados, valor e área. Ao salvar um orçamento, o cliente é ligado (ou cadastrado) sozinho pelo nome + telefone. A Diretoria pode importar os clientes que só existem no histórico.
 
@@ -39,6 +40,7 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Nova versão** cria a próxima versão (V02, V03…) a partir da linha escolhida; as outras continuam valendo. **Duplicar** cria um orçamento novo a partir da linha. Quando uma versão é faturada, as outras do mesmo cliente não podem mais ser faturadas.
   - **Excluir orçamento** (✕ na linha ou na barra da proposta): tira o orçamento do histórico. O motivo é obrigatório, escolhido entre as opções da Diretoria ou "Outro". Orçamentos faturados só podem ser excluídos depois de excluir o faturamento.
   - A tag **possível duplicado** marca registros com o mesmo número e versão; o filtro de situação tem a opção "Possíveis duplicados".
+  - **PDF de faturamento** (na janela do faturamento ou no botão PDF da aba Faturados): A4 no formato de uma nota — canhoto de recebimento, emitente (dados da SOMMAR), tomador (dados do cadastro do cliente), discriminação dos itens (no estoque aprovisionado, produto antecipado e aplicação separados), totais, condições de pagamento e informações complementares (orçamento, ajustes, observações, situação da nota fiscal). Os PDFs da seção “Documentos do faturamento” já vêm marcados como anexos; dá para marcar outros da biblioteca e anexar PDFs do computador. Os anexos saem em A4. O documento avisa que não substitui a NFS-e.
   - **Faturar** pede as formas de pagamento (obrigatórias, cada uma com valor e data), recalcula a comissão, comemora a venda com uma animação diferente a cada vez e gera o texto para copiar no Grupo de Pagamentos do WhatsApp.
   - **Ajustes no faturamento:** área a mais e desconto a mais, com observação interna obrigatória. O orçamento é atualizado junto, inclusive as formas de pagamento reais.
   - **Alterar faturamento** exige um motivo e guarda o histórico (antes e depois). O orçamento também é atualizado.
@@ -53,7 +55,8 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 - **Tabelas e comissões**: a Diretoria edita; vendedores e representantes veem só o que vale para eles.
   - Tipos de orçamento (nome, descrição, rótulo do prazo e textos padrão de kit e estoque).
   - Tabela de preços por tipo: preço padrão, Ref. m² (cliente final) e preço mínimo por unidade (kit e estoque).
-  - Por perfil (Vendedor(a) SOMMAR, Representante comercial): **m² base e, ao lado, m² mínimo efetivo autorizado por faixa de área** e categoria de projeto, e o **modelo de comissão**: regras por tipo e desconto ou **% sobre o mínimo + % sobre o excedente por zona** (com o deslocamento de projetos pequenos e o **bônus do trimestre** por m² faturados × zona média). Há um simulador e a prévia “O que a pessoa lê”.
+  - **Abas**: uma aba por perfil (Vendedor(a) SOMMAR, Representante comercial) e a aba **Geral** (tipos, tabela de preços geral, taxas e custos fixos). Na aba do perfil: **Preços deste perfil** (preço inicial com que o item entra no orçamento — ex.: vendedor começa o m² em 440 —, mínimo próprio e **o que a pessoa lê** no lugar do valor, como “Valor em definição pela Diretoria” no pacote de 20 L e na capacitação), com o resumo “o orçamento começa com”. Em branco = vale a aba Geral.
+  - Por perfil: **m² base e, ao lado, m² mínimo efetivo autorizado por faixa de área** e categoria de projeto, e o **modelo de comissão**: regras por tipo e desconto ou **% sobre o mínimo + % sobre o excedente por zona** (com o deslocamento de projetos pequenos e o **bônus do trimestre** por m² faturados × zona média). Há um simulador e a prévia “O que a pessoa lê”.
   - Produtos com **função** no cálculo: produto antecipado (estoque), deslocamento, repasse sem comissão, kit inicial obrigatório e Nanolux que exige o kit; rendimento em m² por unidade.
   - Vendedores e representantes leem, na mesma página, as explicações com os números da tabela deles: como a comissão é calculada (base justa, zonas e exemplo), deslocamento, projetos abaixo do mínimo, parcerias (a divisão sai da comissão de quem vendeu), bônus do trimestre, estoque aprovisionado, venda para aplicador certificado (treinamento online + presencial, pacote de 20 L, capacitação de R$ 28.000 com 2 L, kit inicial obrigatório) e condições de pagamento.
   - **% que a pessoa vê**: a mesma do cálculo ou convertida para outra base (ex.: 4% do valor final aparece como ~5% da base líquida). O valor em R$ é sempre o real; a Diretoria sempre vê a % do cálculo.
@@ -71,8 +74,9 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - **Textos padrão da proposta** (apresentação, observações, pagamento, prazo, execução, turnos, informações da pág. 2) e os exemplos dos campos vazios.
   - **Motivos de exclusão de orçamento** (um por linha).
   - Links do Asana e do WhatsApp.
+  - **Dados da empresa** (razão social, CNPJ, telefone, e-mail, site e endereço) que aparecem como emitente no PDF de faturamento.
   - **Condições de pagamento prontas** (nome do botão, resumo e detalhe no PDF, tipos em que aparecem).
-  - **Materiais em PDF**: espaços de materiais (nome e “sugerido para” uma categoria de projeto, com o botão Enviar PDF em cada um) e envio de capas e materiais (até ~25 MB cada). No PDF completo, todas as páginas saem no tamanho do orçamento (páginas A4, retrato ou giradas são reduzidas e centralizadas, sem cortar). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
+  - **Materiais (biblioteca)**: seções e subdivisões (nome, “sugerido para” uma categoria de projeto e o botão Enviar em cada uma), envio de arquivos de vários tipos, links e capas (até ~25 MB cada), com descrição opcional. Só os PDFs entram no PDF completo da proposta e no PDF de faturamento. No PDF completo, todas as páginas saem no tamanho do orçamento (páginas A4, retrato ou giradas são reduzidas e centralizadas, sem cortar). Os arquivos ficam na pasta "Nanolux · Materiais em PDF" do Google Drive. Dá para renomear, mudar a ordem, desativar, ver e remover.
   - **Solicitações Sistema SOMMAR**: correções e ideias enviadas pelo menu lateral (para todos os usuários), com prioridade. Ao concluir, dá para escrever uma resposta para quem pediu; a pessoa vê a resposta em "Minhas solicitações" e recebe um alerta.
 - **Atividades e BSC** (bloco "Atividades e solicitações" no HUB):
   - Qualquer pessoa pede uma atividade a um gestor (vendedores e representantes pedem à Diretoria): título, descrição, link, anexo, prazo, prioridade e perspectiva do **Balanced Scorecard** (Financeiro, Vendas, Atração, Entrega, Liderança).
@@ -100,16 +104,16 @@ Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implanta�
 
 ## Segurança
 
-O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valendo como senha). A senha é guardada com hash e sal, e a sessão usa um token assinado com validade de 30 dias. Depois de 5 tentativas erradas, o login fica bloqueado por 10 minutos. O servidor confere quem é cada usuário: vendedores e representantes só recebem os próprios orçamentos e faturamentos, o servidor recusa tipos de orçamento não liberados para a pessoa, e só a Diretoria altera configurações e usuários.
+O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valendo como senha); ponto, espaço e hífen não importam (catarinamaia = catarina.maia), desde que só uma pessoa combine. Cada pessoa troca a própria senha em **Trocar minha senha**. **Esqueceu a senha da Diretoria?** No editor do Apps Script, escolha a função `redefinirSenhaDiretoria` e clique em Executar: o Registro de execução mostra o login e uma senha temporária; ao entrar, o sistema pede uma senha nova. A senha é guardada com hash e sal, e a sessão usa um token assinado com validade de 30 dias. Depois de 5 tentativas erradas, o login fica bloqueado por 10 minutos. O servidor confere quem é cada usuário: vendedores e representantes só recebem os próprios orçamentos e faturamentos, o servidor recusa tipos de orçamento não liberados para a pessoa, e só a Diretoria altera configurações e usuários.
 
 ## Ideias para depois
 
 - **Atualizar Asana**: enviar os valores do orçamento para o cliente no Asana (o botão já aparece no menu como "em breve").
-- **PDF de faturamento**: aguardando o modelo.
 
 ## Arquivos
 
 - `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js`, `tabelas.js` (Tabelas e comissões e o guia) e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
+- `materiais.js` (biblioteca e página Marketing e materiais) e `faturamento-pdf.js` (PDF de faturamento A4)
 - `backend/Codigo.js`: o servidor do Apps Script, que também traz os cálculos de comissão e m² usados pelo site
 - `dev/gas-mock.js`: simulação da planilha para o modo demonstração
 - `assets.js`: logos, QR Code e fonte embutidos

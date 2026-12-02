@@ -44,7 +44,8 @@ a.hub-card:hover{transform:translateY(-3px);border-color:rgba(105,200,103,.5);bo
 .gate-card .btn.primary{background:var(--hub-grad);color:var(--hub-bg);border:0;font-family:Montserrat,sans-serif}
 /* volta ao HUB no menu */
 .side a.brandbox{text-decoration:none;color:inherit}
-.nav-a.hub-link{margin-bottom:6px}
+.nav-a.hub-link{margin-bottom:6px;background:#13262d;border:1px solid #22383f}
+.nav-a.hub-link:hover{background:var(--side-2)}
 /* autocompletar do cliente */
 .ac-wrap{position:relative}
 .ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 36px rgba(17,23,25,.14);overflow:hidden;max-height:320px;overflow-y:auto}
@@ -154,3 +155,17 @@ body.tem-barra .preview-col{top:calc(16px + var(--barra));max-height:calc(100vh 
 .sol-card:hover{border-color:var(--teal);background:#f4fbfd}
 .sol-card b{font-size:14.5px}.sol-card span{font-size:12.5px;color:var(--muted);line-height:1.4}
 .corr .resp{font-size:12.5px;background:#eef9f1;border-radius:8px;padding:7px 9px;margin:6px 0 8px}
+
+button.hub-who{background:none;border:0;cursor:pointer;font:inherit;color:inherit;padding:4px 6px;border-radius:8px}
+button.hub-who:hover{background:rgba(255,255,255,.08)}
+
+/* Marketing e materiais: formatos e filtro por seção */
+.mat-card .mc-d{font-size:12.5px;color:var(--ink2);line-height:1.35;margin:1px 0}
+.mat-card.f-video .mc-ic{background:linear-gradient(135deg,#7a4fd6,#d6457f)}
+.mat-card.f-imagem .mc-ic{background:linear-gradient(135deg,#f0a030,#e0602a)}
+.mat-card.f-link .mc-ic{background:linear-gradient(135deg,#2f6fd6,#18a0c4)}
+.mat-card.f-arquivo .mc-ic,.mat-card.f-audio .mc-ic{background:#56646a;font-size:11px}
+.mat-filtro{margin:0 0 14px;flex-wrap:wrap}
+.mat-filtro .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(0,0,0,.08);font-size:11px;margin-left:4px}
+.mat-filtro .chip.on .cnt{background:rgba(255,255,255,.25)}
+.mk-sec .esp-g + .esp-g{margin-top:16px}
