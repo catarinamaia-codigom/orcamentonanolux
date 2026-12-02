@@ -68,12 +68,20 @@ NX.emitirNF = function (id) {
   var linha = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><b class="copy" title="Clique para copiar">' + esc(v) + '</b></div>' : ''; };
   NX.modal('<div class="modal-h"><div><h2>' + (nf.status === 'emitida' ? 'Nota fiscal emitida' : 'Emitir nota fiscal') + '</h2><p>' + esc(f.cliente || '') + ' · ' + esc(f.numero || '') + ' · vendedor(a) ' + esc(f.vendedor || '') + '</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
     '<div class="modal-b"><div class="nf-grid"><div class="cbox"><h3>Dados para a nota</h3>' +
-      linha('Cliente', c.nome || f.cliente) + linha('CPF/CNPJ', docFmt(c.documento)) + linha('E-mail', c.email) +
-      linha('Endereço', [c.endereco, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/'), c.cep].filter(Boolean).join(' · ') || f.local) + linha('Telefone', c.telefone || f.telefone) +
+      (f.doc && f.doc.tomadores ? (function () {
+        /* dados do documento de faturamento (editados ao faturar); dividido = uma nota para cada pessoa */
+        var dv = f.doc.dividido && f.doc.tomadores[1], pt = dv && NX.partesFat ? NX.partesFat(f) : null;
+        return (dv ? '<div class="verdict ok" style="margin:0 0 8px;background:#fff8e6;color:#8a5300">' + NX.IC.alerta + '<span>Faturamento dividido entre 2 pessoas: emita <b>uma nota para cada</b>, com o valor de cada uma.</span></div>' : '') +
+          f.doc.tomadores.map(function (t, i) {
+            return (dv ? '<div class="sec-t" style="margin:8px 0 2px">Pessoa ' + (i + 1) + ' · ' + brl(pt[i].valor) + '</div>' : '') + linha('Cliente', t.nome) + linha('CPF/CNPJ', docFmt(t.documento) || '-') + linha('E-mail', t.email || '-') + linha('Telefone', t.telefone) +
+              (dv ? linha('Pagamento', (f.pagamentos || []).filter(function (p) { return (+p.tomador === 1 ? 1 : 0) === i; }).map(function (p) { return p.forma + ' ' + brl(p.valor) + ' em ' + NX.dataBR(p.data); }).join(' · ')) : '');
+          }).join('') + linha('Endereço da aplicação', f.doc.endereco);
+      })() : linha('Cliente', c.nome || f.cliente) + linha('CPF/CNPJ', docFmt(c.documento)) + linha('E-mail', c.email) +
+      linha('Endereço', [c.endereco, c.bairro, [c.cidade, c.uf].filter(Boolean).join('/'), c.cep].filter(Boolean).join(' · ') || f.local) + linha('Telefone', c.telefone || f.telefone)) +
       linha('Valor', brl(f.valorFinal)) + linha('Pagamento', (f.pagamentos || []).map(function (p) { return p.forma + ' ' + brl(p.valor) + ' em ' + NX.dataBR(p.data); }).join(' · ')) +
       linha('Faturado em', NX.dataBR(String(f.faturadoEm).slice(0, 10))) + linha('Prazo da nota', nf.prazo ? NX.dataBR(nf.prazo) : '') +
       (nf.obs ? '<p class="nf-obs"><b>Observação de ' + esc(nf.solicitadaPor || '') + ':</b> ' + esc(nf.obs) + '</p>' : '') +
-      (!c.documento ? '<p class="muted" style="font-size:12px;margin:8px 0 0">CPF/CNPJ não cadastrado: complete o cadastro do cliente (Clientes).</p>' : '') +
+      (!(f.doc ? f.doc.tomadores.every(function (t) { return t.documento; }) : c.documento) ? '<p class="muted" style="font-size:12px;margin:8px 0 0">CPF/CNPJ não informado: complete no faturamento (Ver faturamento → Editar dados do documento) ou no cadastro do cliente.</p>' : '') +
       '<a class="btn ghost small" href="' + esc(nfse) + '" target="_blank" rel="noopener" style="margin-top:10px">Abrir emissor de NFS-e (gov.br) ↗</a></div>' +
     '<div class="cbox"><h3>Registrar a nota</h3><div class="grid" style="grid-template-columns:1fr">' +
       '<label class="f">Número da nota fiscal<input type="text" id="nfNum" value="' + esc(nf.numero || '') + '"></label>' +

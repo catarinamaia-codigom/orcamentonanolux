@@ -256,22 +256,32 @@ function modalPagamentos(op) {
         '<label class="f full"><span>Observação interna <span style="color:var(--danger)">*</span> <span class="hint">(obrigatória com ajuste: o orçamento não tinha sido alterado antes)</span></span><textarea data-aj="obsInterna" rows="2" placeholder="Ex.: na visita o cliente incluiu mais uma janela; desconto combinado com a Diretoria"></textarea></label></div>' +
         '<div class="aj-res" id="fAjRes"></div></div></details>' +
       '<div class="cbox"><h3>Formas de pagamento <span style="color:var(--danger)">*</span></h3><div class="muted" style="font-size:12px;margin:-4px 0 8px">Obrigatório. A soma precisa ser igual ao valor final de <b id="fAlvo">' + brl(o.valorFinal) + '</b>. Data = vencimento/recebimento de cada pagamento (no cartão, a 1ª parcela). <b>A comissão é calculada por essas datas</b>: elas definem a tabela de comissão e taxas em vigor e o mês de recebimento (comissão paga no mês seguinte).</div>' +
-        '<div class="payrow fat" style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase"><span>Forma</span><span>Valor (R$)</span><span>Data</span><span></span></div>' +
-        '<div id="fRows"></div><div class="inline" style="justify-content:space-between;margin-top:6px"><button class="btn add tiny" id="fAdd" type="button">+ forma de pagamento</button><span class="inline" style="gap:8px"><button class="linkbtn" id="fDist" type="button" hidden>ajustar ao valor final</button><span class="sumline" id="fSum"></span></span></div></div>' +
+        '<div id="fHead"></div><div id="fRows"></div><div class="inline" style="justify-content:space-between;margin-top:6px"><button class="btn add tiny" id="fAdd" type="button">+ forma de pagamento</button><span class="inline" style="gap:8px"><button class="linkbtn" id="fDist" type="button" hidden>ajustar ao valor final</button><span class="sumline" id="fSum"></span></span></div>' +
+        '<div class="df-partes" id="fPartes" hidden></div></div>' +
       '<div class="cbox" style="margin-top:12px"><h3>Comissão e m² efetivo</h3><div id="fFin"></div></div>' +
       '<label class="f" style="margin-top:12px">Observações do faturamento <span class="hint">(opcional)</span><textarea id="fObs" rows="2">' + esc(op.obs || '') + '</textarea></label>' +
-    '</div><div><div class="wa-box"><div class="hd"><b>Para facilitar colocar no Grupo de Pagamentos</b>, copie e cole cada item separadamente e sem assinatura do WhatsApp:</div><div class="copy-list" id="fWa"></div>' +
+    '</div><div><div id="dfWrap"></div>' +
+      '<div class="wa-box" style="margin-top:12px"><div class="hd"><b>Para facilitar colocar no Grupo de Pagamentos</b>, copie e cole cada item separadamente e sem assinatura do WhatsApp:</div><div class="copy-list" id="fWa"></div>' +
       '<button class="btn tiny ghost" id="fWaAll" type="button" style="margin-top:10px">Copiar tudo de uma vez</button></div>' +
-      '<div class="cbox" style="margin-top:12px"><h3>PDF de faturamento</h3><p class="muted" style="margin:0;font-size:12.5px">Depois de confirmar, a janela do faturamento abre com o botão <b>Baixar PDF de faturamento</b> (A4, no formato de nota), onde você escolhe os anexos.</p></div></div></div></div>' +
+      '<p class="muted" style="margin:12px 0 0;font-size:12.5px">Depois de confirmar, a janela do faturamento abre com o botão <b>Baixar PDF de faturamento</b> (A4, no formato de nota), onde você escolhe os anexos.</p></div></div></div>' +
     '<div class="modal-f"><span class="err" id="fErr" style="margin-right:auto;align-self:center"></span><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="fOk">' + op.botao + '</button></div>',
     function (m, fechar) {
       var aj = { areaQtd: '', areaValor: '', areaRef: '', descExtra: '', obsInterna: '' }, alvo = o.valorFinal;
+      var doc = op.doc, cadastro = !!op.cadastro;
       function dadosAj() { return C.temAjustes(aj) ? C.aplicarAjustes(o.dados, aj, S.cfg) : o.dados; }
       function rows() {
+        var dv = doc.dividido, nm = function (i) { return esc(String(doc.tomadores[i] && doc.tomadores[i].nome || 'Pessoa ' + (i + 1)).split(' ')[0] || 'Pessoa ' + (i + 1)); };
+        $('#fHead', m).innerHTML = '<div class="payrow fat' + (dv ? ' div' : '') + '" style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase"><span>Forma</span><span>Valor (R$)</span><span>Data</span>' + (dv ? '<span>Pago por</span>' : '') + '<span></span></div>';
         $('#fRows', m).innerHTML = pags.map(function (p, i) {
-          return '<div class="payrow fat" data-p="' + i + '"><select data-pk="forma">' + formasOpts(p.forma) + '</select><input type="text" inputmode="decimal" data-pk="valor" value="' + esc(p.valor) + '"><input type="date" data-pk="data" value="' + esc(p.data) + '">' +
+          return '<div class="payrow fat' + (dv ? ' div' : '') + '" data-p="' + i + '"><select data-pk="forma">' + formasOpts(p.forma) + '</select><input type="text" inputmode="decimal" data-pk="valor" value="' + esc(p.valor) + '"><input type="date" data-pk="data" value="' + esc(p.data) + '">' +
+            (dv ? '<select data-pk="tomador" title="Quem paga este pagamento"><option value="0"' + (+p.tomador !== 1 ? ' selected' : '') + '>1 · ' + nm(0) + '</option><option value="1"' + (+p.tomador === 1 ? ' selected' : '') + '>2 · ' + nm(1) + '</option></select>' : '') +
             '<button class="ibtn del" type="button" data-pdel="' + i + '"' + (pags.length < 2 ? ' disabled' : '') + ' title="Remover">✕</button></div>';
         }).join('');
+      }
+      function desenharDoc() {
+        var c = $('#dfCad', m); if (c) cadastro = c.checked;
+        $('#dfWrap', m).innerHTML = NX.docFatHTML(doc, { cadastro: op.cadastro });
+        c = $('#dfCad', m); if (c) c.checked = cadastro;
       }
       function atualizar() {
         var temAj = C.temAjustes(aj), a = C.analise(dadosAj(), S.cfg, pags.map(function (p) { return { forma: p.forma, valor: num(p.valor), data: p.data }; }), NX.usuarioPorId(o.vendedorId));
@@ -296,14 +306,35 @@ function modalPagamentos(op) {
         $('#fWa', m)._itens = itens;
         var mot = $('#fMot', m);
         var obsAj = $('[data-aj="obsInterna"]', m); obsAj.classList.toggle('bad', temAj && aj.obsInterna.trim().length < 5);
-        $('#fOk', m).disabled = !ok || pags.some(function (p) { return !p.data || num(p.valor) <= 0; }) || (mot && mot.value.trim().length < 5) || (temAj && aj.obsInterna.trim().length < 5);
+        /* documento: obrigatórios e divisão entre 2 pessoas */
+        var erroDoc = NX.docFatErro(doc, pags);
+        $('#dfErr', m).textContent = erroDoc;
+        var fp = $('#fPartes', m); fp.hidden = !doc.dividido;
+        if (doc.dividido) {
+          var ps = [0, 0]; pags.forEach(function (p) { ps[+p.tomador === 1 ? 1 : 0] += num(p.valor); });
+          fp.innerHTML = ps.map(function (v, i) { return '<span><b>' + esc((doc.tomadores[i] && doc.tomadores[i].nome) || 'Pessoa ' + (i + 1)) + '</b> ' + brl(v) + (a.final > 0 ? ' · ' + f2(v / a.final * 100) + '%' : '') + '</span>'; }).join('');
+        }
+        $('#fOk', m).disabled = !ok || !!erroDoc || pags.some(function (p) { return !p.data || num(p.valor) <= 0; }) || (mot && mot.value.trim().length < 5) || (temAj && aj.obsInterna.trim().length < 5);
       }
-      rows(); atualizar();
-      m.addEventListener('input', function (e) { if (e.target.id === 'fMot') return atualizar(); if (e.target.dataset.aj) { aj[e.target.dataset.aj] = e.target.value; return atualizar(); } var r = e.target.closest('[data-p]'); if (!r) return; pags[+r.dataset.p][e.target.dataset.pk] = e.target.value; atualizar(); });
+      desenharDoc(); rows(); atualizar();
+      m.addEventListener('input', function (e) {
+        if (e.target.id === 'fMot') return atualizar();
+        if (e.target.dataset.aj) { aj[e.target.dataset.aj] = e.target.value; return atualizar(); }
+        if (e.target.dataset.dt || e.target.dataset.dd) { NX.docFatLer(m, doc); if (e.target.dataset.dt === 'nome' && doc.dividido) rowsNomes(); return atualizar(); }
+        var r = e.target.closest('[data-p]'); if (!r) return; pags[+r.dataset.p][e.target.dataset.pk] = e.target.value; atualizar();
+      });
+      function rowsNomes() { $$('#fRows [data-pk="tomador"]', m).forEach(function (sel) { [0, 1].forEach(function (i) { sel.options[i].textContent = (i + 1) + ' · ' + (String(doc.tomadores[i].nome || '').split(' ')[0] || 'Pessoa ' + (i + 1)); }); }); }
       m.addEventListener('change', function (e) { if (e.target.dataset.pk === 'valor' && String(e.target.value).trim()) { var i = +e.target.closest('[data-p]').dataset.p; pags[i].valor = e.target.value = f2(num(e.target.value)); atualizar(); } });
       m.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return;
-        if (b.id === 'fAdd') { var soma = pags.reduce(function (s, p) { return s + num(p.valor); }, 0); pags.push({ forma: 'PIX', valor: f2(Math.max(0, alvo - soma)), data: NX.somaDias(h, 30) }); rows(); atualizar(); }
+        if (b.id === 'fAdd') { var soma = pags.reduce(function (s, p) { return s + num(p.valor); }, 0); pags.push({ forma: 'PIX', valor: f2(Math.max(0, alvo - soma)), data: NX.somaDias(h, 30), tomador: doc.dividido && !pags.some(function (p) { return +p.tomador === 1; }) ? 1 : 0 }); rows(); atualizar(); }
+        else if (b.dataset.df === 'dividir') {
+          NX.docFatLer(m, doc); doc.dividido = true; doc.tomadores.push({ nome: '', documento: '', telefone: '', email: '' });
+          /* com um só pagamento, divide ao meio: metade de cada pessoa (dá para mudar os valores) */
+          if (pags.length === 1) { var v = num(pags[0].valor), m1 = Math.round(v / 2 * 100) / 100; pags[0].valor = f2(m1); pags[0].tomador = 0; pags.push({ forma: pags[0].forma, valor: f2(Math.round((v - m1) * 100) / 100), data: pags[0].data, tomador: 1 }); }
+          desenharDoc(); rows(); atualizar(); var n2 = $('[data-pessoa="1"] [data-dt="nome"]', m); if (n2) n2.focus();
+        }
+        else if (b.dataset.df === 'tirar') { NX.docFatLer(m, doc); doc.tomadores = doc.tomadores.slice(0, 1); doc.dividido = false; pags.forEach(function (p) { delete p.tomador; }); desenharDoc(); rows(); atualizar(); }
         else if (b.id === 'fDist') {
           var tot = pags.reduce(function (s, p) { return s + num(p.valor); }, 0), acum = 0;
           pags.forEach(function (p, i) { var v = i === pags.length - 1 ? Math.round((alvo - acum) * 100) / 100 : (tot > 0 ? Math.round(num(p.valor) / tot * alvo * 100) / 100 : Math.round(alvo / pags.length * 100) / 100); acum += v; p.valor = f2(v); });
@@ -314,7 +345,8 @@ function modalPagamentos(op) {
         else if (b.id === 'fWaAll') NX.copiar($('#fWa', m)._itens.map(function (it) { return it[1]; }).join('\n'), b);
         else if (b.id === 'fOk') {
           b.disabled = true; $('#fErr', m).textContent = '';
-          op.confirmar(pags.map(function (p) { return { forma: p.forma, valor: num(p.valor), data: p.data }; }), $('#fObs', m).value, $('#fMot', m) ? $('#fMot', m).value.trim() : '', C.temAjustes(aj) ? aj : null)
+          NX.docFatLer(m, doc); var cad = $('#dfCad', m);
+          op.confirmar(pags.map(function (p) { var x = { forma: p.forma, valor: num(p.valor), data: p.data }; if (doc.dividido) x.tomador = +p.tomador === 1 ? 1 : 0; return x; }), $('#fObs', m).value, $('#fMot', m) ? $('#fMot', m).value.trim() : '', C.temAjustes(aj) ? aj : null, NX.docFatLimpo(doc), !!(cad && cad.checked))
             .then(function () { fechar(); })
             .catch(function (err) { b.disabled = false; $('#fErr', m).textContent = err.message; });
         }
@@ -335,10 +367,12 @@ NX.faturar = function (id) {
   modalPagamentos({
     orc: o, titulo: 'Faturar projeto', botao: 'Confirmar faturamento',
     pags: a0.pagamentos.map(function (p) { return { forma: p.forma, valor: f2(p.valor), data: h }; }),
+    doc: NX.docFatPadrao(o, null), cadastro: !!NX.clienteDoFat({ cliente: o.cliente, telefone: o.telefone, orcamentoId: o.id }, o).id,
     aviso: o.validade && o.validade < h ? '<div class="verdict no" style="margin-bottom:12px">' + NX.IC.alerta + '<span>A validade deste orçamento venceu em ' + NX.dataBR(o.validade) + '. Confira se as condições ainda valem antes de faturar.</span></div>' : '',
-    confirmar: function (pags, obs, motivo, ajustes) {
-      return NX.api('faturar', { id: o.id, pagamentos: pags, obs: obs, ajustes: ajustes }).then(function (r) {
+    confirmar: function (pags, obs, motivo, ajustes, doc, cadastro) {
+      return NX.api('faturar', { id: o.id, pagamentos: pags, obs: obs, ajustes: ajustes, doc: doc }).then(function (r) {
         NX.atualizarLocal(r.orcamento); S.fats.push(r.faturamento);
+        if (cadastro) NX.completarCliente(o, doc);
         reabrirTela(o.id);
         (NX.festa ? NX.festa(r.faturamento) : Promise.resolve()).then(function () { NX.verFaturamento(r.faturamento.id); });
       });
@@ -351,10 +385,11 @@ NX.alterarFaturamento = function (fid) {
   if (!o) return NX.toast('Orçamento deste faturamento não encontrado.', true);
   modalPagamentos({
     orc: o, titulo: 'Alterar faturamento', botao: 'Salvar alteração', motivo: true, obs: f.obs, antes: f.comissao,
-    pags: (f.pagamentos || []).map(function (p) { return { forma: p.forma, valor: f2(p.valor), data: p.data }; }),
+    pags: (f.pagamentos || []).map(function (p) { return { forma: p.forma, valor: f2(p.valor), data: p.data, tomador: p.tomador }; }),
+    doc: NX.docFatPadrao(o, f),
     aviso: '<div class="verdict ok" style="margin-bottom:12px;background:#eef6fb;color:#1c5bb0">' + NX.IC.historico.replace('<svg', '<svg style="stroke:currentColor;fill:none;stroke-width:2"') + '<span>A alteração recalcula taxas e comissão com a configuração atual da Diretoria e fica registrada no histórico deste faturamento.</span></div>',
-    confirmar: function (pags, obs, motivo, ajustes) {
-      return NX.api('alterarFaturamento', { id: fid, pagamentos: pags, obs: obs, motivo: motivo, ajustes: ajustes }).then(function (r) {
+    confirmar: function (pags, obs, motivo, ajustes, doc) {
+      return NX.api('alterarFaturamento', { id: fid, pagamentos: pags, obs: obs, motivo: motivo, ajustes: ajustes, doc: doc }).then(function (r) {
         var i = S.fats.findIndex(function (x) { return x.id === fid; }); S.fats[i] = r.faturamento;
         if (r.orcamento) NX.atualizarLocal(r.orcamento);
         NX.toast('Faturamento alterado e registrado no histórico');
@@ -385,15 +420,60 @@ NX.excluirFaturamento = function (fid) {
       };
     });
 };
+/* editar só os dados do documento (tomadores, endereço, quem paga cada pagamento) — não muda valores nem comissão */
+NX.editarDocFat = function (fid) {
+  var f = S.fats.filter(function (x) { return x.id === fid; })[0]; if (!f) return;
+  var o = S.orcs.filter(function (x) { return x.id === f.orcamentoId; })[0], doc = NX.docFatPadrao(o, f), pg = (f.pagamentos || []).map(function (p) { return { tomador: +p.tomador === 1 ? 1 : 0, valor: p.valor }; });
+  NX.modal('<div class="modal-h"><div><h2>Dados do documento de faturamento</h2><p>' + esc(f.cliente || '') + ' · ' + esc(f.numero || '') + ' · ' + brl(f.valorFinal) + '</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+    '<div class="modal-b"><div id="edDoc"></div><div class="cbox" id="edPag" style="margin-top:12px" hidden></div></div>' +
+    '<div class="modal-f"><span class="err" id="edErr" style="margin-right:auto;align-self:center"></span><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="edOk" type="button">Salvar dados</button></div>',
+    function (m, fechar) {
+      m.style.maxWidth = '640px';
+      var desenhar = function () {
+        $('#edDoc', m).innerHTML = NX.docFatHTML(doc, {});
+        var bx = $('#edPag', m); bx.hidden = !doc.dividido;
+        if (doc.dividido) bx.innerHTML = '<h3>Quem paga cada pagamento</h3>' + (f.pagamentos || []).map(function (p, i) {
+          return '<div class="kv"><span><b>' + (LETRAS[i] || i + 1) + '.</b> ' + esc(p.forma) + ' · ' + NX.dataBR(p.data) + ' · <b>' + brl(p.valor) + '</b></span><select data-pg="' + i + '"><option value="0"' + (pg[i].tomador !== 1 ? ' selected' : '') + '>Pessoa 1</option><option value="1"' + (pg[i].tomador === 1 ? ' selected' : '') + '>Pessoa 2</option></select></div>';
+        }).join('') + ((f.pagamentos || []).length < 2 ? '<p class="muted" style="font-size:12.5px;margin:6px 0 0">Só há um pagamento. Para dividir o valor entre as duas pessoas, use <b>Alterar faturamento</b> e separe em dois pagamentos.</p>' : '');
+        checar();
+      };
+      var checar = function () { var e = NX.docFatErro(doc, pg); $('#dfErr', m).textContent = e; $('#edOk', m).disabled = !!e; };
+      desenhar();
+      m.addEventListener('input', function (e) { if (e.target.dataset.dt || e.target.dataset.dd) { NX.docFatLer(m, doc); checar(); } });
+      m.addEventListener('change', function (e) { if (e.target.dataset.pg != null) { pg[+e.target.dataset.pg].tomador = +e.target.value; checar(); } });
+      m.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.df === 'dividir') { NX.docFatLer(m, doc); doc.dividido = true; doc.tomadores.push({ nome: '', documento: '', telefone: '', email: '' }); if (pg.length > 1 && !pg.some(function (p) { return p.tomador === 1; })) pg[pg.length - 1].tomador = 1; desenhar(); }
+        else if (b.dataset.df === 'tirar') { NX.docFatLer(m, doc); doc.tomadores = doc.tomadores.slice(0, 1); doc.dividido = false; desenhar(); }
+        else if (b.id === 'edOk') {
+          NX.docFatLer(m, doc); b.disabled = true; $('#edErr', m).textContent = '';
+          NX.api('docFaturamento', { id: fid, doc: NX.docFatLimpo(doc), pagadores: pg.map(function (p) { return p.tomador; }) }).then(function (r) {
+            var i = S.fats.findIndex(function (x) { return x.id === fid; }); S.fats[i] = r.faturamento;
+            fechar(); NX.toast('Dados do documento salvos'); NX.verFaturamento(fid);
+          }).catch(function (er) { b.disabled = false; $('#edErr', m).textContent = er.message; });
+        }
+      });
+    });
+};
 NX.verFaturamento = function (fid) {
   var f = S.fats.filter(function (x) { return x.id === fid; })[0]; if (!f) return;
+  var oF = S.orcs.filter(function (x) { return x.id === f.orcamentoId; })[0], docF = NX.docFatPadrao(oF, f), divF = !!(docF.dividido && docF.tomadores[1]), partesF = divF ? NX.partesFat(f) : null;
   var itens = textoWhats(f, f.pagamentos || []), porMes = {}, hist = (f.historico || []).slice().reverse();
   (f.agenda || []).forEach(function (x) { porMes[x.mesComissao] = (porMes[x.mesComissao] || 0) + x.valor; });
   var resumoPag = function (l) { return (l || []).map(function (p) { return esc(p.forma) + ' ' + brl(p.valor); }).join(' + '); };
   NX.modal('<div class="modal-h"><div><h2>Faturamento · ' + esc(f.cliente || '') + '</h2><p>' + esc(f.numero || '') + ' ' + esc(versaoFat(f)) + ' · faturado em ' + NX.dataBR(String(f.faturadoEm).slice(0, 10)) + (f.faturadoPor ? ' por ' + esc(f.faturadoPor) : '') + (f.alteradoEm ? ' · alterado em ' + NX.dataBR(String(f.alteradoEm).slice(0, 10)) : '') + '</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
     '<div class="modal-b"><div class="fat-grid"><div><div class="cbox"><h3>Pagamentos</h3>' + (f.pagamentos || []).map(function (p, i) {
-      return '<div class="kv"><span><b>' + (LETRAS[i] || i + 1) + '.</b> ' + esc(p.forma) + ' · ' + NX.dataBR(p.data) + (p.comissao != null ? '<br><small class="muted">comissão ' + brl(p.comissao) + (p.comissaoPct != null ? ' (' + f2(p.comissaoPct) + '%' + (p.taxaPct ? ', taxa ' + f2(p.taxaPct) + '%' : '') + ')' : '') + '</small>' : '') + '</span><b>' + brl(p.valor) + '</b></div>';
-    }).join('') + '</div><div class="cbox" style="margin-top:12px"><h3>Comissão</h3>' +
+      return '<div class="kv"><span><b>' + (LETRAS[i] || i + 1) + '.</b> ' + esc(p.forma) + ' · ' + NX.dataBR(p.data) + (divF ? ' · <span class="tag ok">pessoa ' + (+p.tomador === 1 ? 2 : 1) + '</span>' : '') + (p.comissao != null ? '<br><small class="muted">comissão ' + brl(p.comissao) + (p.comissaoPct != null ? ' (' + f2(p.comissaoPct) + '%' + (p.taxaPct ? ', taxa ' + f2(p.taxaPct) + '%' : '') + ')' : '') + '</small>' : '') + '</span><b>' + brl(p.valor) + '</b></div>';
+    }).join('') + '</div>' +
+      '<div class="cbox" style="margin-top:12px"><h3>Documento de faturamento' + (divF ? ' <span class="tag alerta">dividido entre 2 pessoas</span>' : '') + '</h3>' +
+        docF.tomadores.map(function (t, i) {
+          var dg = NX.digitos(t.documento);
+          return '<div class="df-res"><b>' + (divF ? (i + 1) + '. ' : '') + esc(t.nome || '-') + (divF ? ' <span class="muted">· ' + brl(partesF[i].valor) + ' (' + f2(partesF[i].pct) + '%)</span>' : '') + '</b><span>Telefone ' + esc(t.telefone || '-') + ' · CPF/CNPJ ' + esc(dg ? NX.docFmt(dg) : '-') + ' · E-mail ' + esc(t.email || '-') + '</span></div>';
+        }).join('') +
+        '<div class="df-res"><span><b>Aplicação:</b> ' + esc(docF.endereco || '-') + '</span></div>' +
+        (!f.doc ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Dados tirados do cadastro do cliente. Confira e complete antes de baixar o PDF.</p>' : '') +
+        '<button class="btn tiny ghost" id="vDoc" type="button" style="margin-top:8px">Editar dados do documento</button></div>' +
+      '<div class="cbox" style="margin-top:12px"><h3>Comissão</h3>' +
       '<div class="kv"><span>Valor final</span><b>' + brl(f.valorFinal) + '</b></div><div class="kv"><span>Taxas da máquina</span><b>− ' + brl(f.taxas) + '</b></div>' +
       (f.baseComissao != null ? '<div class="kv"><span>Custos fixos</span><b>− ' + brl(f.fixos) + '</b></div><div class="kv"><span>Base da comissão</span><b>' + brl(f.baseComissao) + '</b></div>' : '<div class="kv"><span>Valor líquido <small class="muted">(regra antiga)</small></span><b>' + brl(f.liquido) + '</b></div>') + '<div class="kv"><span>m² efetivo</span><b>' + (f.area > 0 ? brl(f.m2Efetivo) : '—') + '</b></div>' +
       '<div class="kv"><span><b>Comissão</b> (' + NX.pctComissaoFat(f) + ')</span><b style="color:#126e64">' + brl(f.comissao) + '</b></div>' +
@@ -416,14 +496,16 @@ NX.verFaturamento = function (fid) {
         '<p class="muted" style="margin:-4px 0 10px;font-size:12.5px">Cliente, itens, valores, pagamentos e informações complementares. Marque o que vai anexado depois das páginas do faturamento:</p>' +
         '<div class="anx-list" id="vAnx">' + NX.anexosFatHTML(NX.anexosFatPadrao()) + '</div>' +
         '<label class="f" style="margin-top:10px">Anexar PDF do computador <span class="hint">(só neste arquivo, não vai para a biblioteca)</span><input type="file" id="vAnxArq" accept="application/pdf,.pdf" multiple></label>' +
-        '<button class="btn primary small" id="vPdf" type="button" style="margin-top:10px">Baixar PDF de faturamento</button></div></div></div></div>' +
+        (divF ? '<div class="inline" style="margin-top:10px;flex-wrap:wrap;gap:6px">' + docF.tomadores.map(function (t, i) { return '<button class="btn primary small" type="button" data-vpdf="' + i + '">PDF · ' + esc(String(t.nome || 'Pessoa ' + (i + 1)).split(' ')[0]) + '</button>'; }).join('') + '<button class="btn ghost small" type="button" data-vpdf="ambos">Os dois (1 arquivo)</button></div>'
+          : '<button class="btn primary small" id="vPdf" type="button" style="margin-top:10px">Baixar PDF de faturamento</button>') + '</div></div></div></div>' +
     '<div class="modal-f"><button class="btn danger" id="vDel" type="button" style="margin-right:auto">Excluir faturamento</button><button class="btn ghost" id="vAlt" type="button">Alterar faturamento</button><button class="btn primary" data-fechar>Fechar</button></div>',
     function (m, fechar) {
       m.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b) return;
         if (b.dataset.cp != null) NX.copiar(String(itens[+b.dataset.cp][1] || ''), b);
         else if (b.hasAttribute('data-all')) NX.copiar(itens.map(function (it) { return it[1]; }).join('\n'), b);
-        else if (b.id === 'vPdf') NX.pdfFaturamento(fid, $$('#vAnx [data-anx]', m).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.anx; }), Array.prototype.slice.call($('#vAnxArq', m).files || []));
+        else if (b.id === 'vPdf' || b.dataset.vpdf != null) NX.pdfFaturamento(fid, $$('#vAnx [data-anx]', m).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.anx; }), Array.prototype.slice.call($('#vAnxArq', m).files || []), b.dataset.vpdf === 'ambos' || b.dataset.vpdf == null ? 'ambos' : +b.dataset.vpdf);
+        else if (b.id === 'vDoc') { fechar(); NX.editarDocFat(fid); }
         else if (b.id === 'vAlt') { fechar(); NX.alterarFaturamento(fid); }
         else if (b.id === 'vDel') { fechar(); NX.excluirFaturamento(fid); }
       });

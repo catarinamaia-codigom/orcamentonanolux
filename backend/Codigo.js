@@ -539,6 +539,7 @@ function nxRotear(req) {
   if (a === 'login') return nxLogin(req);
   var u = nxAutenticar(req.token);
   if (a === 'trocarSenha') return nxComTrava(function () { return nxTrocarSenha(u, req); });
+  if (a === 'docFaturamento') return nxComTrava(function () { return nxDocFaturamento(u, req); });
   if (a === 'carregar') return nxCarregar(u);
   if (a === 'salvarOrcamento') return nxComTrava(function () { return nxSalvarOrcamento(u, req); });
   if (a === 'faturar') return nxComTrava(function () { return nxFaturar(u, req); });
@@ -773,15 +774,49 @@ function nxSalvarOrcamento(u, req) {
   nxGravar('Orcamentos', o);
   return { ok: true, orcamento: o, cliente: cli };
 }
+/* dados do documento de faturamento (editáveis ao faturar): 1 ou 2 tomadores, endereço completo da aplicação e projeto.
+   Telefone e nome obrigatórios; CPF/CNPJ e e-mail opcionais (no PDF aparece "-" quando vazio). */
+function nxDocFat(doc) {
+  if (!doc || !doc.tomadores || !doc.tomadores.length) return null;
+  var lim = function (v, n) { return String(v == null ? '' : v).trim().slice(0, n || 200); };
+  var ts = doc.tomadores.slice(0, 2).map(function (t, i) {
+    var x = { nome: lim(t.nome), documento: nxDig(t.documento).slice(0, 14), telefone: lim(t.telefone, 40), email: lim(t.email, 120) }, q = 'da pessoa ' + (i + 1);
+    if (!x.nome) throw new Error('Informe o nome ' + q + ' no documento de faturamento.');
+    if (nxDig(x.telefone).length < 8) throw new Error('Informe o telefone ' + q + ' no documento de faturamento (obrigatório).');
+    if (x.documento && x.documento.length !== 11 && x.documento.length !== 14) throw new Error('CPF/CNPJ ' + q + ' incompleto (ou deixe em branco).');
+    if (x.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)) throw new Error('E-mail ' + q + ' inválido (ou deixe em branco).');
+    return x;
+  });
+  var d = { tomadores: ts, dividido: ts.length === 2, endereco: lim(doc.endereco, 400), projeto: lim(doc.projeto), contato: lim(doc.contato) };
+  if (!d.endereco) throw new Error('Informe o endereço completo da aplicação.');
+  return d;
+}
+/* quem paga cada pagamento quando o faturamento é dividido entre 2 pessoas */
+function nxPagadores(doc, pags, aPags) {
+  aPags.forEach(function (p, i) { if (doc && doc.dividido) p.tomador = (pags[i] && +pags[i].tomador === 1) ? 1 : 0; else delete p.tomador; });
+  if (doc && doc.dividido && (!aPags.some(function (p) { return p.tomador === 0; }) || !aPags.some(function (p) { return p.tomador === 1; })))
+    throw new Error('Faturamento dividido: escolha quais pagamentos são da pessoa 1 e quais são da pessoa 2 (cada uma precisa de pelo menos um).');
+}
+function nxDocFaturamento(u, req) {
+  var fats = nxLer('Faturamentos'), f = fats.filter(function (x) { return x.id === req.id; })[0];
+  if (!f || (u.papel !== 'diretor' && f.vendedorId !== u.id)) throw new Error('Faturamento não encontrado.');
+  var doc = nxDocFat(req.doc); if (!doc) throw new Error('Informe os dados do documento.');
+  var pags = (f.pagamentos || []).map(function (p, i) { return { tomador: (req.pagadores || [])[i] }; });
+  nxPagadores(doc, pags, f.pagamentos || []);
+  f.doc = doc; f.docEditadoEm = new Date().toISOString(); f.docEditadoPor = u.nome;
+  nxGravar('Faturamentos', f);
+  return { ok: true, faturamento: f };
+}
 function nxFaturar(u, req) {
   var cfg = nxConfig(), todos = nxLer('Orcamentos'), o = todos.filter(function (x) { return x.id === req.id; })[0];
   if (!o || (u.papel !== 'diretor' && o.vendedorId !== u.id)) throw new Error('Orçamento não encontrado.');
   if (o.status === 'faturado') throw new Error('Este orçamento já foi faturado.');
   if (todos.some(function (x) { return x.grupo === o.grupo && x.id !== o.id && x.status === 'faturado' && !x.excluido; })) throw new Error('Outra versão deste orçamento já foi faturada.');
-  var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u), agora = new Date().toISOString();
+  var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u), agora = new Date().toISOString(), doc = nxDocFat(req.doc);
   var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados, vend = nxUsuario(o.vendedorId);
   var a = NX_CALC.analise(dados, cfg, pags, vend);
   if (Math.abs(a.somaPag - a.final) > 0.009) throw new Error('A soma dos pagamentos (' + a.somaPag.toFixed(2) + ') precisa ser igual ao valor final (' + a.final.toFixed(2) + ').');
+  nxPagadores(doc, pags, a.pagamentos);
   var datas = a.pagamentos.map(function (p) { return p.data; }).sort();
   var f = {
     id: Utilities.getUuid(), orcamentoId: o.id, grupo: o.grupo, orcamento: o.id, numero: o.numero, versao: o.versao, vendedorId: o.vendedorId, vendedor: o.vendedor,
@@ -791,7 +826,7 @@ function nxFaturar(u, req) {
     tipo: a.tipo, regra: a.regra, baseCalculo: a.baseCalculo, baseExibida: a.baseExibida, comissaoPctExibido: a.comissaoPctExibido, perfil: a.perfil,
     modelo: a.modelo, exc: a.exc, deslocamento: a.deslocamento, produto: a.produto,
     agenda: NX_CALC.agenda(a.pagamentos, cfg), modoParcelado: cfg.modoParcelado, primeiroPagamento: datas[0], faturadoEm: agora, faturadoPor: u.nome, obs: String(req.obs || ''),
-    ajustes: aj ? [aj] : []
+    ajustes: aj ? [aj] : [], doc: doc, vendedorPapel: vend ? vend.papel : ''
   };
   nxGravar('Faturamentos', f);
   nxAtualizarOrcDoFaturamento(o, dados, a, aj, cfg, u, 'Faturado');
@@ -857,8 +892,8 @@ function nxDataLocal(iso) { var d = iso ? new Date(iso) : new Date(); return Uti
 function nxNotaResumo(f) {
   var o = nxLer('Orcamentos').filter(function (x) { return x.id === f.orcamentoId; })[0], c = o && o.dados && o.dados.clienteId ? nxLer('Clientes').filter(function (x) { return x.id === o.dados.clienteId; })[0] : null;
   return { id: f.id, orcamentoId: f.orcamentoId, numero: f.numero, versao: f.versao, cliente: f.cliente, telefone: f.telefone, local: f.local, vendedor: f.vendedor, vendedorId: f.vendedorId,
-           valorFinal: f.valorFinal, faturadoEm: f.faturadoEm, primeiroPagamento: f.primeiroPagamento, pagamentos: (f.pagamentos || []).map(function (p) { return { forma: p.forma, valor: p.valor, data: p.data }; }),
-           nf: f.nf, clienteCad: c ? { nome: c.nome, documento: c.documento, email: c.email, endereco: c.endereco, bairro: c.bairro, cidade: c.cidade, uf: c.uf, cep: c.cep, telefone: c.telefone } : null };
+           valorFinal: f.valorFinal, faturadoEm: f.faturadoEm, primeiroPagamento: f.primeiroPagamento, pagamentos: (f.pagamentos || []).map(function (p) { var x = { forma: p.forma, valor: p.valor, data: p.data }; if (p.tomador != null) x.tomador = p.tomador; return x; }),
+           doc: f.doc || null, nf: f.nf, clienteCad: c ? { nome: c.nome, documento: c.documento, email: c.email, endereco: c.endereco, bairro: c.bairro, cidade: c.cidade, uf: c.uf, cep: c.cep, telefone: c.telefone } : null };
 }
 function nxFatDe(u, id, paraEmitir) {
   var f = nxLer('Faturamentos').filter(function (x) { return x.id === id && !x.excluido; })[0];
@@ -1000,9 +1035,10 @@ function nxAlterarFaturamento(u, req) {
   if (!f || (u.papel !== 'diretor' && f.vendedorId !== u.id)) throw new Error('Faturamento não encontrado.');
   var o = nxLer('Orcamentos').filter(function (x) { return x.id === f.orcamentoId; })[0];
   if (!o) throw new Error('Orçamento do faturamento não encontrado.');
-  var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u);
+  var pags = nxPagamentosValidos(req.pagamentos), aj = nxAjustes(req.ajustes, u), doc = req.doc ? nxDocFat(req.doc) : (f.doc || null);
   var dados = aj ? NX_CALC.aplicarAjustes(o.dados, aj, cfg) : o.dados, a = NX_CALC.analise(dados, cfg, pags, nxUsuario(o.vendedorId));
   if (Math.abs(a.somaPag - a.final) > 0.009) throw new Error('A soma dos pagamentos (' + a.somaPag.toFixed(2) + ') precisa ser igual ao valor final (' + a.final.toFixed(2) + ').');
+  nxPagadores(doc, pags, a.pagamentos); f.doc = doc;
   var antes = { pagamentos: f.pagamentos, taxas: f.taxas, liquido: f.liquido, baseComissao: f.baseComissao, comissao: f.comissao, comissaoPct: f.comissaoPct, m2Efetivo: f.m2Efetivo, obs: f.obs, valorFinal: f.valorFinal, area: f.area, desconto: f.desconto };
   var datas = a.pagamentos.map(function (p) { return p.data; }).sort();
   f.total = a.total; f.desconto = a.desc; f.nomeDesconto = a.nomeDesc; f.valorFinal = a.final; f.area = a.area; f.valorM2 = a.valorM2; f.ref = a.ref;
