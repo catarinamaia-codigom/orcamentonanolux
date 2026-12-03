@@ -86,6 +86,9 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - Abas Para mim, Que pedi, Onde fui mencionado e (Diretoria) Todas da equipe; placas por perspectiva BSC com abertas e concluídas no mês; filtros em aberto, atrasadas, concluídas.
 - **Barra de alertas** (fixa no topo, depois do login): contadores **Gestão** (roxo: atividades, menções, solicitações) e **Comercial** (laranja: notas fiscais, simulações, prazos) e um sino com som quando chega algo novo. Confere novidades a cada 90 s enquanto a página está aberta. O som só toca depois do primeiro clique na página (regra dos navegadores).
 
+- **CRM SOMMAR** (bloco no HUB e menu Comercial): funil por fase (as fases do CRM da equipe no Asana, mais Lead Futuro e Parcerias) com o **status do lead** de cada fase. Placas: clientes no funil, valor em negociação, sem toque há 7 dias ou mais e conversas pouco personalizadas. A ficha do cliente muda fase e status, pede o motivo ao fechar sem sucesso ou mandar para Lead Futuro, guarda próximo passo, comentários e a linha do tempo, e abre ou cria orçamentos. Cada vendedor vê os próprios clientes; a Diretoria vê todos. Link direto: `#/crm?cliente=ID`.
+- **Extensão do WhatsApp** (pasta [`extensao-whatsapp`](extensao-whatsapp)): painel ao lado do WhatsApp Web, com o mesmo login do HUB. Mostra o cliente da conversa aberta (última conversa, fase, status, valor e cômodos do orçamento), cadastra cliente novo com nome e telefone, muda fase e status, manda comentário para o CRM e abre ou cria orçamento no site. **Assinatura**: o nome de quem escreve vai no começo de cada mensagem; as 2 últimas usadas ficam numa barra acima da caixa de mensagem, com ✕ para tirar. **Toque**: conta 1 por dia por cliente quando alguém envia mensagem ou atualiza o CRM; avisa "conversa pouco personalizada" quando, nos últimos 14 dias, 60% ou mais das mensagens são respostas rápidas ou textos repetidos.
+
 ## Instalação (uma vez)
 
 1. Crie uma planilha Google, por exemplo **Nanolux · Orçamentos**.
@@ -98,10 +101,17 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 4. Copie a URL do App da Web (termina em `/exec`) e coloque em [`config.js`](config.js), no campo `apiUrl`.
 5. Abra o site. No primeiro acesso você cria o usuário da **Diretoria**. Depois, cadastre os vendedores no Painel da Diretoria.
 
-As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes` e `Simulacoes` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
+As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes`, `Simulacoes`, `Negocios`, `CrmEventos` e `Toques` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
 Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implantações → editar → Nova versão** para a URL continuar a mesma. Se o Google pedir uma nova autorização (por exemplo, acesso ao Drive para os materiais em PDF), aceite.
 
 **Modo demonstração:** abra o site com `?demo=1` no fim do endereço. Ele usa o mesmo código do servidor, mas com uma planilha simulada salva só no navegador.
+
+**Extensão do WhatsApp (em cada computador que usa o WhatsApp SOMMAR):**
+1. Baixe o repositório (botão **Code → Download ZIP** no GitHub) e descompacte.
+2. No Chrome, abra `chrome://extensions`, ligue o **Modo do desenvolvedor** (canto superior direito) e clique em **Carregar sem compactação**. Escolha a pasta `extensao-whatsapp`.
+3. Abra o WhatsApp Web e entre no painel SOMMAR com o seu login do HUB. Na engrenagem dá para trocar o endereço do servidor e do site.
+
+Quando a extensão mudar, baixe de novo, substitua a pasta e clique em ↻ (recarregar) no cartão da extensão em `chrome://extensions`. As partes que leem a página do WhatsApp ficam só em `extensao-whatsapp/whatsapp.js`: se o WhatsApp mudar o site e o painel parar de achar a conversa, é ali que se ajusta.
 
 ## Segurança
 
@@ -116,6 +126,8 @@ O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valend
 - `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js`, `tabelas.js` (Tabelas e comissões e o guia) e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
 - `materiais.js` (biblioteca e página Marketing e materiais) e `faturamento-pdf.js` (PDF de faturamento A4)
 - `backend/Codigo.js`: o servidor do Apps Script, que também traz os cálculos de comissão e m² usados pelo site
+- `crm.js`: a página CRM SOMMAR
+- `extensao-whatsapp/`: a extensão do Chrome para o WhatsApp Web
 - `dev/gas-mock.js`: simulação da planilha para o modo demonstração
 - `assets.js`: logos, QR Code e fonte embutidos
 - `lib/`: [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) e [pdf-lib](https://github.com/Hopding/pdf-lib) 1.17.1 (MIT), usada para juntar os PDFs

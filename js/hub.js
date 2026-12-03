@@ -34,6 +34,7 @@ NX.paginas.hub = function (root) {
   var u = S.user, prim = String(u.nome || '').trim().split(/\s+/)[0];
   var blocos = [
     { id: 'orc', ic: IC.orc, eyebrow: 'Setor comercial', t: 'Plataforma de orçamentos', d: 'Propostas Nanolux, clientes, histórico, comissões e tabelas.', href: '#/inicio', ok: NX.pode('proposta') || NX.pode('historico') || NX.eDiretor(), extra: avisosComerciais() },
+    { id: 'crm', ic: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>', eyebrow: 'Setor comercial', t: 'CRM SOMMAR', d: 'Funil, status do lead, última conversa e toques do WhatsApp.', href: '#/crm', ok: true },
     { id: 'mkt', ic: IC.mkt, eyebrow: 'Marketing e materiais', t: 'Materiais para o cliente', d: 'Catálogos, apresentações e PDFs prontos para baixar e enviar.', href: '#/materiais', ok: NX.pode('materiais') },
     { id: 'ati', ic: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', eyebrow: 'Gestão · BSC', t: 'Atividades e solicitações', d: 'Peça atividades aos gestores e acompanhe pelo Balanced Scorecard.', href: '#/atividades', ok: true, extra: avisosGestao() },
     { id: 'trc', ic: IC.trc, eyebrow: 'Treinamento', t: 'Treinamento comercial', d: 'Vídeos, materiais e provas para o time comercial.', breve: true },

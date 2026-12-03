@@ -71,3 +71,21 @@
 .pg .row.grp .gt{flex:1 1 auto;font-size:12.6px;font-weight:700;color:#0b6f86}
 .pg .row.grp.produto .gt{color:#a85600}
 .pg .tag-est{padding:10px 24px;border-radius:10px;background:linear-gradient(90deg,#f5a524,#e8590c);color:#fff;font-size:25px;font-weight:700;line-height:30px;white-space:nowrap}
+
+/* ---------- CRM SOMMAR ---------- */
+.crm-board{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}
+.crm-col{flex:0 0 250px;background:var(--soft);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;max-height:72vh}
+.crm-col header{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.crm-col header b{font-size:13px}
+.crm-col header span{font-size:12px;color:var(--muted)}
+.crm-cards{padding:8px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.crm-card{all:unset;box-sizing:border-box;cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.crm-card:hover,.crm-card:focus-visible{border-color:var(--teal);outline:none}
+.crm-card b{font-size:13px}
+.crm-st{align-self:flex-start;background:#e3eefc;color:#1c5bb0;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:700}
+.crm-ln{display:block}
+.crm-card .tag{align-self:flex-start;margin-top:2px}
+.crm-tl{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
+.crm-ev{border-left:3px solid var(--line);padding:2px 0 2px 10px;font-size:13px}
+.crm-ev .muted{font-size:11.5px}
+.crm-ev blockquote{margin:4px 0 0;padding:6px 8px;background:var(--soft);border-radius:6px;font-size:12.5px}
