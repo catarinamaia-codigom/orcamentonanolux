@@ -145,7 +145,7 @@ var NX_CALC = (function () {
     ],
     /* dados da empresa no PDF de faturamento */
     empresa: { razao: 'SOMMAR Soluções Sustentáveis LTDA.', cnpj: '28.222.310/0001-70', telefone: '(81) 3040-3895', email: 'contato@sommar.eco.br', site: 'www.sommar.eco.br', endereco: '' },
-    modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', clientes: 'Clientes', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento', materiais: 'Marketing e materiais', notas: 'Emitir notas fiscais' }
+    modulos: { proposta: 'Proposta comercial', historico: 'Histórico de orçamentos', clientes: 'Clientes', simulacoes: 'Simulações taxa', comissoes: 'Comissões', tabelas: 'Tabelas e comissões', guia: 'Como montar seu orçamento', materiais: 'Marketing e materiais', notas: 'Emitir notas fiscais', metas: 'Metas e indicadores da equipe' }
   };
   var TIPOS = ['final', 'kit', 'estoque'];
   function num(v) {
@@ -251,7 +251,7 @@ var NX_CALC = (function () {
     if (u && u.papel === 'diretor') return todos;
   /* emitir notas fiscais só para quem a Diretoria liberou */
     var l = (u && u.modulos && u.modulos.length) ? u.modulos : perfilDe(cfg, u).modulos;
-    return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0 && (m !== 'notas' || (u && u.modulos && u.modulos.indexOf('notas') >= 0)); });
+    return (l || todos).filter(function (m) { return todos.indexOf(m) >= 0 && ((m !== 'notas' && m !== 'metas') || (u && u.modulos && u.modulos.indexOf(m) >= 0)); });
   }
   /* produtos com os preços próprios do perfil (vazio = Tabela de preços geral) */
   function temPrecosProprios(perfil) { var pr = (perfil && perfil.precos) || {}, k; for (k in pr) if (pr[k] && (num(pr[k].valor) > 0 || num(pr[k].minimo) > 0)) return true; return false; }
@@ -515,7 +515,11 @@ var NX_ABAS = {
   Correcoes: ['id', 'em', 'por', 'pagina', 'status', 'texto', 'json'],
   Simulacoes: ['id', 'criadoEm', 'vendedor', 'gestor', 'status', 'cliente', 'numero', 'valor', 'respondidoEm', 'json'],
   Clientes: ['id', 'nome', 'telefone', 'documento', 'cidade', 'vendedor', 'criadoEm', 'json'],
-  Atividades: ['id', 'criadoEm', 'bsc', 'titulo', 'status', 'responsavel', 'solicitante', 'prazo', 'json']
+  Atividades: ['id', 'criadoEm', 'bsc', 'titulo', 'status', 'responsavel', 'solicitante', 'prazo', 'json'],
+  /* CRM SOMMAR */
+  Negocios: ['id', 'clienteId', 'telefone', 'responsavel', 'fase', 'status', 'proximoPassoEm', 'atualizadoEm', 'json'],
+  CrmEventos: ['id', 'em', 'tipo', 'clienteId', 'negocioId', 'por', 'texto', 'json'],
+  Toques: ['id', 'dia', 'clienteId', 'telefone', 'usuario', 'mensagens', 'atualizacoes', 'atualizadoEm', 'json']
 };
 
 function doGet() {
@@ -567,6 +571,23 @@ function nxRotear(req) {
   if (a === 'baixarAnexo') return nxBaixarAnexo(u, req);
   if (a === 'correcaoVista') return nxComTrava(function () { return nxCorrecaoVista(u, req); });
   if (a === 'salvarCliente') return nxComTrava(function () { return nxSalvarCliente(u, req); });
+  if (a === 'crmBuscar') return nxCrmBuscar(u, req);
+  if (a === 'crmCarregar') return nxCrmCarregar(u);
+  if (a === 'crmCadastrar') return nxComTrava(function () { return nxCrmCadastrar(u, req); });
+  if (a === 'crmMudar') return nxComTrava(function () { return nxCrmMudar(u, req); });
+  if (a === 'crmComentar') return nxComTrava(function () { return nxCrmComentar(u, req); });
+  if (a === 'crmToques') return nxComTrava(function () { return nxCrmToques(u, req); });
+  if (a === 'crmAssinaturas') return nxComTrava(function () { return nxCrmAssinaturas(u, req); });
+  if (a === 'crmLigacao') return nxComTrava(function () { return nxCrmLigacao(u, req); });
+  if (a === 'crmAnexar') return nxComTrava(function () { return nxCrmAnexar(u, req); });
+  if (a === 'crmBaixarAnexo') return nxCrmBaixarAnexo(u, req);
+  if (a === 'crmAnalise') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmAnalise(u, req); }); }
+  if (a === 'crmParaBsc') return nxComTrava(function () { return nxCrmParaBsc(u, req); });
+  if (a === 'crmMencaoVista') return nxComTrava(function () { return nxCrmMencaoVista(u, req); });
+  if (a === 'crmMeuDia') return nxCrmMeuDia(u, req);
+  if (a === 'crmMetas') return nxCrmMetas(u, req);
+  if (a === 'crmSalvarMetas') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmSalvarMetas(u, req); }); }
+  if (a === 'crmCriarNegocios') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmCriarNegocios(u); }); }
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
   if (a === 'salvarUsuario') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarUsuario(req.usuario); }); }
@@ -1239,7 +1260,7 @@ function nxNovidades(u) {
   var fats = nxLer('Faturamentos').filter(function (f) { return !f.excluido && (dir || f.vendedorId === u.id); }).map(function (f) { return { id: f.id, nf: f.nf || null }; });
   var notas = !dir && nxPodeNotas(u) ? nxLer('Faturamentos').filter(function (f) { return !f.excluido && f.nf; }).map(function (f) { return nxNotaResumo(f); }) : [];
   var sims = nxLer('Simulacoes').filter(function (x) { return !x.removida && (dir || x.vendedorId === u.id); });
-  return { ok: true, atividades: nxAtividadesDe(u), correcoes: correcoes, nfs: fats, notas: notas, simulacoes: sims, agora: new Date().toISOString() };
+  return { ok: true, atividades: nxAtividadesDe(u), correcoes: correcoes, nfs: fats, notas: notas, simulacoes: sims, crm: nxCrmNovidades(u), agora: new Date().toISOString() };
 }
 /* ---------- simulações de taxa enviadas ao gestor ---------- */
 function nxTexto(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }
@@ -1365,4 +1386,532 @@ function nxBaixarMaterial(req) {
   if (m.formato === 'link') return { ok: true, id: m.id, nome: m.nome, url: m.url };
   var bytes = DriveApp.getFileById(m.arquivo).getBlob().getBytes();
   return { ok: true, id: m.id, nome: m.nome, ext: m.ext || 'pdf', mime: m.mime || 'application/pdf', base64: Utilities.base64Encode(bytes) };
+}
+
+/* ===================== CRM SOMMAR (página CRM + extensão do WhatsApp) =====================
+   Fases = as do [Nathalie] CRM no Asana; o status do lead é mais específico, dentro da fase.
+   Negocios: o card do funil (um ativo por cliente). CrmEventos: linha do tempo (fase, status,
+   comentário, cadastro). Toques: 1 por cliente, por pessoa, por dia (mensagem enviada,
+   resposta rápida ou atualização no CRM). */
+var NX_CRM_PADRAO = {
+  fases: ['Leads Formulário', 'LEAD INBOUND', 'Em qualificação', 'Aguardando Medida', 'Negociação', 'Agenda Aplicação', 'Fechado com sucesso', 'Fechado sem sucesso', 'Lead Futuro [FRIO]', 'Parcerias'],
+  faseInicial: 'LEAD INBOUND',
+  status: {
+    'Leads Formulário': ['Novo lead', 'Mandar primeira mensagem'],
+    'LEAD INBOUND': ['Mandar primeira mensagem', 'Primeira mensagem enviada', 'Aguardando resposta'],
+    'Em qualificação': ['Conectar por ligação', 'Conectar por WhatsApp', 'Contatado', 'Entender a necessidade'],
+    'Aguardando Medida': ['Pedir medida', 'Ofertar medição', 'Medição agendada', 'Calcular área'],
+    'Negociação': ['Elaborar orçamento', 'Orçamento enviado', 'Negociar projeto por WhatsApp', 'Negociar projeto por ligação', 'Aguardando decisão do cliente', 'Solicitar aprovação'],
+    'Agenda Aplicação': ['Agendar aplicação', 'Aplicação agendada', 'Aguardando aplicação'],
+    'Fechado com sucesso': ['Pós-venda', 'Concluído'],
+    'Fechado sem sucesso': ['Perdido'],
+    'Lead Futuro [FRIO]': ['Retomar no futuro', 'Cliente em viagem'],
+    'Parcerias': ['Parceria ativa']
+  },
+  origens: ['Direto no WhatsApp', 'Inbound SOMMAR', 'Formulário Meta', 'Formulário Site', 'Indicação direta SOMMAR', 'Campanha indicação', 'Indicado ao Representante', 'Prospecção ativa Representante', 'Lead antigo', 'Reaquecer'],
+  motivosPerda: ['Valor do projeto', 'Outra solução adquirida', 'Queria escurecer', 'Contato errado', 'Carro', 'Nunca respondeu', 'Forma de pagamento', 'Falta de touchpoints', 'Outros'],
+  motivosFuturo: ['Precisa de preço', 'Viajando', 'Ghosting', 'Outro'],
+  /* alerta "conversa pouco personalizada": nos últimos N dias, com pelo menos M mensagens,
+     a fração de respostas rápidas + textos repetidos passa do limite */
+  alertaDias: 14, alertaMinMensagens: 4, alertaLimite: 0.6,
+  /* fases em que o cliente ainda está "andando": nelas contam atraso e cliente parado */
+  fasesFechadas: ['Fechado com sucesso', 'Fechado sem sucesso', 'Lead Futuro [FRIO]', 'Parcerias'],
+  diasParado: 7,
+  /* tipos de próxima atividade (as tags) */
+  tiposAtividade: ['Ligação', 'WhatsApp', 'Medição / visita', 'Enviar orçamento', 'Follow-up', 'Reunião', 'Aplicação', 'Pós-venda'],
+  /* próximos passos mais usados em cada fase: aparecem como checklist */
+  passos: {
+    'Leads Formulário': ['Mandar primeira mensagem', 'Confirmar nome e cidade', 'Perguntar o que quer proteger'],
+    'LEAD INBOUND': ['Mandar primeira mensagem', 'Enviar apresentação SOMMAR', 'Perguntar o tipo de imóvel', 'Ligar se não responder em 24 h'],
+    'Em qualificação': ['Entender a necessidade (calor, privacidade, UV)', 'Pedir fotos dos vidros', 'Perguntar cidade e bairro', 'Perguntar prazo para decidir', 'Ligar para conectar'],
+    'Aguardando Medida': ['Pedir medidas dos vidros', 'Ofertar medição técnica', 'Agendar medição', 'Calcular a área'],
+    'Negociação': ['Montar orçamento', 'Enviar orçamento', 'Explicar a proposta por ligação', 'Enviar depoimentos e portfólio', 'Follow-up em 48 h', 'Simular forma de pagamento', 'Pedir aprovação de condição especial'],
+    'Agenda Aplicação': ['Confirmar data da aplicação', 'Confirmar endereço', 'Receber sinal ou pagamento', 'Solicitar nota fiscal', 'Confirmar equipe'],
+    'Fechado com sucesso': ['Pedir avaliação', 'Pedir indicação', 'Pós-venda em 30 dias'],
+    'Fechado sem sucesso': ['Registrar o motivo', 'Agendar retomada'],
+    'Lead Futuro [FRIO]': ['Agendar data de retomada', 'Enviar conteúdo de valor'],
+    'Parcerias': ['Alinhar condições', 'Enviar material de parceiro']
+  }
+};
+function nxCrmCfgPublica(cfg) {
+  return { fases: cfg.fases, faseInicial: cfg.faseInicial, status: cfg.status, origens: cfg.origens, motivosPerda: cfg.motivosPerda, motivosFuturo: cfg.motivosFuturo,
+           fasesFechadas: cfg.fasesFechadas, diasParado: cfg.diasParado, tiposAtividade: cfg.tiposAtividade, passos: cfg.passos };
+}
+function nxCrmCfg() {
+  var c = nxConfig().crm || {}, out = JSON.parse(JSON.stringify(NX_CRM_PADRAO)), k;
+  for (k in c) if (c[k] != null) out[k] = c[k];
+  return out;
+}
+
+/* telefone: só dígitos, com 55 na frente. A chave junta DDD + 8 últimos dígitos, então
+   81 99869-5050, 5581998695050 e 558198695050 (sem o 9) são o mesmo número. */
+function nxTelNorm(s) {
+  var d = nxDig(s).replace(/^0+/, '');
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  return d;
+}
+function nxTelChave(s) {
+  var d = nxTelNorm(s);
+  if (/^55\d{10,11}$/.test(d)) return d.slice(2, 4) + d.slice(-8);
+  return d.slice(-8);
+}
+function nxMesmoTelefone(a, b) {
+  var x = nxTelChave(a), y = nxTelChave(b);
+  if (!x || !y || x.length < 8 || y.length < 8) return false;
+  return x.length === y.length ? x === y : x.slice(-8) === y.slice(-8);
+}
+function nxCrmDia(d) { return Utilities.formatDate(d || new Date(), 'America/Recife', 'yyyy-MM-dd'); }
+
+function nxCrmVe(u, c, negs, orcs) {
+  if (u.papel === 'diretor' || c.vendedorId === u.id) return true;
+  if ((negs || nxLer('Negocios')).some(function (n) { return n.clienteId === c.id && (n.responsavelId === u.id || (n.seguidores || []).indexOf(u.id) >= 0); })) return true;
+  return (orcs || nxLer('Orcamentos')).some(function (o) { return !o.excluido && o.vendedorId === u.id && o.dados && o.dados.clienteId === c.id; });
+}
+function nxCrmNegocioDe(clienteId, negs) {
+  var l = (negs || nxLer('Negocios')).filter(function (n) { return n.clienteId === clienteId && !n.excluido; });
+  l.sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
+  return l[0] || null;
+}
+function nxCrmEvento(u, tipo, cli, neg, dados) {
+  var e = { id: Utilities.getUuid(), em: new Date().toISOString(), tipo: tipo, negocioId: neg ? neg.id : '', clienteId: cli ? cli.id : '', porId: u.id, por: u.nome };
+  for (var k in (dados || {})) e[k] = dados[k];
+  nxGravar('CrmEventos', e);
+  return e;
+}
+function nxCrmOrcResumo(o) {
+  var d = o.dados || {};
+  return { id: o.id, numero: o.numero || d.numero || '', versao: d.versao || ('V' + ('0' + (o.versao || 1)).slice(-2)), status: o.status, valorFinal: o.valorFinal, area: o.area, m2Efetivo: o.m2Efetivo,
+           atualizadoEm: o.atualizadoEm, validade: o.validade, vendedor: o.vendedor,
+           comodos: (d.itens || []).filter(function (it) { return String(it.area || '').trim(); }).map(function (it) { return { nome: String(it.area).trim(), qtd: NX_CALC.num(it.qtd), unidade: it.unidade || '' }; }) };
+}
+/* toques e alerta de conversa pouco personalizada de um cliente */
+function nxCrmToquesResumo(cfg, clienteId, telefone, toques) {
+  var lim = nxCrmDia(new Date(Date.now() - (cfg.alertaDias || 14) * 86400000));
+  var meus = (toques || nxLer('Toques')).filter(function (t) { return (clienteId && t.clienteId === clienteId) || (!t.clienteId && telefone && nxMesmoTelefone(t.telefone, telefone)); });
+  meus.sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)); });
+  var rec = meus.filter(function (t) { return t.dia >= lim; });
+  var msgs = rec.reduce(function (s, t) { return s + (t.mensagens || 0); }, 0), pouco = rec.reduce(function (s, t) { return s + (t.rapidas || 0) + (t.repetidas || 0); }, 0);
+  var ultimo = meus[0] || null;
+  return { total: meus.length, ultimoDia: ultimo ? ultimo.dia : '', ultimoPor: ultimo ? ultimo.usuario : '', ultimaConversaEm: ultimo ? (ultimo.ultimaMensagemEm || ultimo.atualizadoEm) : '',
+           diasRecentes: rec.length, mensagensRecentes: msgs,
+           poucoPersonalizada: msgs >= (cfg.alertaMinMensagens || 4) && pouco / msgs >= (cfg.alertaLimite || 0.6) };
+}
+/* registra (ou soma) o toque do dia para o cliente e a pessoa */
+function nxCrmToque(u, cli, telefone, add, toques) {
+  var dia = nxCrmDia(), todos = toques || nxLer('Toques');
+  var t = todos.filter(function (x) { return x.dia === dia && x.usuarioId === u.id && ((cli && x.clienteId === cli.id) || (!x.clienteId && telefone && nxMesmoTelefone(x.telefone, telefone))); })[0];
+  if (!t) { t = { id: Utilities.getUuid(), dia: dia, usuarioId: u.id, usuario: u.nome, clienteId: cli ? cli.id : '', telefone: nxTelNorm(telefone || (cli && cli.telefone)), mensagens: 0, rapidas: 0, repetidas: 0, atualizacoes: 0, ids: [], hashes: [] }; todos.push(t); }
+  if (cli && !t.clienteId) t.clienteId = cli.id;
+  add = add || {};
+  t.atualizacoes += add.atualizacoes || 0;
+  (add.msgs || []).forEach(function (m) {
+    var id = String(m.id || '').slice(0, 120);
+    if (id && t.ids.indexOf(id) >= 0) return;
+    if (id) { t.ids.push(id); if (t.ids.length > 300) t.ids.shift(); }
+    t.mensagens++;
+    if (m.rapida) t.rapidas++;
+    var h = String(m.hash || '').slice(0, 16);
+    if (h && !m.rapida && add.hashesRecentes && add.hashesRecentes[h]) t.repetidas++;
+    if (h) { t.hashes.push(h); if (t.hashes.length > 200) t.hashes.shift(); if (add.hashesRecentes) add.hashesRecentes[h] = true; }
+    if (m.em && (!t.ultimaMensagemEm || m.em > t.ultimaMensagemEm)) t.ultimaMensagemEm = String(m.em).slice(0, 30);
+  });
+  t.atualizadoEm = new Date().toISOString();
+  nxGravar('Toques', t);
+  return t;
+}
+function nxCrmHashesRecentes(u, cfg, toques) {
+  var lim = nxCrmDia(new Date(Date.now() - (cfg.alertaDias || 14) * 86400000)), out = {};
+  toques.forEach(function (t) { if (t.usuarioId === u.id && t.dia >= lim) (t.hashes || []).forEach(function (h) { out[h] = true; }); });
+  return out;
+}
+
+/* atrasado: a próxima atividade (ou a data de retomada) já passou.
+   parado: fase aberta, nada agendado para frente e nenhum toque há diasParado dias. */
+function nxCrmSituacao(cfg, neg, toq) {
+  var hoje = nxCrmDia(), aberta = neg && neg.fase && (cfg.fasesFechadas || []).indexOf(neg.fase) < 0;
+  var prox = neg ? (neg.proximoPassoEm || (neg.fase === 'Lead Futuro [FRIO]' ? neg.retornoEm : '') || '') : '';
+  var ult = (toq && toq.ultimoDia) || (neg && String(neg.atualizadoEm || '').slice(0, 10)) || '';
+  var dias = ult ? Math.round((new Date(hoje + 'T12:00:00Z') - new Date(ult + 'T12:00:00Z')) / 86400000) : null;
+  var atrasado = !!(prox && prox < hoje && (aberta || neg.fase === 'Lead Futuro [FRIO]'));
+  var parado = !!(aberta && !atrasado && !(prox && prox >= hoje) && (dias == null || dias >= (cfg.diasParado || 7)));
+  return { atrasado: atrasado, parado: parado, proximaEm: prox, ultimoContato: ult, diasSemContato: dias };
+}
+function nxCrmDiasEntre(a, b) { return Math.round((new Date(String(b).slice(0, 10) + 'T12:00:00Z') - new Date(String(a).slice(0, 10) + 'T12:00:00Z')) / 86400000); }
+/* números do cliente para a aba Métricas */
+function nxCrmMetricas(cfg, c, neg, evs, toques) {
+  var meus = toques.filter(function (t) { return t.clienteId === c.id || (!t.clienteId && nxMesmoTelefone(t.telefone, c.telefone)); });
+  var dias = {}, msgs = 0, rap = 0, rep = 0;
+  meus.forEach(function (t) { dias[t.dia] = true; msgs += t.mensagens || 0; rap += t.rapidas || 0; rep += t.repetidas || 0; });
+  var diasToque = Object.keys(dias).length;
+  evs.forEach(function (e) { if (e.tipo !== 'analise') dias[nxCrmDia(new Date(e.em))] = true; });
+  var ds = Object.keys(dias).sort(), medio = ds.length >= 2 ? Math.round(nxCrmDiasEntre(ds[0], ds[ds.length - 1]) / (ds.length - 1) * 10) / 10 : null;
+  var lig = evs.filter(function (e) { return e.tipo === 'ligacao'; }), ana = evs.filter(function (e) { return e.tipo === 'analise' && e.nota; });
+  var faseDesde = (neg && neg.faseDesde) || (neg && neg.criadoEm) || c.criadoEm || '';
+  var pers = msgs ? Math.round(100 * (1 - (rap + rep) / msgs)) : null;
+  var nota = ana.length ? Math.round(ana.reduce(function (s, e) { return s + (+e.nota || 0); }, 0) / ana.length * 10) / 10 : null;
+  /* qualidade do atendimento (0 a 100): personalização 40%, regularidade 30%, nota da gestão 30%.
+     O que ainda não tem dado fica de fora e o peso se divide entre os outros. */
+  var partes = [];
+  if (pers != null) partes.push([pers, 40]);
+  if (medio != null) partes.push([Math.max(0, Math.min(100, Math.round(100 - (medio - 3) * (100 / 7)))), 30]);
+  if (nota != null) partes.push([nota * 20, 30]);
+  var peso = partes.reduce(function (s, p) { return s + p[1]; }, 0), qual = peso ? Math.round(partes.reduce(function (s, p) { return s + p[0] * p[1]; }, 0) / peso) : null;
+  var hoje = nxCrmDia();
+  return { toques: diasToque, mensagens: msgs, rapidas: rap, repetidas: rep, personalizacao: pers,
+           ligacoes: lig.length, ligacoesAtendidas: lig.filter(function (e) { return e.resultado === 'Atendeu'; }).length,
+           comentarios: evs.filter(function (e) { return e.tipo === 'comentario'; }).length,
+           atividadesFeitas: evs.filter(function (e) { return e.tipo === 'atividade'; }).length,
+           diasComAtividade: ds.length, tempoMedioDias: medio,
+           diasNoFunil: (neg && neg.criadoEm) || c.criadoEm ? nxCrmDiasEntre((neg && neg.criadoEm) || c.criadoEm, hoje) : null,
+           diasNaFase: faseDesde ? nxCrmDiasEntre(faseDesde, hoje) : null,
+           notaGestao: nota, analises: ana.length, qualidade: qual,
+           qualidadeTexto: qual == null ? 'sem dados ainda' : qual >= 75 ? 'Boa' : qual >= 50 ? 'Regular' : 'Precisa melhorar' };
+}
+function nxCrmEquipe() { return nxLer('Usuarios').filter(function (x) { return x.ativo; }).map(function (x) { return { id: x.id, nome: x.nome, papel: x.papel }; }); }
+
+/* painel do cliente: procura pelo telefone (ou pelo id) */
+function nxCrmBuscar(u, req) {
+  var cfg = nxCrmCfg(), clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; }), negs = nxLer('Negocios'), orcsTodos = nxLer('Orcamentos');
+  var c = null;
+  if (req.clienteId) c = clientes.filter(function (x) { return x.id === req.clienteId; })[0] || null;
+  else if (nxDig(req.telefone).length >= 8) {
+    var achados = clientes.filter(function (x) { return nxMesmoTelefone(x.telefone, req.telefone) || (x.telefones || []).some(function (t) { return nxMesmoTelefone(t, req.telefone); }); });
+    c = achados.filter(function (x) { return nxCrmVe(u, x, negs, orcsTodos); })[0] || achados[0] || null;
+  }
+  var base = { ok: true, config: nxCrmCfgPublica(cfg), usuario: nxPublico(u), assinaturas: (nxUsuario(u.id) || {}).assinaturas || [] };
+  if (!c) { base.cliente = null; base.toques = nxCrmToquesResumo(cfg, '', req.telefone); return base; }
+  if (!nxCrmVe(u, c, negs, orcsTodos)) {
+    var n0 = nxCrmNegocioDe(c.id, negs);
+    base.cliente = { id: c.id, nome: c.nome, outroResponsavel: (n0 && n0.responsavel) || c.vendedor || 'outra pessoa' };
+    base.restrito = true;
+    return base;
+  }
+  var neg = nxCrmNegocioDe(c.id, negs);
+  var orcs = orcsTodos.filter(function (o) { return !o.excluido && o.dados && (o.dados.clienteId === c.id || (!o.dados.clienteId && nxMesmoTelefone(o.telefone || o.dados.telefone, c.telefone) && nxNormNome(o.cliente || o.dados.cliente) === nxNormNome(c.nome))); })
+    .sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); }).map(nxCrmOrcResumo);
+  var todosEvs = nxLer('CrmEventos').filter(function (e) { return e.clienteId === c.id; }).sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
+  var evs = todosEvs.slice(0, req.eventos || 30), toques = nxLer('Toques');
+  base.cliente = c; base.negocio = neg; base.orcamentos = orcs; base.eventos = evs; base.toques = nxCrmToquesResumo(cfg, c.id, c.telefone, toques);
+  base.situacao = nxCrmSituacao(cfg, neg, base.toques);
+  base.metricas = nxCrmMetricas(cfg, c, neg, todosEvs, toques);
+  base.anexos = todosEvs.filter(function (e) { return e.tipo === 'anexo'; });
+  base.analises = todosEvs.filter(function (e) { return e.tipo === 'analise'; });
+  base.atividades = todosEvs.filter(function (e) { return e.tipo === 'ligacao' || e.tipo === 'atividade' || e.tipo === 'bsc'; }).slice(0, 40);
+  base.mencoesPendentes = todosEvs.filter(function (e) { return (e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]; }).map(function (e) { return e.id; });
+  base.equipe = nxCrmEquipe();
+  base.vigente = orcs.filter(function (o) { return o.status === 'faturado'; })[0] || orcs[0] || null;
+  return base;
+}
+
+/* cadastro rápido pela extensão: nome + telefone (o telefone é a chave) */
+function nxCrmCadastrar(u, req) {
+  var d = req.cliente || {}, nome = String(d.nome || '').trim(), tel = nxTelNorm(d.telefone);
+  if (!nome) throw new Error('Informe o nome do cliente.');
+  if (tel.length < 10) throw new Error('Informe o telefone com DDD.');
+  var cfg = nxCrmCfg(), clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; });
+  var igual = clientes.filter(function (x) { return nxMesmoTelefone(x.telefone, tel); })[0];
+  if (igual) {
+    if (!nxCrmVe(u, igual, null, null)) throw new Error('Este telefone já é de um cliente de ' + (igual.vendedor || 'outra pessoa') + '. Peça à Diretoria para transferir.');
+    return nxCrmBuscar(u, { clienteId: igual.id });
+  }
+  var agora = new Date().toISOString();
+  var c = { id: Utilities.getUuid(), criadoEm: agora, atualizadoEm: agora, vendedorId: u.id, vendedor: u.nome, nome: nome.slice(0, 200), telefone: tel,
+            origem: cfg.origens.indexOf(d.origem) >= 0 ? d.origem : 'Direto no WhatsApp', criadoPor: 'extensao' };
+  nxGravar('Clientes', c);
+  var neg = { id: Utilities.getUuid(), clienteId: c.id, telefone: tel, responsavelId: u.id, responsavel: u.nome, fase: cfg.faseInicial, status: (cfg.status[cfg.faseInicial] || [''])[0], criadoEm: agora, atualizadoEm: agora };
+  nxGravar('Negocios', neg);
+  nxCrmEvento(u, 'cadastro', c, neg, { texto: 'Cliente cadastrado pela ' + (req.origemTela === 'site' ? 'página CRM' : 'extensão do WhatsApp'), fase: neg.fase, status: neg.status });
+  nxCrmToque(u, c, tel, { atualizacoes: 1 });
+  return nxCrmBuscar(u, { clienteId: c.id });
+}
+
+/* muda fase, status, próximo passo ou motivo; cria o negócio se o cliente ainda não tiver */
+function nxCrmMudar(u, req) {
+  var cfg = nxCrmCfg(), c = nxLer('Clientes').filter(function (x) { return x.id === req.clienteId && !x.excluido; })[0];
+  if (!c || !nxCrmVe(u, c, null, null)) throw new Error('Cliente não encontrado.');
+  var negs = nxLer('Negocios'), neg = nxCrmNegocioDe(c.id, negs), agora = new Date().toISOString();
+  if (!neg) { neg = { id: Utilities.getUuid(), clienteId: c.id, telefone: nxTelNorm(c.telefone), responsavelId: c.vendedorId || u.id, responsavel: c.vendedor || u.nome, fase: '', status: '', criadoEm: agora }; }
+  var antes = { fase: neg.fase, status: neg.status }, mud = [];
+  if (req.fase != null && req.fase !== neg.fase) {
+    if (cfg.fases.indexOf(req.fase) < 0) throw new Error('Fase desconhecida: ' + req.fase);
+    if (req.fase === 'Fechado sem sucesso' && !String(req.motivo || '').trim()) throw new Error('Informe o motivo da perda.');
+    if (req.fase === 'Lead Futuro [FRIO]' && !String(req.motivo || '').trim()) throw new Error('Informe o motivo de deixar para o futuro.');
+    neg.fase = req.fase; neg.faseDesde = agora; mud.push('fase');
+    if (req.status == null) neg.status = (cfg.status[req.fase] || [''])[0];
+    if (req.fase === 'Fechado sem sucesso') neg.motivoPerda = String(req.motivo).slice(0, 300);
+    if (req.fase === 'Lead Futuro [FRIO]') { neg.motivoFuturo = String(req.motivo).slice(0, 300); if (req.retornoEm) neg.retornoEm = String(req.retornoEm).slice(0, 10); }
+  }
+  if (req.status != null && req.status !== neg.status) { neg.status = String(req.status).slice(0, 120); mud.push('status'); }
+  var feita = null;
+  if (req.concluirProxima && neg.proximoPasso) {
+    feita = { titulo: neg.proximoPasso, tipo: neg.proximoTipo || '', em: neg.proximoPassoEm || '' };
+    neg.proximoPasso = ''; neg.proximoPassoEm = ''; neg.proximoTipo = ''; mud.push('concluiu');
+  }
+  if (req.proximoPasso != null) {
+    var px = String(req.proximoPasso).slice(0, 300), pxe = String(req.proximoPassoEm || '').slice(0, 10), pxt = String(req.proximoTipo || '').slice(0, 60);
+    if (pxe && !/^\d{4}-\d{2}-\d{2}$/.test(pxe)) throw new Error('Data da próxima atividade inválida.');
+    if (px !== (neg.proximoPasso || '') || pxe !== (neg.proximoPassoEm || '') || pxt !== (neg.proximoTipo || '')) { neg.proximoPasso = px; neg.proximoPassoEm = pxe; neg.proximoTipo = pxt; mud.push('proximo'); }
+  }
+  if (req.prioridade != null) { var pr = Math.max(0, Math.min(3, Math.round(+req.prioridade || 0))); if (pr !== (neg.prioridade || 0)) { neg.prioridade = pr; mud.push('prioridade'); } }
+  if (req.passo && req.passo.item) {
+    var fp = neg.fase || '', it = String(req.passo.item).slice(0, 160);
+    neg.passos = neg.passos || {}; neg.passos[fp] = neg.passos[fp] || {};
+    if (req.passo.feito) neg.passos[fp][it] = { em: agora, por: u.nome }; else delete neg.passos[fp][it];
+    mud.push('passo');
+  }
+  if (req.responsavelId && u.papel === 'diretor') { var r = nxUsuario(req.responsavelId); if (r) { neg.responsavelId = r.id; neg.responsavel = r.nome; mud.push('responsavel'); } }
+  if (!mud.length) return nxCrmBuscar(u, { clienteId: c.id });
+  neg.atualizadoEm = agora;
+  nxGravar('Negocios', neg);
+  var txt = [];
+  if (mud.indexOf('fase') >= 0) txt.push('Fase: ' + (antes.fase || 'sem fase') + ' → ' + neg.fase + (req.motivo ? ' (motivo: ' + req.motivo + ')' : ''));
+  if (mud.indexOf('status') >= 0 || (mud.indexOf('fase') >= 0 && neg.status !== antes.status)) txt.push('Status: ' + (antes.status || '—') + ' → ' + (neg.status || '—'));
+  if (mud.indexOf('proximo') >= 0) txt.push('Próxima atividade: ' + (neg.proximoTipo ? neg.proximoTipo + ' · ' : '') + (neg.proximoPasso || '—') + (neg.proximoPassoEm ? ' em ' + neg.proximoPassoEm.split('-').reverse().join('/') : ''));
+  if (mud.indexOf('responsavel') >= 0) txt.push('Responsável: ' + neg.responsavel);
+  if (mud.indexOf('prioridade') >= 0) txt.push('Prioridade: ' + (neg.prioridade ? new Array(neg.prioridade + 1).join('★') : 'sem estrela'));
+  if (mud.indexOf('passo') >= 0) txt.push((req.passo.feito ? 'Feito: ' : 'Desmarcado: ') + req.passo.item);
+  var origem = req.origemTela || 'extensao';
+  if (feita) nxCrmEvento(u, 'atividade', c, neg, { texto: (feita.tipo ? feita.tipo + ': ' : '') + feita.titulo, atividade: feita, origem: origem });
+  if (txt.length) nxCrmEvento(u, mud.indexOf('fase') >= 0 ? 'fase' : 'status', c, neg, { texto: txt.join(' · '), de: antes.fase, para: neg.fase, statusDe: antes.status, statusPara: neg.status, origem: origem });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  return nxCrmBuscar(u, { clienteId: c.id });
+}
+
+function nxCrmComentar(u, req) {
+  var c = nxLer('Clientes').filter(function (x) { return x.id === req.clienteId && !x.excluido; })[0];
+  if (!c || !nxCrmVe(u, c, null, null)) throw new Error('Cliente não encontrado.');
+  var txt = String(req.texto || '').trim();
+  if (!txt) throw new Error('Escreva o comentário.');
+  var negs = nxLer('Negocios'), neg = nxCrmNegocioDe(c.id, negs);
+  var ativos = nxCrmEquipe().map(function (x) { return x.id; });
+  var mencoes = (req.mencoes || []).filter(function (id, i, l) { return ativos.indexOf(id) >= 0 && l.indexOf(id) === i && id !== u.id; });
+  /* quem foi marcado passa a acompanhar o cliente (vê no CRM dele) */
+  if (mencoes.length && neg) { neg.seguidores = (neg.seguidores || []).concat(mencoes.filter(function (id) { return (neg.seguidores || []).indexOf(id) < 0 && id !== neg.responsavelId; })); nxGravar('Negocios', neg); }
+  nxCrmEvento(u, 'comentario', c, neg, { mencoes: mencoes, vistoPor: {}, texto: txt.slice(0, 5000), mensagem: req.mensagem ? { id: String(req.mensagem.id || '').slice(0, 120), texto: String(req.mensagem.texto || '').slice(0, 2000), em: String(req.mensagem.em || '').slice(0, 30) } : null, origem: req.origemTela || 'extensao' });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  return nxCrmBuscar(u, { clienteId: c.id });
+}
+
+/* lote de mensagens enviadas pela extensão: [{telefone, id, hash, rapida, em}] */
+function nxCrmToques(u, req) {
+  var cfg = nxCrmCfg(), itens = (req.itens || []).slice(0, 500), toques = nxLer('Toques'), clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; });
+  var hashes = nxCrmHashesRecentes(u, cfg, toques), grupos = {};
+  itens.forEach(function (m) { var k = nxTelChave(m.telefone); if (k.length < 8) return; (grupos[k] = grupos[k] || { telefone: m.telefone, msgs: [] }).msgs.push(m); });
+  var n = 0;
+  Object.keys(grupos).forEach(function (k) {
+    var g = grupos[k], cli = clientes.filter(function (c) { return nxMesmoTelefone(c.telefone, g.telefone); })[0] || null;
+    nxCrmToque(u, cli, g.telefone, { msgs: g.msgs, hashesRecentes: hashes }, toques); n++;
+  });
+  return { ok: true, clientes: n };
+}
+
+/* assinaturas da pessoa (as 2 últimas usadas aparecem na barra) */
+function nxCrmAssinaturas(u, req) {
+  var eu = nxUsuario(u.id);
+  eu.assinaturas = (req.assinaturas || []).map(function (s) { return String(s || '').trim().slice(0, 60); }).filter(Boolean).slice(0, 5);
+  nxGravar('Usuarios', eu);
+  return { ok: true, assinaturas: eu.assinaturas };
+}
+
+/* página CRM: negócios visíveis com cliente, orçamento vigente e toques */
+function nxCrmCarregar(u) {
+  var cfg = nxCrmCfg(), dir = u.papel === 'diretor', clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; }), negs = nxLer('Negocios').filter(function (n) { return !n.excluido; });
+  var orcs = nxLer('Orcamentos').filter(function (o) { return !o.excluido; }), toques = nxLer('Toques'), porCli = {};
+  clientes.forEach(function (c) { porCli[c.id] = c; });
+  var vis = negs.filter(function (n) { var c = porCli[n.clienteId]; return c && (dir || n.responsavelId === u.id || nxCrmVe(u, c, negs, orcs)); });
+  /* um card por cliente: o negócio mais recente */
+  var mencoesAbertas = {};
+  nxLer('CrmEventos').forEach(function (e) { if ((e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]) mencoesAbertas[e.clienteId] = true; });
+  var ult = {}; vis.forEach(function (n) { if (!ult[n.clienteId] || String(n.atualizadoEm) > String(ult[n.clienteId].atualizadoEm)) ult[n.clienteId] = n; });
+  var cards = Object.keys(ult).map(function (cid) {
+    var n = ult[cid], c = porCli[cid];
+    var os = orcs.filter(function (o) { return o.dados && o.dados.clienteId === cid; }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
+    var vig = os.filter(function (o) { return o.status === 'faturado'; })[0] || os[0];
+    var tq = nxCrmToquesResumo(cfg, cid, c.telefone, toques);
+    var nn = {}; for (var k in n) if (k !== 'passos' && k !== '_linha') nn[k] = n[k];
+    return { negocio: nn, cliente: { id: c.id, nome: c.nome, telefone: c.telefone, origem: c.origem || '', vendedor: c.vendedor || '' }, orcamento: vig ? nxCrmOrcResumo(vig) : null, toques: tq, situacao: nxCrmSituacao(cfg, n, tq), mencionado: !!mencoesAbertas[cid] };
+  });
+  return { ok: true, config: nxCrmCfgPublica(cfg), cards: cards, semNegocio: clientes.filter(function (c) { return !ult[c.id] && (dir || c.vendedorId === u.id); }).length };
+}
+/* Diretoria: cria o negócio (fase inicial) dos clientes que ainda não têm */
+function nxCrmCriarNegocios(u) {
+  var cfg = nxCrmCfg(), negs = nxLer('Negocios'), tem = {}, agora = new Date().toISOString(), n = 0;
+  negs.forEach(function (x) { tem[x.clienteId] = true; });
+  nxLer('Clientes').filter(function (c) { return !c.excluido && !tem[c.id]; }).forEach(function (c) {
+    nxGravar('Negocios', { id: Utilities.getUuid(), clienteId: c.id, telefone: nxTelNorm(c.telefone), responsavelId: c.vendedorId, responsavel: c.vendedor, fase: cfg.faseInicial, status: (cfg.status[cfg.faseInicial] || [''])[0], criadoEm: agora, atualizadoEm: agora, origemCriacao: 'clientes-existentes' }); n++;
+  });
+  return { ok: true, criados: n };
+}
+
+/* ---------- CRM: ligações, anexos, análise da gestão, BSC, menções ---------- */
+function nxCrmCliente(u, id) {
+  var c = nxLer('Clientes').filter(function (x) { return x.id === id && !x.excluido; })[0];
+  if (!c || !nxCrmVe(u, c, null, null)) throw new Error('Cliente não encontrado.');
+  return c;
+}
+/* ligação feita: conta como toque e entra nas métricas */
+function nxCrmLigacao(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null);
+  var res = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'].indexOf(req.resultado) >= 0 ? req.resultado : 'Atendeu';
+  var min = Math.max(0, Math.min(600, Math.round(+req.minutos || 0)));
+  nxCrmEvento(u, 'ligacao', c, neg, { resultado: res, minutos: min, texto: res + (min ? ' · ' + min + ' min' : '') + (req.texto ? ' · ' + String(req.texto).trim().slice(0, 2000) : ''), origem: req.origemTela || 'extensao' });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
+}
+function nxPastaCrm() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_CRM');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var pasta = DriveApp.createFolder('SOMMAR · Anexos do CRM');
+  p.setProperty('NX_PASTA_CRM', pasta.getId());
+  return pasta;
+}
+/* PDF, foto ou outro arquivo do cliente (até 20 MB), guardado no Drive da conta do HUB */
+function nxCrmAnexar(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null);
+  if (!req.base64) throw new Error('Escolha um arquivo.');
+  var bytes = Utilities.base64Decode(req.base64); if (bytes.length > 20 * 1048576) throw new Error('O arquivo passa de 20 MB.');
+  var nome = nxTexto(req.nomeArquivo, 120).replace(/[\\\/:*?"<>|]+/g, '-') || 'anexo', tipo = nxTexto(req.tipoArquivo, 100) || 'application/octet-stream';
+  var arq = nxPastaCrm().createFile(Utilities.newBlob(bytes, tipo, c.nome.slice(0, 40) + ' - ' + nome));
+  var cat = /^image\//.test(tipo) ? 'foto' : /pdf/.test(tipo) ? 'pdf' : 'arquivo';
+  nxCrmEvento(u, 'anexo', c, neg, { arquivo: { id: arq.getId(), nome: nome, tipo: tipo, tamanho: bytes.length, categoria: cat }, texto: (cat === 'foto' ? 'Foto: ' : cat === 'pdf' ? 'PDF: ' : 'Arquivo: ') + nome + (req.texto ? ' · ' + nxTexto(req.texto, 500) : ''), origem: req.origemTela || 'site' });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
+}
+function nxCrmBaixarAnexo(u, req) {
+  var e = nxLer('CrmEventos').filter(function (x) { return x.id === req.eventoId && x.tipo === 'anexo'; })[0];
+  if (!e) throw new Error('Anexo não encontrado.');
+  nxCrmCliente(u, e.clienteId);
+  var arq = DriveApp.getFileById(e.arquivo.id);
+  return { ok: true, nome: e.arquivo.nome, tipo: e.arquivo.tipo, base64: Utilities.base64Encode(arq.getBlob().getBytes()) };
+}
+/* análise da gestão: nota de 1 a 5, o que foi bem, o que melhorar (o vendedor vê) */
+function nxCrmAnalise(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null);
+  var nota = Math.round(+req.nota || 0); if (nota < 1 || nota > 5) throw new Error('Dê uma nota de 1 a 5 para o atendimento.');
+  var bem = nxTexto(req.bem, 2000), melhorar = nxTexto(req.melhorar, 2000);
+  if (!bem && !melhorar) throw new Error('Escreva o que foi bem ou o que melhorar.');
+  var mencoes = neg && neg.responsavelId && neg.responsavelId !== u.id ? [neg.responsavelId] : [];
+  nxCrmEvento(u, 'analise', c, neg, { nota: nota, bem: bem, melhorar: melhorar, mencoes: mencoes, vistoPor: {}, texto: 'Análise da gestão · nota ' + nota + '/5' });
+  return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
+}
+/* transforma um comentário, etapa ou pedido (orçamento, aprovação, nota fiscal) em atividade do BSC */
+function nxCrmParaBsc(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null), d = req.atividade || {};
+  d.descricao = nxTexto(d.descricao, 5500) + '\n\nCliente: ' + c.nome + (c.telefone ? ' · ' + c.telefone : '') + (neg && neg.fase ? ' · fase ' + neg.fase : '');
+  var r = nxSalvarAtividade(u, { atividade: { titulo: d.titulo, descricao: d.descricao, bsc: d.bsc, responsavelId: d.responsavelId, prazo: d.prazo, prioridade: d.prioridade } });
+  var a = nxLer('Atividades').filter(function (x) { return x.id === r.atividade.id; })[0];
+  if (a) { a.crm = { clienteId: c.id, cliente: c.nome, eventoId: req.eventoId || '' }; nxGravar('Atividades', a); }
+  nxCrmEvento(u, 'bsc', c, neg, { texto: 'Atividade no BSC para ' + r.atividade.responsavel + ': ' + r.atividade.titulo + (r.atividade.prazo ? ' (prazo ' + r.atividade.prazo.split('-').reverse().join('/') + ')' : ''), atividadeId: r.atividade.id, eventoOrigem: req.eventoId || '', tipoPedido: nxTexto(req.tipoPedido, 40) });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  var out = nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos }); out.atividade = r.atividade; return out;
+}
+function nxCrmMencaoVista(u, req) {
+  var n = 0;
+  nxLer('CrmEventos').forEach(function (e) {
+    if (e.clienteId === req.clienteId && (e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]) { e.vistoPor = e.vistoPor || {}; e.vistoPor[u.id] = new Date().toISOString(); nxGravar('CrmEventos', e); n++; }
+  });
+  return { ok: true, vistas: n };
+}
+/* para a barra de alertas: onde fui marcado no CRM e quantos clientes meus estão atrasados */
+function nxCrmNovidades(u) {
+  try {
+    var cfg = nxCrmCfg(), cli = {}, mencoes = [];
+    nxLer('Clientes').forEach(function (c) { cli[c.id] = c.nome; });
+    nxLer('CrmEventos').forEach(function (e) {
+      if ((e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]) mencoes.push({ id: e.id, clienteId: e.clienteId, cliente: cli[e.clienteId] || '', por: e.por, tipo: e.tipo, texto: String(e.texto || '').slice(0, 120), em: e.em });
+    });
+    var toques = nxLer('Toques'), ult = {};
+    nxLer('Negocios').forEach(function (n) { if (!n.excluido && n.responsavelId === u.id && (!ult[n.clienteId] || String(n.atualizadoEm) > String(ult[n.clienteId].atualizadoEm))) ult[n.clienteId] = n; });
+    var atrasados = 0, parados = 0;
+    Object.keys(ult).forEach(function (cid) {
+      var s = nxCrmSituacao(cfg, ult[cid], nxCrmToquesResumo(cfg, cid, ult[cid].telefone, toques));
+      if (s.atrasado) atrasados++; else if (s.parado) parados++;
+    });
+    return { mencoes: mencoes.slice(-30), atrasados: atrasados, parados: parados };
+  } catch (e) { return { mencoes: [], atrasados: 0, parados: 0 }; }
+}
+
+/* ---------- metas e indicadores (as referências do painel SOMMAR Inteligência Comercial) ---------- */
+var NX_METAS_PADRAO = {
+  atividadesDia: 40,      /* REF_ATIVIDADES: mensagens enviadas + atualizações no CRM + ligações */
+  ligacoesDia: 15,        /* REF_LIGACOES */
+  clientesDia: 20,        /* clientes diferentes falados no dia */
+  analisesSemana: 10,     /* REF_ANALISES */
+  faturamentoMes: 50000,  /* meta de faturamento bruto por vendedor */
+  automaticasLimite: 30,  /* % de mensagens rápidas ou repetidas a partir do qual fica vermelho */
+  automaticasAtencao: 20,
+  porPessoa: {}           /* { usuarioId: { atividadesDia, ligacoesDia, clientesDia, faturamentoMes } } */
+};
+function nxCrmMetasCfg() {
+  var l = nxLer('Config').filter(function (x) { return x.chave === 'metas'; })[0], v = (l && l.valor) || {}, out = JSON.parse(JSON.stringify(NX_METAS_PADRAO));
+  for (var k in v) if (v[k] != null) out[k] = v[k];
+  return out;
+}
+function nxCrmMetaDe(m, uid) {
+  var p = (m.porPessoa || {})[uid] || {}, o = {};
+  ['atividadesDia', 'ligacoesDia', 'clientesDia', 'faturamentoMes', 'analisesSemana'].forEach(function (k) { o[k] = p[k] != null && p[k] !== '' ? +p[k] : m[k]; });
+  return o;
+}
+function nxCrmPeriodos() {
+  var hoje = nxCrmDia(), d = new Date(hoje + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;
+  var seg = new Date(d.getTime() - dow * 86400000).toISOString().slice(0, 10);
+  return { hoje: hoje, semana: seg, mes: hoje.slice(0, 8) + '01' };
+}
+function nxCrmDiasUteis(ini, fim) { var n = 0; for (var t = new Date(ini + 'T12:00:00Z').getTime(), e = new Date(fim + 'T12:00:00Z').getTime(); t <= e; t += 86400000) { var w = new Date(t).getUTCDay(); if (w && w !== 6) n++; } return n; }
+/* números de uma pessoa desde a data ini (inclusive) */
+function nxCrmNumeros(uid, ini, toques, evs, fats) {
+  var cli = {}, msgs = 0, auto = 0, atual = 0;
+  toques.forEach(function (t) { if (t.usuarioId !== uid || t.dia < ini) return; cli[t.clienteId || nxTelChave(t.telefone)] = true; msgs += t.mensagens || 0; auto += (t.rapidas || 0) + (t.repetidas || 0); atual += t.atualizacoes || 0; });
+  var lig = evs.filter(function (e) { return e.porId === uid && e.tipo === 'ligacao' && nxCrmDia(new Date(e.em)) >= ini; }).length;
+  var ana = evs.filter(function (e) { return e.porId === uid && e.tipo === 'analise' && nxCrmDia(new Date(e.em)) >= ini; }).length;
+  var fat = 0; fats.forEach(function (f) { if (!f.excluido && f.vendedorId === uid && String(f.faturadoEm || f.criadoEm || '').slice(0, 10) >= ini) fat += +f.valorFinal || 0; });
+  return { clientes: Object.keys(cli).length, mensagens: msgs, automaticas: auto, automaticasPct: msgs ? Math.round(100 * auto / msgs) : null, atualizacoes: atual,
+           atividades: msgs + atual, ligacoes: lig, analises: ana, faturamento: Math.round(fat * 100) / 100 };
+}
+/* barra de cima da extensão: meu dia, minha semana, meu mês e quem está agendado para hoje */
+function nxCrmMeuDia(u, req) {
+  var cfg = nxCrmCfg(), m = nxCrmMetasCfg(), meta = nxCrmMetaDe(m, u.id), p = nxCrmPeriodos();
+  var toques = nxLer('Toques'), evs = nxLer('CrmEventos'), fats = nxLer('Faturamentos');
+  var dSem = nxCrmDiasUteis(p.semana, p.hoje), mesFim = new Date(Date.UTC(+p.mes.slice(0, 4), +p.mes.slice(5, 7), 0)).toISOString().slice(0, 10);
+  var dMes = nxCrmDiasUteis(p.mes, mesFim);
+  var clientes = {}; nxLer('Clientes').forEach(function (c) { if (!c.excluido) clientes[c.id] = c; });
+  var ult = {};
+  nxLer('Negocios').forEach(function (n) { if (!n.excluido && (n.responsavelId === u.id || (u.papel === 'diretor' && req && req.todos)) && (!ult[n.clienteId] || String(n.atualizadoEm) > String(ult[n.clienteId].atualizadoEm))) ult[n.clienteId] = n; });
+  var agenda = [], atrasados = 0;
+  Object.keys(ult).forEach(function (cid) {
+    var n = ult[cid], c = clientes[cid]; if (!c) return;
+    var s = nxCrmSituacao(cfg, n, nxCrmToquesResumo(cfg, cid, c.telefone, toques));
+    if (s.atrasado) atrasados++;
+    if (n.proximoPassoEm && n.proximoPassoEm <= p.hoje && (cfg.fasesFechadas || []).indexOf(n.fase) < 0)
+      agenda.push({ clienteId: cid, nome: c.nome, telefone: c.telefone, tipo: n.proximoTipo || '', titulo: n.proximoPasso || '', em: n.proximoPassoEm, atrasado: n.proximoPassoEm < p.hoje, prioridade: n.prioridade || 0 });
+  });
+  agenda.sort(function (a, b) { return (a.atrasado === b.atrasado ? 0 : a.atrasado ? -1 : 1) || (b.prioridade - a.prioridade) || String(a.em).localeCompare(String(b.em)); });
+  return { ok: true, periodos: p, meta: meta, limites: { automaticas: m.automaticasLimite, automaticasAtencao: m.automaticasAtencao },
+           hoje: nxCrmNumeros(u.id, p.hoje, toques, evs, fats), semana: nxCrmNumeros(u.id, p.semana, toques, evs, fats), mes: nxCrmNumeros(u.id, p.mes, toques, evs, fats),
+           esperado: { semanaDias: dSem, mesDias: dMes, mesDiasPassados: nxCrmDiasUteis(p.mes, p.hoje) },
+           agenda: agenda.slice(0, 40), atrasados: atrasados };
+}
+/* página Metas e indicadores: todas as pessoas (Diretoria ou quem tem o módulo) */
+function nxCrmMetas(u, req) {
+  var cfg = nxConfig();
+  if (u.papel !== 'diretor' && NX_CALC.modulosPermitidos(cfg, u).indexOf('metas') < 0) throw new Error('Você não tem acesso às metas da equipe.');
+  var m = nxCrmMetasCfg(), p = nxCrmPeriodos(), per = req && req.periodo, ini = per === 'semana' ? p.semana : per === 'mes' ? p.mes : per === 'custom' && /^\d{4}-\d{2}-\d{2}$/.test(req.inicio || '') ? req.inicio : p.hoje;
+  var toques = nxLer('Toques'), evs = nxLer('CrmEventos'), fats = nxLer('Faturamentos');
+  var dias = Math.max(1, nxCrmDiasUteis(ini, p.hoje));
+  var pessoas = nxLer('Usuarios').filter(function (x) { return x.ativo; }).map(function (x) {
+    return { id: x.id, nome: x.nome, papel: x.papel, meta: nxCrmMetaDe(m, x.id), numeros: nxCrmNumeros(x.id, ini, toques, evs, fats) };
+  });
+  return { ok: true, metas: m, periodo: per || 'hoje', inicio: ini, hoje: p.hoje, diasUteis: dias, pessoas: pessoas, podeEditar: u.papel === 'diretor' };
+}
+function nxCrmSalvarMetas(u, req) {
+  var v = req.metas || {}, m = nxCrmMetasCfg(), num = function (x, padrao) { var n = +x; return isFinite(n) && n >= 0 ? n : padrao; };
+  ['atividadesDia', 'ligacoesDia', 'clientesDia', 'analisesSemana', 'faturamentoMes', 'automaticasLimite', 'automaticasAtencao'].forEach(function (k) { if (v[k] != null) m[k] = num(v[k], m[k]); });
+  if (v.porPessoa) {
+    m.porPessoa = {};
+    Object.keys(v.porPessoa).forEach(function (id) { var o = v.porPessoa[id] || {}, r = {}; ['atividadesDia', 'ligacoesDia', 'clientesDia', 'faturamentoMes'].forEach(function (k) { if (o[k] !== '' && o[k] != null) r[k] = num(o[k], null); }); if (Object.keys(r).length) m.porPessoa[id] = r; });
+  }
+  var linha = nxLer('Config').filter(function (x) { return x.chave === 'metas'; })[0] || { chave: 'metas' };
+  linha.valor = m; linha.atualizadoEm = new Date().toISOString();
+  nxGravar('Config', linha);
+  return nxCrmMetas(u, { periodo: req.periodo });
 }

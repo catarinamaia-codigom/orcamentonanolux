@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "SOMMAR · CRM no WhatsApp",
+  "version": "0.3.0",
+  "description": "Painel do cliente, funil e toques do CRM SOMMAR dentro do WhatsApp Web.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["config.js", "whatsapp.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": { "48": "icone48.png", "128": "icone128.png" }
+}

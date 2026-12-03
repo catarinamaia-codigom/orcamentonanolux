@@ -1,0 +1,430 @@
+/* Sistema Nanolux · SOMMAR — CRM SOMMAR: funil por fase (as do [Nathalie] CRM), status do lead,
+   próxima atividade, atrasados e parados, prioridade com estrelas e a ficha do cliente em abas
+   (resumo, atividades, linha do tempo, anexos, métricas e análise da gestão).
+   Os mesmos dados aparecem na extensão do WhatsApp. */
+(function () {
+'use strict';
+var NX = window.NX, S = NX.S;
+var $ = NX.$, $$ = NX.$$, esc = NX.esc, brl = NX.brl, f2 = NX.f2;
+
+var F = { q: '', resp: '', ver: '' };
+var D = { cards: [], config: null, semNegocio: 0, carregado: false };
+var VER = { '': 'Todos', atrasados: 'Atrasados', parados: 'Parados', alerta: 'Conversa pouco personalizada', prioridade: 'Prioridade ★★★', marcado: 'Onde fui marcado(a)' };
+var WA = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+
+function diasDesde(iso) { if (!iso) return null; return NX.dias(String(iso).slice(0, 10), NX.hoje()); }
+function quando(iso) {
+  var d = diasDesde(iso); if (d == null) return 'nunca';
+  return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias';
+}
+function dataCurta(iso) { return iso ? String(iso).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : ''; }
+function quandoHora(iso) { var d = new Date(iso); return isNaN(d) ? '' : NX.dataBR(d) + ' ' + NX.pad(d.getHours()) + ':' + NX.pad(d.getMinutes()); }
+function somarDias(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + NX.pad(d.getMonth() + 1) + '-' + NX.pad(d.getDate()); }
+function estrelas(n, editavel) {
+  var h = ''; for (var i = 1; i <= 3; i++) h += '<span class="crm-star' + (i <= (n || 0) ? ' on' : '') + '"' + (editavel ? ' data-star="' + i + '" title="Prioridade ' + i + '"' : '') + '>★</span>';
+  return '<span class="crm-stars">' + h + '</span>';
+}
+function linkWhats(tel) { var d = NX.digitos(tel); if (d.length === 10 || d.length === 11) d = '55' + d; return d ? 'https://web.whatsapp.com/send?phone=' + d : ''; }
+function equipe() { return S.equipe && S.equipe.length ? S.equipe : (S.users || []).map(function (u) { return { id: u.id, nome: u.nome, papel: u.papel }; }); }
+function carregar() {
+  return NX.api('crmCarregar', {}).then(function (r) { D.cards = r.cards || []; D.config = r.config; D.semNegocio = r.semNegocio || 0; D.carregado = true; });
+}
+
+/* ================= quadro ================= */
+NX.paginas.crm = function (view) {
+  var dir = NX.eDiretor();
+  var q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  if (q.get('ver') && VER[q.get('ver')] != null) F.ver = q.get('ver');
+  view.innerHTML = '<div class="page"><div class="page-head"><div><h1>CRM SOMMAR</h1><div class="sub">Funil por fase, próxima atividade, atrasados e parados. Tudo o que é feito pela extensão do WhatsApp aparece aqui.</div></div>' +
+    '<div class="actions"><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
+    '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="grid" style="grid-template-columns:2fr ' + (dir ? '1fr ' : '') + '1fr"><label class="f">Buscar<input type="search" id="crmQ" placeholder="Nome ou telefone" value="' + esc(F.q) + '"></label>' +
+      (dir ? '<label class="f">Responsável<select id="crmResp"><option value="">Todos</option></select></label>' : '') +
+      '<label class="f">Mostrar<select id="crmVer">' + Object.keys(VER).map(function (k) { return '<option value="' + k + '">' + VER[k] + '</option>'; }).join('') + '</select></label></div><div id="crmAviso"></div></div>' +
+    '<div class="tiles" id="crmSum"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
+  $('#crmQ').oninput = function () { F.q = this.value; quadro(); };
+  $('#crmVer').value = F.ver;
+  $('#crmVer').onchange = function () { F.ver = this.value; quadro(); };
+  $('#crmNovo').onclick = function () { novoCliente(); };
+  $('#crmRef').onclick = function () { var b = this; b.disabled = true; carregar().then(function () { b.disabled = false; quadro(); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
+  $('#crmSum').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
+  $('#crmBoard').addEventListener('click', function (e) {
+    if (e.target.closest('a[href]')) return;
+    var st = e.target.closest('[data-star]'), card = e.target.closest('[data-cli]');
+    if (st && card) { e.stopPropagation(); var c = D.cards.filter(function (x) { return x.cliente.id === card.dataset.cli; })[0], v = +st.dataset.star; return mudarPrioridade(card.dataset.cli, c && c.negocio.prioridade === v ? v - 1 : v); }
+    if (card) ficha(card.dataset.cli);
+  });
+  carregar().then(function () {
+    if (dir) {
+      var nomes = {}; D.cards.forEach(function (c) { if (c.negocio.responsavelId) nomes[c.negocio.responsavelId] = c.negocio.responsavel; });
+      $('#crmResp').innerHTML = '<option value="">Todos</option>' + Object.keys(nomes).map(function (id) { return '<option value="' + esc(id) + '">' + esc(nomes[id]) + '</option>'; }).join('');
+      $('#crmResp').value = F.resp; $('#crmResp').onchange = function () { F.resp = this.value; quadro(); };
+    }
+    quadro();
+    if (q.get('cliente')) { history.replaceState(null, '', '#/crm'); ficha(q.get('cliente')); }
+    else if (q.get('ver')) history.replaceState(null, '', '#/crm');
+  }).catch(function (e) { $('#crmBoard').innerHTML = '<p class="err" style="padding:18px">' + esc(e.message) + '</p>'; });
+};
+function mudarPrioridade(cid, v) {
+  return NX.api('crmMudar', { clienteId: cid, prioridade: v, origemTela: 'site' }).then(function () { var c = D.cards.filter(function (x) { return x.cliente.id === cid; })[0]; if (c) c.negocio.prioridade = v; quadro(); }).catch(function (e) { NX.toast(e.message, true); });
+}
+
+function filtrados() {
+  var q = NX.norm(F.q), dq = NX.digitos(F.q);
+  return D.cards.filter(function (c) {
+    var s = c.situacao || {};
+    if (F.resp && c.negocio.responsavelId !== F.resp) return false;
+    if (F.ver === 'alerta' && !(c.toques && c.toques.poucoPersonalizada)) return false;
+    if (F.ver === 'atrasados' && !s.atrasado) return false;
+    if (F.ver === 'parados' && !s.parado) return false;
+    if (F.ver === 'prioridade' && (c.negocio.prioridade || 0) < 3) return false;
+    if (F.ver === 'marcado' && !c.mencionado) return false;
+    if (q && !(NX.norm(c.cliente.nome).indexOf(q) >= 0 || (dq.length >= 3 && NX.digitos(c.cliente.telefone).indexOf(dq) >= 0))) return false;
+    return true;
+  });
+}
+function quadro() {
+  if (!D.carregado) return;
+  var lista = filtrados(), cfg = D.config, dir = NX.eDiretor();
+  var base = D.cards.filter(function (c) { return !F.resp || c.negocio.responsavelId === F.resp; });
+  var n = function (f) { return base.filter(f).length; };
+  var emNeg = lista.filter(function (c) { return c.negocio.fase === 'Negociação'; });
+  var t = function (k, v, s, ver, cls) { return '<button type="button" class="tile crm-tile' + (cls ? ' ' + cls : '') + (ver && F.ver === ver ? ' on' : '') + '"' + (ver ? ' data-ver="' + ver + '"' : '') + '><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></button>'; };
+  $('#crmSum').innerHTML = t('Clientes no funil', lista.length, F.ver ? VER[F.ver] : 'todos') +
+    t('Em negociação', emNeg.length, brl(emNeg.reduce(function (s, c) { return s + ((c.orcamento && +c.orcamento.valorFinal) || 0); }, 0)) + ' orçado') +
+    t('Atrasados', n(function (c) { return c.situacao && c.situacao.atrasado; }), 'próxima atividade vencida', 'atrasados', 'red') +
+    t('Parados', n(function (c) { return c.situacao && c.situacao.parado; }), 'sem agenda e sem contato há ' + (cfg.diasParado || 7) + '+ dias', 'parados', 'amber') +
+    t('Pouco personalizada', n(function (c) { return c.toques && c.toques.poucoPersonalizada; }), 'últimos 14 dias', 'alerta');
+  $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
+  var bc = $('#crmCriar');
+  if (bc) bc.onclick = function () {
+    if (!confirm('Criar a fase inicial para ' + D.semNegocio + ' cliente(s) que ainda não estão no funil?')) return;
+    bc.disabled = true;
+    NX.api('crmCriarNegocios', {}).then(function (r) { NX.toast(r.criados + ' cliente(s) entraram no funil'); return carregar(); }).then(quadro).catch(function (e) { bc.disabled = false; NX.toast(e.message, true); });
+  };
+  /* na coluna: atrasados primeiro, depois mais estrelas, depois contato mais recente */
+  var ordem = function (a, b) {
+    var sa = a.situacao || {}, sb = b.situacao || {};
+    if (!!sb.atrasado !== !!sa.atrasado) return sb.atrasado ? 1 : -1;
+    if ((b.negocio.prioridade || 0) !== (a.negocio.prioridade || 0)) return (b.negocio.prioridade || 0) - (a.negocio.prioridade || 0);
+    return String(sb.ultimoContato || '').localeCompare(String(sa.ultimoContato || ''));
+  };
+  $('#crmBoard').innerHTML = cfg.fases.map(function (fase) {
+    var cs = lista.filter(function (c) { return c.negocio.fase === fase; }).sort(ordem);
+    var soma = cs.reduce(function (s, c) { return s + ((c.orcamento && +c.orcamento.valorFinal) || 0); }, 0);
+    var atr = cs.filter(function (c) { return c.situacao && c.situacao.atrasado; }).length;
+    return '<section class="crm-col"><header><b>' + esc(fase) + '</b><span>' + cs.length + (soma ? ' · ' + brl(soma) : '') + (atr ? ' · <em class="crm-red">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</em>' : '') + '</span></header><div class="crm-cards">' +
+      (cs.length ? cs.slice(0, 200).map(cartao).join('') + (cs.length > 200 ? '<p class="muted" style="font-size:12px;margin:6px">+' + (cs.length - 200) + ' (use a busca)</p>' : '') : '<p class="muted" style="font-size:12px;margin:6px">Nenhum cliente</p>') + '</div></section>';
+  }).join('');
+}
+function cartao(c) {
+  var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
+  var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
+  return '<div role="button" tabindex="0" class="crm-card' + (s.atrasado ? ' atrasado' : s.parado ? ' parado' : '') + '" data-cli="' + esc(c.cliente.id) + '">' +
+    '<div class="crm-card-h"><b>' + esc(c.cliente.nome) + '</b>' + estrelas(n.prioridade, true) + '</div>' +
+    (n.status ? '<span class="crm-st">' + esc(n.status) + '</span>' : '') +
+    '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : '<span class="muted">sem orçamento</span>') + '</span>' +
+    '<span class="crm-ln muted">Último contato: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
+    '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox : '<span class="muted">Nada agendado</span>') + '</span>' +
+    (s.parado ? '<span class="tag crm-tag-parado">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : s.diasSemContato + ' dias') + '</span>' : '') +
+    (t.poucoPersonalizada ? '<span class="tag alerta">Conversa pouco personalizada</span>' : '') +
+    (c.mencionado ? '<span class="tag crm-tag-men">@ você foi marcado(a)</span>' : '') +
+    '<div class="crm-card-f"><span class="muted">' + (NX.eDiretor() && n.responsavel ? esc(n.responsavel) : '') + '</span>' + (wa ? '<a class="crm-wa" href="' + wa + '" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp">' + WA + '</a>' : '') + '</div></div>';
+}
+
+function novoCliente() {
+  NX.modal('<div class="modal-h"><div><h2>Novo cliente no CRM</h2><p>Basta nome e telefone. O cliente entra na fase ' + esc((D.config && D.config.fases[1]) || 'LEAD INBOUND') + ' e aparece também em Clientes e na proposta.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+    '<div class="modal-b"><div class="grid"><label class="f full">Nome<input type="text" id="ncN" autocomplete="off"></label><label class="f">Telefone com DDD<input type="tel" id="ncT" placeholder="81 99999-9999"></label>' +
+    '<label class="f">Origem<select id="ncO">' + ((D.config && D.config.origens) || ['Direto no WhatsApp']).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label></div><div class="err" id="ncE"></div></div>' +
+    '<div class="modal-f"><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="ncOk" type="button">Cadastrar</button></div>',
+    function (m, fechar) {
+      m.style.maxWidth = '520px'; setTimeout(function () { $('#ncN', m).focus(); }, 50);
+      $('#ncOk', m).onclick = function () {
+        var b = this; b.disabled = true; $('#ncE', m).textContent = '';
+        NX.api('crmCadastrar', { cliente: { nome: $('#ncN', m).value, telefone: $('#ncT', m).value, origem: $('#ncO', m).value }, origemTela: 'site' }).then(function (r) {
+          if (r.cliente && !(S.clientes || []).some(function (x) { return x.id === r.cliente.id; })) S.clientes.push(r.cliente);
+          fechar(); NX.toast('Cliente no CRM'); return carregar().then(function () { quadro(); ficha(r.cliente.id); });
+        }).catch(function (e) { b.disabled = false; $('#ncE', m).textContent = e.message; });
+      };
+    });
+}
+
+/* ================= ficha do cliente (abas) ================= */
+var ABAS = [['resumo', 'Resumo'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
+var TIPO_EV = { comentario: '', fase: 'Fase', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC' };
+var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
+
+function ficha(clienteId, aba) {
+  var R = null, A = aba || 'resumo', M = null, fecharM = null;
+  var buscar = function () { return NX.api('crmBuscar', { clienteId: clienteId, eventos: 200 }).then(function (r) { R = r; return r; }); };
+  var chamar = function (acao, dados, msg) {
+    dados.clienteId = clienteId; dados.origemTela = 'site'; dados.eventos = 200;
+    return NX.api(acao, dados).then(function (r) { if (r.cliente) R = r; if (msg) NX.toast(msg); desenhar(); atualizarQuadro(); return r; });
+  };
+  var atualizarQuadro = function () { if (NX.rotaAtual() === 'crm') carregar().then(quadro).catch(function () {}); };
+  buscar().then(function (r) {
+    if (!r.cliente || r.restrito) return NX.toast(r.restrito ? 'Cliente de ' + r.cliente.outroResponsavel : 'Cliente não encontrado', true);
+    if ((r.mencoesPendentes || []).length) NX.api('crmMencaoVista', { clienteId: clienteId }).then(function () { if (S.crmNovidades) { S.crmNovidades.mencoes = (S.crmNovidades.mencoes || []).filter(function (x) { return x.clienteId !== clienteId; }); if (NX.atualizarBarra) NX.atualizarBarra(); } }).catch(function () {});
+    fecharM = NX.modal('<div id="crmFicha"></div>', function (m) { M = m; m.style.maxWidth = '1040px'; m.classList.add('crm-modal'); });
+    desenhar();
+  }).catch(function (e) { NX.toast(e.message, true); });
+
+  function desenhar() {
+    var r = R, c = r.cliente, n = r.negocio || {}, cfg = r.config, s = r.situacao || {}, v = r.vigente, wa = linkWhats(c.telefone), dir = NX.eDiretor();
+    var cont = $('#crmFicha', M); if (!cont) return;
+    cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) +
+        (s.atrasado ? '<span class="tag crm-tag-atr">Atrasado</span>' : s.parado ? '<span class="tag crm-tag-parado">Parado</span>' : '') + '</div>' +
+        '<p>' + esc(c.telefone || 'sem telefone') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p></div>' +
+        '<div class="inline" style="gap:8px">' + (wa ? '<a class="btn small crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener">' + WA + ' Abrir no WhatsApp</a>' : '') + '<button class="btn ghost small" id="fxF" type="button">Fechar</button></div></div>' +
+      '<div class="crm-funil">' + funil(cfg, n.fase) + '</div>' +
+      '<div class="crm-info">' +
+        info('Responsável', dir ? '<select id="fResp" class="crm-inl">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === n.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' : esc(n.responsavel || c.vendedor || '—')) +
+        info('Cliente', esc(c.nome) + (c.cidade ? ' · ' + esc(c.cidade) : '')) +
+        info('Último contato', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
+        info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
+        info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : '<span class="muted">nenhum</span>') +
+      '</div>' +
+      '<div class="crm-abas">' + ABAS.map(function (a) {
+        var k = a[0] === 'anexos' ? (r.anexos || []).length : a[0] === 'gestao' ? (r.analises || []).length : 0;
+        return '<button type="button" class="' + (A === a[0] ? 'on' : '') + '" data-aba="' + a[0] + '">' + a[1] + (k ? ' <span class="crm-n">' + k + '</span>' : '') + '</button>';
+      }).join('') + '</div>' +
+      '<div class="modal-b crm-aba">' + ({ resumo: abaResumo, atividades: abaAtividades, linha: abaLinha, anexos: abaAnexos, metricas: abaMetricas, gestao: abaGestao })[A](r) + '<div class="err" id="fErr"></div></div>';
+    ligar(cont);
+  }
+  function info(k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; }
+  function funil(cfg, fase) {
+    var fech = cfg.fasesFechadas || [], escada = cfg.fases.filter(function (f) { return fech.indexOf(f) < 0 || f === 'Fechado com sucesso'; });
+    var i = escada.indexOf(fase);
+    return '<ol class="crm-steps">' + escada.map(function (f, k) { return '<li class="' + (k < i ? 'feito' : k === i ? 'atual' : '') + '" data-fase="' + esc(f) + '" title="' + esc(f) + '"><span>' + esc(f) + '</span></li>'; }).join('') + '</ol>' +
+      (i < 0 ? '<span class="tag ' + (fase === 'Fechado sem sucesso' ? 'crm-tag-atr' : 'alerta') + '" style="margin-left:8px">' + esc(fase || 'Sem fase') + '</span>' : '');
+  }
+
+  /* ---------- Resumo: fase, status, comentário com @, pedidos rápidos e orçamentos ---------- */
+  function abaResumo(r) {
+    var n = r.negocio || {}, cfg = r.config, t = r.toques || {};
+    return (t.poucoPersonalizada ? '<p class="tag alerta" style="margin:0 0 10px">Conversa pouco personalizada: nos últimos 14 dias, a maior parte das mensagens foi resposta rápida ou texto repetido.</p>' : '') +
+      '<div class="crm-2col"><div>' +
+      '<h3>Fase e status</h3><div class="grid"><label class="f">Fase do funil<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + cfg.fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f">Status do lead<select id="fSt">' + stOpts(cfg, n.fase || cfg.fases[1], n.status) + '</select></label>' +
+      '<label class="f full" id="fMotW" hidden><span id="fMotL">Motivo</span><select id="fMot"></select></label></div>' +
+      '<div class="inline" style="justify-content:flex-end;margin-top:8px"><button class="btn primary small" id="fSalvar" type="button">Salvar fase e status</button></div>' +
+      '<h3>Comentário</h3><div class="ac-wrap"><textarea id="fCom" rows="3" style="width:100%" placeholder="O que aconteceu, o que foi combinado… Use @ para marcar alguém."></textarea><div class="ac-list" id="fComSug" hidden></div></div>' +
+      '<div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="fComOk" type="button">Comentar</button></div>' +
+      '</div><div>' +
+      '<h3>Pedir para alguém</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">Vira uma atividade no BSC, com o cliente junto.</p><div class="crm-pedidos">' +
+        '<button class="btn small ghost" type="button" data-pedido="orcamento">Solicitar orçamento</button><button class="btn small ghost" type="button" data-pedido="aprovacao">Solicitar aprovação</button>' +
+        '<button class="btn small ghost" type="button" data-pedido="nf">Solicitar nota fiscal</button><button class="btn small ghost" type="button" data-pedido="outra">Outra atividade</button></div>' +
+      '<h3>Orçamentos</h3>' + (r.orcamentos && r.orcamentos.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Número</th><th class="right">Valor</th><th></th></tr></thead><tbody>' + r.orcamentos.slice(0, 8).map(function (o) {
+        return '<tr><td class="nowrap">' + esc(o.numero) + ' <span class="vtag">' + esc(o.versao) + '</span> <span class="tag ' + (o.status === 'faturado' ? 'faturado' : o.status === 'pdf' ? 'pdf' : 'rascunho') + '">' + esc(o.status === 'faturado' ? 'Faturado' : o.status === 'pdf' ? 'PDF' : 'Rascunho') + '</span><div class="muted" style="font-size:12px">' + esc(o.comodos.map(function (x) { return x.nome; }).join(', ')) + '</div></td><td class="right nowrap">' + brl(o.valorFinal) + '</td><td><button class="btn tiny ghost" type="button" data-orc="' + esc(o.id) + '">Abrir</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhum orçamento ainda.</p>') +
+      (NX.pode('proposta') ? '<div class="inline" style="margin-top:8px"><button class="btn small ghost" id="fNovoOrc" type="button">+ Novo orçamento</button></div>' : '') +
+      '</div></div>';
+  }
+  function stOpts(cfg, fase, atual) { var l = (cfg.status[fase] || []).slice(); if (atual && l.indexOf(atual) < 0) l.unshift(atual); return l.map(function (x) { return '<option' + (x === atual ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
+
+  /* ---------- Atividades: próxima atividade com tags, checklist da fase, ligação ---------- */
+  function abaAtividades(r) {
+    var n = r.negocio || {}, cfg = r.config, s = r.situacao || {}, passos = (cfg.passos || {})[n.fase] || [], feitos = ((n.passos || {})[n.fase]) || {};
+    var tipos = cfg.tiposAtividade || [];
+    return '<div class="crm-2col"><div>' +
+      '<h3>Próxima atividade</h3>' + (n.proximoPasso || n.proximoPassoEm ? '<div class="crm-prox' + (s.atrasado ? ' atrasado' : '') + '"><div><b>' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '(sem título)') + '</b><div class="muted">' + (n.proximoPassoEm ? NX.dataBR(n.proximoPassoEm) + (s.atrasado ? ' · atrasada' : '') : 'sem data') + '</div></div><button class="btn small primary" id="fFeita" type="button">✓ Marcar como feita</button></div>' : '<p class="crm-red" style="margin:0 0 8px">Nada agendado. Cliente sem próxima atividade fica parado.</p>') +
+      '<div class="crm-tags" id="fTipos">' + tipos.map(function (t) { return '<button type="button" class="crm-chip' + (t === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
+      '<div class="grid" style="margin-top:8px"><label class="f full">O que fazer<input type="text" id="fPx" value="' + esc(n.proximoPasso || '') + '" placeholder="Ex.: ligar para combinar a medição"></label>' +
+      '<label class="f">Data<input type="date" id="fPxD" value="' + esc(n.proximoPassoEm || '') + '"></label><div class="f"><span>&nbsp;</span><div class="crm-tags">' +
+        [['Hoje', 0], ['Amanhã', 1], ['+2 dias', 2], ['+1 semana', 7]].map(function (d) { return '<button type="button" class="crm-chip" data-dias="' + d[1] + '">' + d[0] + '</button>'; }).join('') + '</div></div></div>' +
+      '<div class="inline" style="justify-content:flex-end;margin-top:8px"><button class="btn small primary" id="fPxOk" type="button">Agendar</button></div>' +
+      '<h3>Registrar ligação</h3><div class="grid"><label class="f">Resultado<select id="lgR">' + RES_LIG.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></label><label class="f">Minutos<input type="number" id="lgM" min="0" max="600" placeholder="opcional"></label>' +
+      '<label class="f full">Anotação<input type="text" id="lgT" placeholder="O que foi falado"></label></div><div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="lgOk" type="button">Registrar ligação</button></div>' +
+      '</div><div>' +
+      '<h3>Próximos passos de ' + esc(n.fase || 'sem fase') + '</h3>' + (passos.length ? '<div class="crm-check">' + passos.map(function (p) {
+        var f = feitos[p];
+        return '<label class="crm-ck' + (f ? ' feito' : '') + '"><input type="checkbox" data-passo="' + esc(p) + '"' + (f ? ' checked' : '') + '><span>' + esc(p) + (f ? '<small>' + esc(f.por || '') + ' · ' + dataCurta(f.em) + '</small>' : '') + '</span>' + (f ? '' : '<button type="button" class="btn tiny ghost" data-agendar="' + esc(p) + '" title="Usar como próxima atividade">Agendar</button>') + '</label>';
+      }).join('') + '</div>' : '<p class="muted">Sem passos sugeridos para esta fase.</p>') +
+      '<h3>Atividades feitas</h3>' + ((r.atividades || []).length ? '<div class="crm-tl">' + r.atividades.map(evento).join('') + '</div>' : '<p class="muted">Nenhuma ainda.</p>') +
+      '</div></div>';
+  }
+
+  /* ---------- Linha do tempo ---------- */
+  function abaLinha(r) {
+    return '<div class="crm-tl crm-tl-full">' + ((r.eventos || []).map(evento).join('') || '<p class="muted">Nada registrado ainda.</p>') + '</div>';
+  }
+  function evento(e) {
+    var tipo = TIPO_EV[e.tipo] != null ? TIPO_EV[e.tipo] : e.tipo;
+    var txt = esc(e.texto || '').replace(/(^|\s)@([A-Za-zÀ-ÿ][\wÀ-ÿ.]*(?:\s[A-ZÀ-Ý][\wÀ-ÿ]*)?)/g, '$1<b class="men">@$2</b>');
+    return '<div class="crm-ev crm-ev-' + esc(e.tipo) + '"><span class="muted">' + quandoHora(e.em) + ' · ' + esc(e.por || '') + '</span><div>' + (tipo ? '<b>' + esc(tipo) + ':</b> ' : '') + txt + '</div>' +
+      (e.tipo === 'analise' ? '<div class="crm-an">' + (e.bem ? '<p><b>Foi bem:</b> ' + esc(e.bem) + '</p>' : '') + (e.melhorar ? '<p><b>Melhorar:</b> ' + esc(e.melhorar) + '</p>' : '') + '</div>' : '') +
+      (e.mensagem && e.mensagem.texto ? '<blockquote>' + esc(e.mensagem.texto) + '</blockquote>' : '') +
+      (e.tipo !== 'bsc' && e.tipo !== 'analise' ? '<button type="button" class="crm-bsc-btn" data-bsc="' + esc(e.id) + '" title="Transformar em atividade do BSC">→ Atividade BSC</button>' : '') + '</div>';
+  }
+
+  /* ---------- Anexos ---------- */
+  function abaAnexos(r) {
+    var l = r.anexos || [];
+    var grupo = function (cat, titulo) {
+      var xs = l.filter(function (e) { return (e.arquivo && e.arquivo.categoria) === cat; });
+      return xs.length ? '<h3>' + titulo + ' (' + xs.length + ')</h3><div class="crm-anexos">' + xs.map(function (e) {
+        var a = e.arquivo;
+        return '<div class="crm-anx"><div class="crm-anx-ic">' + (cat === 'foto' ? '🖼' : cat === 'pdf' ? 'PDF' : '📎') + '</div><div class="crm-anx-t"><b title="' + esc(a.nome) + '">' + esc(a.nome) + '</b><span class="muted">' + esc(e.por || '') + ' · ' + dataCurta(e.em) + ' · ' + Math.max(1, Math.round(a.tamanho / 1024)) + ' KB</span></div>' +
+          '<div class="inline" style="gap:4px">' + (cat !== 'arquivo' ? '<button class="btn tiny ghost" type="button" data-anxver="' + esc(e.id) + '">Ver</button>' : '') + '<button class="btn tiny ghost" type="button" data-anxbaixar="' + esc(e.id) + '">Baixar</button></div></div>';
+      }).join('') + '</div>' : '';
+    };
+    return '<div class="crm-up"><label class="btn small primary" style="cursor:pointer">+ Enviar PDF ou foto<input type="file" id="fArq" accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx" multiple hidden></label><input type="text" id="fArqT" placeholder="Descrição (opcional)" style="flex:1;min-width:160px"><span class="muted" style="font-size:12px">Até 20 MB por arquivo. Fica no Drive da conta do HUB.</span></div>' +
+      (l.length ? grupo('pdf', 'PDFs') + grupo('foto', 'Fotos') + grupo('arquivo', 'Outros arquivos') : '<p class="muted" style="margin-top:12px">Nenhum anexo ainda.</p>');
+  }
+
+  /* ---------- Métricas ---------- */
+  function abaMetricas(r) {
+    var m = r.metricas || {}, t = function (k, v, s, cls) { return '<div class="tile' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + (s || '') + '</div></div>'; };
+    var q = m.qualidade, qc = q == null ? '' : q >= 75 ? 'ok' : q >= 50 ? 'amber' : 'red';
+    return '<div class="tiles crm-met">' +
+      t('Qualidade do atendimento', q == null ? '—' : q + '/100', m.qualidadeTexto, qc) +
+      t('Toques', m.toques || 0, 'dias com contato ou atualização') +
+      t('Mensagens enviadas', m.mensagens || 0, (m.rapidas || 0) + ' rápidas · ' + (m.repetidas || 0) + ' repetidas') +
+      t('Personalização', m.personalizacao == null ? '—' : m.personalizacao + '%', 'mensagens escritas para o cliente', m.personalizacao != null && m.personalizacao < 40 ? 'red' : '') +
+      t('Ligações', m.ligacoes || 0, (m.ligacoesAtendidas || 0) + ' atendidas') +
+      t('Tempo médio entre atividades', m.tempoMedioDias == null ? '—' : String(m.tempoMedioDias).replace('.', ',') + ' dias', (m.diasComAtividade || 0) + ' dias com atividade', m.tempoMedioDias > 7 ? 'red' : '') +
+      t('Atividades feitas', m.atividadesFeitas || 0, (m.comentarios || 0) + ' comentários') +
+      t('No funil há', m.diasNoFunil == null ? '—' : m.diasNoFunil + ' dias', 'nesta fase há ' + (m.diasNaFase == null ? '—' : m.diasNaFase + ' dias')) +
+      t('Nota da gestão', m.notaGestao == null ? '—' : String(m.notaGestao).replace('.', ',') + '/5', (m.analises || 0) + ' análise(s)') +
+      '</div><p class="muted" style="font-size:12.5px;margin-top:10px">Qualidade do atendimento = personalização (40%), regularidade dos contatos (30%, ideal até 3 dias entre atividades) e nota da gestão (30%). O que ainda não tem dado fica de fora da conta.</p>';
+  }
+
+  /* ---------- Análise da gestão ---------- */
+  function abaGestao(r) {
+    var m = r.metricas || {}, s = r.situacao || {}, n = r.negocio || {}, pts = [];
+    if (s.atrasado) pts.push(['red', 'A próxima atividade está atrasada.']);
+    if (s.parado) pts.push(['red', 'Cliente parado: nada agendado e sem contato há ' + (s.diasSemContato == null ? 'muito tempo' : s.diasSemContato + ' dias') + '.']);
+    if (!n.proximoPassoEm && !s.parado) pts.push(['amber', 'Sem data para a próxima atividade.']);
+    if (m.personalizacao != null && m.personalizacao < 60) pts.push(['amber', 'Só ' + m.personalizacao + '% das mensagens foram escritas para o cliente. Personalize mais.']);
+    if (m.tempoMedioDias != null && m.tempoMedioDias > 5) pts.push(['amber', 'Em média ' + String(m.tempoMedioDias).replace('.', ',') + ' dias entre atividades.']);
+    if (!m.ligacoes && (m.toques || 0) >= 3) pts.push(['amber', 'Nenhuma ligação registrada até agora.']);
+    if ((r.orcamentos || []).length && n.fase === 'Negociação' && !m.ligacoes) pts.push(['amber', 'Orçamento enviado sem ligação de explicação registrada.']);
+    if (m.personalizacao != null && m.personalizacao >= 80) pts.push(['ok', 'Conversa bem personalizada.']);
+    if (m.tempoMedioDias != null && m.tempoMedioDias <= 3) pts.push(['ok', 'Boa regularidade de contato.']);
+    var l = r.analises || [];
+    return '<div class="crm-2col"><div><h3>Diagnóstico automático</h3>' + (pts.length ? '<ul class="crm-diag">' + pts.map(function (p) { return '<li class="' + p[0] + '">' + esc(p[1]) + '</li>'; }).join('') + '</ul>' : '<p class="muted">Sem pontos de atenção agora.</p>') +
+      (NX.eDiretor() ? '<h3>Nova análise</h3><div class="crm-nota" id="anNota">' + [1, 2, 3, 4, 5].map(function (i) { return '<button type="button" data-nota="' + i + '">★</button>'; }).join('') + '<span class="muted" id="anNotaT">Nota do atendimento</span></div>' +
+        '<label class="f full">O que foi bem<textarea id="anBem" rows="2"></textarea></label><label class="f full">O que melhorar<textarea id="anMel" rows="3" placeholder="Ex.: ligar depois de enviar o orçamento; usar o nome do cliente"></textarea></label>' +
+        '<div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small primary" id="anOk" type="button">Salvar análise</button></div><p class="muted" style="font-size:12px">O responsável pelo cliente recebe um alerta com a análise.</p>' : '<p class="muted" style="font-size:12.5px">A gestão registra aqui as análises deste atendimento. Você recebe um alerta quando sair uma nova.</p>') +
+      '</div><div><h3>Análises da gestão</h3>' + (l.length ? l.map(function (e) {
+        return '<div class="crm-anal"><div class="inline" style="justify-content:space-between"><b class="crm-an-st">' + new Array((e.nota || 0) + 1).join('★') + '<span class="muted">' + new Array(6 - (e.nota || 0)).join('★') + '</span></b><span class="muted" style="font-size:12px">' + esc(e.por || '') + ' · ' + quandoHora(e.em) + '</span></div>' +
+          (e.bem ? '<p><b>Foi bem:</b> ' + esc(e.bem) + '</p>' : '') + (e.melhorar ? '<p><b>Melhorar:</b> ' + esc(e.melhorar) + '</p>' : '') + '</div>';
+      }).join('') : '<p class="muted">Nenhuma análise ainda.</p>') + '</div></div>';
+  }
+
+  /* ---------- eventos da ficha ---------- */
+  function ligar(m) {
+    var r = R, c = r.cliente, n = r.negocio || {}, cfg = r.config;
+    var erro = function (e) { var el = $('#fErr', m); if (el) el.textContent = e.message; };
+    var trava = function (b, p) { b.disabled = true; return p.catch(function (e) { b.disabled = false; erro(e); }); };
+    $('#fxF', m).onclick = function () { fecharM(); };
+    $$('[data-aba]', m).forEach(function (b) { b.onclick = function () { A = b.dataset.aba; desenhar(); }; });
+    $$('.crm-fh [data-star]', m).forEach(function (b) { b.onclick = function () { var v = +b.dataset.star; chamar('crmMudar', { prioridade: (n.prioridade || 0) === v ? v - 1 : v }); }; });
+    var rs = $('#fResp', m); if (rs) rs.onchange = function () { chamar('crmMudar', { responsavelId: rs.value }, 'Responsável alterado'); };
+    $$('.crm-steps [data-fase]', m).forEach(function (li) { li.onclick = function () { A = 'resumo'; desenhar(); var s = $('#fFase', M); if (s) { s.value = li.dataset.fase; s.onchange(); s.focus(); } }; });
+    /* resumo */
+    var ff = $('#fFase', m);
+    if (ff) {
+      var motivo = function () {
+        var f = ff.value, w = $('#fMotW', m), l = f === 'Fechado sem sucesso' ? cfg.motivosPerda : f === 'Lead Futuro [FRIO]' ? cfg.motivosFuturo : null;
+        w.hidden = !l || f === n.fase; if (!l) return;
+        $('#fMotL', m).textContent = f === 'Fechado sem sucesso' ? 'Motivo da perda' : 'Motivo de deixar para o futuro';
+        $('#fMot', m).innerHTML = '<option value="">Escolha…</option>' + l.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+      };
+      ff.onchange = function () { $('#fSt', m).innerHTML = stOpts(cfg, this.value, ''); motivo(); };
+      motivo();
+      $('#fSalvar', m).onclick = function () {
+        var req = { status: $('#fSt', m).value };
+        if (ff.value) req.fase = ff.value;
+        if (!$('#fMotW', m).hidden) req.motivo = $('#fMot', m).value;
+        trava(this, chamar('crmMudar', req, 'CRM atualizado'));
+      };
+      var ta = $('#fCom', m); if (NX.mencoes) NX.mencoes(ta, $('#fComSug', m));
+      $('#fComOk', m).onclick = function () { trava(this, chamar('crmComentar', { texto: ta.value, mencoes: NX.mencoesDe ? NX.mencoesDe(ta) : [] }, 'Comentário salvo')); };
+      $$('[data-pedido]', m).forEach(function (b) { b.onclick = function () { paraBsc(b.dataset.pedido, null); }; });
+      $$('[data-orc]', m).forEach(function (b) { b.onclick = function () { fecharM(); NX.proposta.abrir(b.dataset.orc); }; });
+      var no = $('#fNovoOrc', m);
+      if (no) no.onclick = function () { if (!(S.clientes || []).some(function (x) { return x.id === c.id; })) S.clientes.push(c); fecharM(); NX.proposta.novoParaCliente(c.id); };
+    }
+    /* atividades */
+    var tipo = n.proximoTipo || '';
+    $$('[data-tipo]', m).forEach(function (b) { b.onclick = function () { tipo = tipo === b.dataset.tipo ? '' : b.dataset.tipo; $$('[data-tipo]', m).forEach(function (x) { x.classList.toggle('on', x.dataset.tipo === tipo); }); var px = $('#fPx', m); if (px && !px.value) px.value = tipo; }; });
+    $$('[data-dias]', m).forEach(function (b) { b.onclick = function () { $('#fPxD', m).value = somarDias(+b.dataset.dias); }; });
+    var pxOk = $('#fPxOk', m);
+    if (pxOk) pxOk.onclick = function () {
+      var t = $('#fPx', m).value.trim(), d = $('#fPxD', m).value;
+      if (!t && !tipo) return erro(new Error('Escolha o tipo ou escreva o que fazer.'));
+      if (!d) return erro(new Error('Escolha a data da próxima atividade.'));
+      trava(this, chamar('crmMudar', { proximoPasso: t || tipo, proximoPassoEm: d, proximoTipo: tipo }, 'Próxima atividade agendada'));
+    };
+    var fe = $('#fFeita', m); if (fe) fe.onclick = function () { trava(this, chamar('crmMudar', { concluirProxima: true }, 'Atividade feita. Agende a próxima.')); };
+    $$('[data-passo]', m).forEach(function (cb) { cb.onchange = function () { cb.disabled = true; chamar('crmMudar', { passo: { item: cb.dataset.passo, feito: cb.checked } }).catch(function (e) { cb.disabled = false; erro(e); }); }; });
+    $$('[data-agendar]', m).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); $('#fPx', m).value = b.dataset.agendar; if (!$('#fPxD', m).value) $('#fPxD', m).value = somarDias(1); $('#fPx', m).focus(); }; });
+    var lg = $('#lgOk', m); if (lg) lg.onclick = function () { trava(this, chamar('crmLigacao', { resultado: $('#lgR', m).value, minutos: $('#lgM', m).value, texto: $('#lgT', m).value }, 'Ligação registrada')); };
+    /* linha do tempo → BSC */
+    $$('[data-bsc]', m).forEach(function (b) { b.onclick = function () { var e = (R.eventos || []).concat(R.atividades || []).filter(function (x) { return x.id === b.dataset.bsc; })[0]; paraBsc('evento', e); }; });
+    /* anexos */
+    var fa = $('#fArq', m);
+    if (fa) fa.onchange = function () {
+      var arqs = Array.prototype.slice.call(fa.files), desc = $('#fArqT', m).value; if (!arqs.length) return;
+      NX.toast('Enviando ' + arqs.length + ' arquivo(s)…');
+      arqs.reduce(function (p, f) {
+        return p.then(function () {
+          if (f.size > 20 * 1048576) throw new Error(f.name + ' passa de 20 MB.');
+          return lerB64(f).then(function (b64) { return NX.api('crmAnexar', { clienteId: c.id, base64: b64, nomeArquivo: f.name, tipoArquivo: f.type, texto: desc, origemTela: 'site', eventos: 200 }); }).then(function (r2) { R = r2; });
+        });
+      }, Promise.resolve()).then(function () { NX.toast('Anexo salvo'); desenhar(); atualizarQuadro(); }).catch(function (e) { NX.toast(e.message, true); desenhar(); });
+    };
+    $$('[data-anxver],[data-anxbaixar]', m).forEach(function (b) { b.onclick = function () { abrirAnexo(b.dataset.anxver || b.dataset.anxbaixar, !!b.dataset.anxbaixar, b); }; });
+    /* análise */
+    var nota = 0;
+    $$('[data-nota]', m).forEach(function (b) { b.onclick = function () { nota = +b.dataset.nota; $$('[data-nota]', m).forEach(function (x) { x.classList.toggle('on', +x.dataset.nota <= nota); }); $('#anNotaT', m).textContent = ['', 'Ruim', 'Fraco', 'Regular', 'Bom', 'Excelente'][nota]; }; });
+    var an = $('#anOk', m); if (an) an.onclick = function () { trava(this, chamar('crmAnalise', { nota: nota, bem: $('#anBem', m).value, melhorar: $('#anMel', m).value }, 'Análise salva')); };
+  }
+
+  /* comentário, etapa ou pedido → atividade no BSC */
+  function paraBsc(tipo, ev) {
+    var c = R.cliente, n = R.negocio || {};
+    var pre = {
+      orcamento: { t: 'Orçamento para ' + c.nome, bsc: 'vendas', d: 'Montar orçamento para o cliente.' },
+      aprovacao: { t: 'Aprovação: ' + c.nome, bsc: 'vendas', d: 'Aprovar condição (desconto, prazo ou forma de pagamento) para o cliente.' },
+      nf: { t: 'Nota fiscal: ' + c.nome, bsc: 'financeiro', d: 'Emitir a nota fiscal do cliente.' },
+      outra: { t: '', bsc: 'vendas', d: '' },
+      evento: { t: ev ? (TIPO_EV[ev.tipo] ? TIPO_EV[ev.tipo] + ': ' : '') + String(ev.texto || '').slice(0, 100) : '', bsc: 'vendas', d: ev ? (ev.por + ' em ' + quandoHora(ev.em) + ':\n' + (ev.texto || '')) : '' }
+    }[tipo];
+    var dir = NX.eDiretor(), resp = equipe().filter(function (u) { return dir || u.papel === 'diretor'; }), BSC = NX.BSC || {};
+    NX.modal('<div class="modal-h"><div><h2>Atividade no BSC</h2><p>Cliente ' + esc(c.nome) + (n.fase ? ' · ' + esc(n.fase) : '') + '. A atividade aparece em Atividades e BSC e fica registrada na linha do tempo do cliente.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+      '<div class="modal-b"><div class="grid"><label class="f full">O que precisa ser feito?<input type="text" id="bT" maxlength="160" value="' + esc(pre.t) + '"></label>' +
+      '<label class="f full">Detalhes<textarea id="bD" rows="4">' + esc(pre.d) + '</textarea></label>' +
+      '<label class="f">Perspectiva do BSC<select id="bB">' + Object.keys(BSC).map(function (k) { return '<option value="' + k + '"' + (k === pre.bsc ? ' selected' : '') + '>' + esc(BSC[k].nome) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f">Para quem<select id="bR"><option value="">Escolha…</option>' + resp.map(function (u) { return '<option value="' + esc(u.id) + '">' + esc(u.nome) + (u.papel === 'diretor' ? ' (gestor)' : '') + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f">Prazo<input type="date" id="bP"></label><label class="f">Prioridade<select id="bPr"><option value="baixa">Baixa</option><option value="normal" selected>Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></label>' +
+      '</div><div class="err" id="bE"></div></div><div class="modal-f"><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="bOk" type="button">Enviar atividade</button></div>',
+      function (mm, fechar) {
+        mm.style.maxWidth = '640px';
+        if (resp.length === 1) $('#bR', mm).value = resp[0].id;
+        $('#bOk', mm).onclick = function () {
+          var b = this; b.disabled = true;
+          NX.api('crmParaBsc', { clienteId: c.id, eventoId: ev ? ev.id : '', tipoPedido: tipo, eventos: 200, atividade: { titulo: $('#bT', mm).value, descricao: $('#bD', mm).value, bsc: $('#bB', mm).value, responsavelId: $('#bR', mm).value, prazo: $('#bP', mm).value, prioridade: $('#bPr', mm).value } })
+            .then(function (r) { R = r; if (r.atividade) { S.atividades = (S.atividades || []).concat([r.atividade]); if (NX.atualizarBarra) NX.atualizarBarra(); } fechar(); NX.toast('Atividade enviada para ' + (r.atividade ? r.atividade.responsavel : '')); desenhar(); })
+            .catch(function (e) { b.disabled = false; $('#bE', mm).textContent = e.message; });
+        };
+      });
+  }
+}
+function lerB64(f) { return new Promise(function (ok, erro) { var r = new FileReader(); r.onload = function () { var u8 = new Uint8Array(r.result), s = ''; for (var i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); ok(btoa(s)); }; r.onerror = erro; r.readAsArrayBuffer(f); }); }
+function bytesDe(b64) { var bin = atob(b64), u8 = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return u8; }
+/* ver o PDF ou a foto dentro do HUB, ou baixar */
+function abrirAnexo(id, baixar, btn) {
+  if (btn) btn.disabled = true;
+  NX.api('crmBaixarAnexo', { eventoId: id }).then(function (r) {
+    if (btn) btn.disabled = false;
+    var u8 = bytesDe(r.base64), tipo = r.tipo || 'application/octet-stream';
+    if (baixar) return NX.baixarArquivo(u8, r.nome, tipo);
+    var url = URL.createObjectURL(new Blob([u8], { type: tipo }));
+    NX.modal('<div class="modal-h"><div><h2>' + esc(r.nome) + '</h2></div><div class="inline" style="gap:8px"><button class="btn small ghost" id="axB" type="button">Baixar</button><button class="btn ghost small" data-fechar>Fechar</button></div></div>' +
+      '<div class="modal-b crm-viewer">' + (/^image\//.test(tipo) ? '<img src="' + url + '" alt="' + esc(r.nome) + '">' : '<iframe src="' + url + '" title="' + esc(r.nome) + '"></iframe>') + '</div>',
+      function (m) { m.style.maxWidth = '1100px'; m.style.width = '96vw'; $('#axB', m).onclick = function () { NX.baixarArquivo(u8, r.nome, tipo); }; });
+  }).catch(function (e) { if (btn) btn.disabled = false; NX.toast(e.message, true); });
+}
+NX.crmFicha = ficha;
+})();

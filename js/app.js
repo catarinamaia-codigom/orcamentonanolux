@@ -58,7 +58,7 @@ NX.modal = function (html, onMount) {
   bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + '</div>';
   document.body.appendChild(bg);
   var fechar = function () { if (bg.parentNode) bg.parentNode.removeChild(bg); document.removeEventListener('keydown', esc); };
-  var esc = function (e) { if (e.key === 'Escape') fechar(); };
+  var esc = function (e) { if (e.key !== 'Escape') return; var todos = document.querySelectorAll('.modal-bg'); if (todos[todos.length - 1] === bg) { e.stopImmediatePropagation(); fechar(); } };
   document.addEventListener('keydown', esc);
   bg.addEventListener('mousedown', function (e) { if (e.target === bg) fechar(); });
   NX.$$('[data-fechar]', bg).forEach(function (b) { b.addEventListener('click', fechar); });
@@ -81,6 +81,8 @@ var IC = NX.IC = {
   alerta: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  crm: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>',
+  metas: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
   materiais: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   notas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7M9 9h2"/></svg>',
@@ -246,6 +248,8 @@ NX.nomeUsuario = function (id) { var u = S.users.filter(function (x) { return x.
 /* ---------- casca ---------- */
 var ROTAS = [
   { id: 'inicio', t: 'Resumo comercial', ic: 'inicio', g: 'comercial' },
+  { id: 'crm', t: 'CRM SOMMAR', ic: 'crm', g: 'comercial' },
+  { id: 'metas', t: 'Metas e indicadores', ic: 'metas', mod: 'metas', g: 'comercial' },
   { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta', g: 'comercial' },
   { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico', g: 'comercial' },
   { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes', g: 'comercial' },
@@ -339,6 +343,13 @@ function navegar() {
   NX.$$('.nav-a[data-rota]').forEach(function (a) { a.classList.toggle('on', a.dataset.rota === r); });
   /* o setor da página aberta fica sempre aberto */
   NX.$$('.nav-g').forEach(function (g) { if (NX.$('.nav-a.on', g) && g.classList.contains('fechado')) { g.classList.remove('fechado'); NX.$('.nav-gh', g).setAttribute('aria-expanded', 'true'); } });
+  /* links diretos (extensão do WhatsApp): #/proposta?orc=ID abre o orçamento; #/proposta?cliente=ID começa um novo para o cliente */
+  var q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  if (r === 'proposta' && (q.get('orc') || q.get('cliente')) && NX.proposta) {
+    history.replaceState(null, '', '#/proposta');
+    if (q.get('orc')) return NX.proposta.abrir(q.get('orc'));
+    if ((S.clientes || []).some(function (c) { return c.id === q.get('cliente'); })) return NX.proposta.novoParaCliente(q.get('cliente'));
+  }
   var view = NX.$('#view'); view.innerHTML = '';
   window.scrollTo(0, 0);
   document.title = def.t + ' · Nanolux SOMMAR';

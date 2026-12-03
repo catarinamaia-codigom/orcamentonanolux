@@ -1,0 +1,178 @@
+/* SOMMAR · CRM no WhatsApp — leitura da página do WhatsApp Web.
+   Tudo o que depende do HTML do WhatsApp fica SÓ aqui. Quando o WhatsApp mudar a página,
+   é este arquivo que se ajusta; o resto da extensão não muda. */
+(function () {
+'use strict';
+var W = window.SXW = {};
+
+var SEL = {
+  conversa: '#main',
+  cabecalho: '#main header',
+  titulo: '#main header span[dir="auto"], #main header span[title]',
+  rodape: '#main footer',
+  caixa: '#main footer div[contenteditable="true"]',
+  enviar: '#main footer button[aria-label="Enviar"], #main footer button[aria-label="Send"], #main footer [data-icon="send"], #main footer [data-icon="wds-ic-send-filled"]',
+  mensagem: '#main [data-id]',
+  textoMensagem: '[data-pre-plain-text] .selectable-text, .selectable-text, [data-pre-plain-text]'
+};
+W.SEL = SEL;
+
+function digitos(s) { return String(s || '').replace(/\D/g, ''); }
+/* telefone escrito no título (contato não salvo aparece como "+55 81 99999-9999") */
+function telefoneDoTexto(s) { var d = digitos(s); return /^\+?[\d\s().-]{10,}$/.test(String(s || '').trim()) && d.length >= 10 && d.length <= 15 ? d : ''; }
+/* data-id das mensagens: "true_5581999999999@c.us_3EB0…" (enviada) ou "false_…" (recebida) */
+function partesId(id) {
+  var m = /^(true|false)_([^_@]+)@(c\.us|lid|g\.us|s\.whatsapp\.net)_(.+)$/.exec(String(id || ''));
+  return m ? { enviada: m[1] === 'true', numero: m[3] === 'c.us' || m[3] === 's.whatsapp.net' ? m[2] : '', grupo: m[3] === 'g.us', msg: m[4] } : null;
+}
+W.partesId = partesId;
+
+/* conversa aberta: nome do título e o telefone (do título ou das mensagens) */
+W.conversa = function () {
+  var main = document.querySelector(SEL.conversa); if (!main) return null;
+  var t = document.querySelector(SEL.titulo), nome = t ? (t.getAttribute('title') || t.textContent || '').trim() : '';
+  var tel = telefoneDoTexto(nome), grupo = false;
+  if (!tel) {
+    var ms = document.querySelectorAll(SEL.mensagem);
+    for (var i = ms.length - 1; i >= 0 && i >= ms.length - 40; i--) {
+      var p = partesId(ms[i].getAttribute('data-id'));
+      if (p && p.grupo) { grupo = true; break; }
+      if (p && p.numero) { tel = p.numero; break; }
+    }
+  }
+  return { nome: nome, telefone: tel, grupo: grupo, chave: nome + '|' + tel };
+};
+
+W.rodape = function () { return document.querySelector(SEL.rodape); };
+W.caixa = function () { return document.querySelector(SEL.caixa); };
+W.botaoEnviar = function () { var b = document.querySelector(SEL.enviar); return b ? (b.closest('button') || b) : null; };
+W.textoCaixa = function () { var c = W.caixa(); return c ? (c.innerText || '').replace(/​/g, '').trim() : ''; };
+/* coloca um texto no começo da caixa de mensagem (a assinatura) */
+W.prefixar = function (txt) {
+  var c = W.caixa(); if (!c) return false;
+  c.focus();
+  var sel = window.getSelection(), r = document.createRange();
+  r.selectNodeContents(c); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+  return document.execCommand('insertText', false, txt);
+};
+W.textoMensagem = function (el) {
+  var t = el.querySelector(SEL.textoMensagem);
+  return t ? (t.innerText || t.textContent || '').trim() : '';
+};
+
+/* a mensagem é de agora? Usa a hora de "[21:05, 02/12/2026] Nome:"; sem ela, só vale se estiver entre as últimas da conversa */
+function recente(el) {
+  var pp = el.querySelector('[data-pre-plain-text]'), m = pp && /\[(\d{1,2}):(\d{2}),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]/.exec(pp.getAttribute('data-pre-plain-text'));
+  if (m) {
+    var perto = function (d) { return Math.abs(Date.now() - d) < 10 * 60000; };
+    /* dia/mês (português) ou mês/dia (WhatsApp em inglês) */
+    return perto(new Date(+m[5], +m[4] - 1, +m[3], +m[1], +m[2])) || perto(new Date(+m[5], +m[3] - 1, +m[4], +m[1], +m[2]));
+  }
+  var todas = document.querySelectorAll(SEL.mensagem);
+  for (var i = todas.length - 1; i >= 0 && i >= todas.length - 5; i--) if (todas[i] === el) return true;
+  return false;
+}
+W.recente = recente;
+
+/* avisa cada mensagem ENVIADA que aparecer na conversa depois que a extensão começou a olhar */
+W.observarEnvios = function (cb) {
+  var vistos = new Set(), pronto = false;
+  var marcar = function () { document.querySelectorAll(SEL.mensagem).forEach(function (el) { vistos.add(el.getAttribute('data-id')); }); };
+  var olhar = function () {
+    document.querySelectorAll(SEL.mensagem).forEach(function (el) {
+      var id = el.getAttribute('data-id'); if (!id || vistos.has(id)) return;
+      vistos.add(id);
+      if (!pronto) return;
+      var p = partesId(id); if (!p || !p.enviada || p.grupo) return;
+      if (!recente(el)) return; /* mensagem antiga carregada ao rolar a conversa para cima */
+      cb({ id: id, numero: p.numero, texto: W.textoMensagem(el), em: new Date().toISOString() });
+    });
+  };
+  /* ao trocar de conversa, as mensagens antigas que aparecem não são envios novos */
+  var conversaAtual = '';
+  setInterval(function () {
+    var c = W.conversa(), k = c ? c.chave : '';
+    if (k !== conversaAtual) { conversaAtual = k; pronto = false; marcar(); setTimeout(function () { marcar(); pronto = true; }, 1500); }
+  }, 700);
+  new MutationObserver(function () { olhar(); }).observe(document.body, { childList: true, subtree: true });
+};
+
+/* ---------- dados do contato (gaveta que abre ao clicar no nome da conversa) ----------
+   Quando o WhatsApp não mostra o número na conversa (contato salvo com nome ou id "@lid"),
+   abrimos a gaveta do contato, lemos o telefone e fechamos. Tudo por código, sem IA. */
+var RE_TEL = /\+?\d{2}[\s().-]*\d{2}[\s().-]*\d{4,5}[\s.-]*\d{4}/;
+function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+function fora(el) { return !el.closest('#main') && !el.closest('#sommar-crm') && !el.closest('#side') && !el.closest('#pane-side'); }
+function textosTel() {
+  var out = new Map();
+  document.querySelectorAll('span, div[role="button"] > span, a').forEach(function (el) {
+    if (el.children.length > 2 || !fora(el) || !el.getClientRects().length) return;
+    var t = (el.textContent || '').trim(); if (t.length > 40) return;
+    var m = RE_TEL.exec(t); if (m) out.set(el, m[0]);
+  });
+  return out;
+}
+function cabecalhoClicavel() {
+  var t = document.querySelector(SEL.titulo); if (!t) return document.querySelector(SEL.cabecalho);
+  return t.closest('[role="button"]') || t.closest('header > div') || t;
+}
+function fecharGaveta(perto) {
+  var el = perto, achou = null;
+  for (var i = 0; el && i < 14 && !achou; i++, el = el.parentElement) {
+    achou = el.querySelector && el.querySelector('[aria-label="Fechar"], [aria-label="Close"], [data-icon="x"], [data-icon="close"], [data-icon="x-alt"]');
+  }
+  if (achou) { (achou.closest('button, [role="button"]') || achou).click(); return true; }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return false;
+}
+W.abrirGaveta = function () {
+  var antes = textosTel(), alvo = cabecalhoClicavel(); if (!alvo) return Promise.resolve(null);
+  alvo.click();
+  var t0 = Date.now();
+  return (function procurar() {
+    return espera(200).then(function () {
+      var novos = []; textosTel().forEach(function (v, el) { if (!antes.has(el)) novos.push([el, v]); });
+      if (novos.length) return { el: novos[0][0], telefone: digitos(novos[0][1]) };
+      if (Date.now() - t0 > 3000) return { el: null, telefone: '' };
+      return procurar();
+    });
+  })();
+};
+W.lerTelefoneDoPerfil = function () {
+  return W.abrirGaveta().then(function (g) {
+    if (!g) return '';
+    if (g.el) fecharGaveta(g.el); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return g.telefone;
+  });
+};
+/* notas do contato (WhatsApp Business): escreve o texto (o link do CRM) e salva.
+   Se não achar o campo de notas, devolve false e a extensão copia o link. */
+function porTexto(re, raiz) {
+  var l = (raiz || document).querySelectorAll('button, [role="button"], div[tabindex], span');
+  for (var i = 0; i < l.length; i++) { var t = (l[i].textContent || '').trim(); if (t.length < 40 && re.test(t) && fora(l[i])) return l[i].closest('button, [role="button"], div[tabindex]') || l[i]; }
+  return null;
+}
+W.adicionarNota = function (texto) {
+  return W.abrirGaveta().then(function (g) {
+    var perto = g && g.el;
+    var botao = porTexto(/^(adicionar nota|notas?|add note|notes?)$/i);
+    if (!botao) { if (perto) fecharGaveta(perto); return false; }
+    botao.click();
+    return espera(700).then(function () {
+      var campos = Array.prototype.slice.call(document.querySelectorAll('div[contenteditable="true"], textarea')).filter(function (el) { return fora(el); });
+      var campo = campos[campos.length - 1];
+      if (!campo) return false;
+      campo.focus();
+      var atual = campo.value != null ? campo.value : campo.innerText || '';
+      if (atual.indexOf(texto) >= 0) return true;
+      if (campo.tagName === 'TEXTAREA') { campo.value = (atual ? atual + '\n' : '') + texto; campo.dispatchEvent(new Event('input', { bubbles: true })); }
+      else { var r = document.createRange(); r.selectNodeContents(campo); r.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('insertText', false, (atual.trim() ? '\n' : '') + texto); }
+      return espera(300).then(function () {
+        var salvar = porTexto(/^(salvar|save|concluir|ok)$/i);
+        if (salvar) salvar.click();
+        return espera(500).then(function () { if (perto) fecharGaveta(perto); return !!salvar; });
+      });
+    });
+  }).catch(function () { return false; });
+};
+})();

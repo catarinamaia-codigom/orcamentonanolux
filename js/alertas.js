@@ -24,6 +24,10 @@ NX.alertas = function () {
   (NX.notasPendentes ? NX.notasPendentes() : []).forEach(function (f) { var st = NX.notaStatus(f); c.push({ id: 'nf-' + f.id, t: 'Nota fiscal para emitir', s: (f.cliente || '') + ' · ' + st.t, href: '#/notas', nivel: st.k === 'atrasada' || st.k === 'vence' ? 'alto' : 'info' }); });
   if (!NX.eDiretor() && NX.notasParaCobrar) NX.notasParaCobrar().forEach(function (f) { c.push({ id: 'nfc-' + f.id + '-' + hoje, t: 'Nota fiscal perto do prazo — cobre o gestor', s: (f.cliente || '') + ' · ' + NX.notaStatus(f).t, href: '#/inicio', nivel: 'alto' }); });
   (NX.simulacoesNovas ? NX.simulacoesNovas() : []).forEach(function (x) { c.push({ id: 'sim-' + x.id + '-' + x.status, t: NX.eDiretor() ? 'Simulação esperando aprovação' : 'Simulação respondida pelo gestor', s: (x.cliente || '') + (x.numero ? ' · ' + x.numero : ''), href: '#/simulacoes', nivel: 'info' }); });
+  var crm = S.crmNovidades || {};
+  (crm.mencoes || []).forEach(function (x) { c.push({ id: 'crm-men-' + x.id, t: (x.tipo === 'analise' ? 'Análise da gestão no CRM' : 'Você foi marcado(a) no CRM') + ' · ' + (x.cliente || ''), s: (x.por || '') + ': ' + (x.texto || ''), href: '#/crm?cliente=' + x.clienteId, nivel: 'info' }); });
+  if (crm.atrasados) c.push({ id: 'crm-atr-' + hoje + '-' + crm.atrasados, t: crm.atrasados + (crm.atrasados === 1 ? ' cliente atrasado' : ' clientes atrasados') + ' no CRM', s: 'A próxima atividade já passou da data', href: '#/crm?ver=atrasados', nivel: 'alto' });
+  if (crm.parados) c.push({ id: 'crm-par-' + hoje + '-' + crm.parados, t: crm.parados + (crm.parados === 1 ? ' cliente parado' : ' clientes parados') + ' no CRM', s: 'Sem atividade agendada e sem contato recente', href: '#/crm?ver=parados', nivel: 'info' });
   var venc = (NX.grupos ? NX.grupos() : []).filter(function (gr) { var o = gr.atual; if (!o || gr.faturado || !o.validade || (!NX.eDiretor() && o.vendedorId !== me)) return false; var d = NX.dias(hoje, o.validade); return d >= 0 && d <= 3; });
   if (venc.length) c.push({ id: 'val-' + hoje + '-' + venc.length, t: venc.length + (venc.length === 1 ? ' orçamento vence' : ' orçamentos vencem') + ' em até 3 dias', s: venc.slice(0, 3).map(function (gr) { return gr.atual.cliente; }).join(', '), href: '#/inicio', nivel: 'info' });
   return { gestao: g, comercial: c };
@@ -97,12 +101,14 @@ NX.tocarAlerta = tocar;
 var timer = null;
 NX.iniciarNovidades = function () {
   clearInterval(timer);
+  setTimeout(function () { if (S.user && S.token) NX.buscarNovidades(); }, 1500);
   timer = setInterval(function () { if (document.visibilityState === 'visible' && S.user && S.token) NX.buscarNovidades(); }, 90000);
 };
 NX.buscarNovidades = function () {
   return NX.api('novidades', {}).then(function (r) {
     S.atividades = r.atividades || []; S.correcoes = r.correcoes || []; S.notas = r.notas || S.notas;
     if (Array.isArray(r.simulacoes)) S.simulacoes = r.simulacoes;
+    if (r.crm) S.crmNovidades = r.crm;
     (r.nfs || []).forEach(function (n) { var f = S.fats.filter(function (x) { return x.id === n.id; })[0]; if (f) f.nf = n.nf; });
     NX.atualizarBarra(); if (NX.badgeNotas) NX.badgeNotas(); if (NX.badgeSimulacoes) NX.badgeSimulacoes();
     if (NX.rotaAtual() === 'atividades' && !document.querySelector('.modal-bg')) NX.paginas.atividades($('#view'));

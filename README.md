@@ -86,6 +86,13 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
   - Abas Para mim, Que pedi, Onde fui mencionado e (Diretoria) Todas da equipe; placas por perspectiva BSC com abertas e concluídas no mês; filtros em aberto, atrasadas, concluídas.
 - **Barra de alertas** (fixa no topo, depois do login): contadores **Gestão** (roxo: atividades, menções, solicitações) e **Comercial** (laranja: notas fiscais, simulações, prazos) e um sino com som quando chega algo novo. Confere novidades a cada 90 s enquanto a página está aberta. O som só toca depois do primeiro clique na página (regra dos navegadores).
 
+- **CRM SOMMAR** (bloco no HUB e menu Comercial): funil por fase (as fases do CRM da equipe no Asana, mais Lead Futuro e Parcerias) com o **status do lead** de cada fase.
+  - Quadro: placas de no funil, em negociação, **atrasados** (próxima atividade vencida, em vermelho), **parados** (sem nada agendado e sem contato há 7+ dias) e conversa pouco personalizada; clicar numa placa filtra. Cada cartão mostra estrelas de prioridade (clique para mudar), último contato, próxima atividade e um botão para abrir a conversa no WhatsApp.
+  - Ficha do cliente em abas: **Resumo** (fase, status, comentário com @ para marcar alguém, pedidos de orçamento, aprovação e nota fiscal que viram atividade no BSC, orçamentos), **Atividades** (próxima atividade com tipo e data rápida, checklist dos passos da fase, registrar ligação), **Linha do tempo** (qualquer item vira atividade no BSC), **Anexos** (PDFs e fotos, ver e baixar dentro do HUB; ficam na pasta "SOMMAR · Anexos do CRM" do Drive), **Métricas** (toques, mensagens, personalização, ligações, tempo médio entre atividades, dias no funil, qualidade do atendimento) e **Análise da gestão** (diagnóstico automático e nota de 1 a 5 da Diretoria).
+  - Quem é marcado com @ recebe alerta na barra e passa a ver o cliente no CRM. Cada vendedor vê os próprios clientes; a Diretoria vê todos. Links diretos: `#/crm?cliente=ID`, `#/crm?ver=atrasados`.
+- **Metas e indicadores** (só Diretoria e quem tiver o módulo "Metas e indicadores da equipe" liberado no cadastro): atividades, ligações, clientes falados, mensagens, % de mensagens automáticas e faturamento de cada pessoa contra a meta (hoje, semana, mês). Metas padrão vêm do painel SOMMAR Inteligência Comercial (40 atividades e 15 ligações por dia, 10 análises por semana, R$ 50.000 por mês) e a Diretoria ajusta, inclusive por pessoa.
+- **Extensão do WhatsApp** (pasta [`extensao-whatsapp`](extensao-whatsapp)): painel ao lado do WhatsApp Web, com o mesmo login do HUB. Mostra o cliente da conversa aberta (última conversa, fase, status, valor e cômodos do orçamento), cadastra cliente novo com nome e telefone, muda fase e status, manda comentário para o CRM e abre ou cria orçamento no site. **Assinatura**: o nome de quem escreve vai no começo de cada mensagem; as 2 últimas usadas ficam numa barra acima da caixa de mensagem, com ✕ para tirar. Painel em qualquer lado da tela (direita, esquerda, cima ou baixo). Barra de cima com o dia da pessoa contra a meta (clientes falados, atividades, ligações, semana, faturamento do mês, % de mensagens automáticas em verde/amarelo/vermelho) e os clientes agendados para hoje. Quando a conversa não mostra o número, a extensão lê o telefone no perfil do contato. Ao cadastrar, escreve o link do CRM nas notas do contato (ou copia o link, se não achar o campo). Estrelas de prioridade, faixa do funil, próxima atividade com tipo e data, passos da fase, registrar ligação e marcar alguém com @. **Toque**: conta 1 por dia por cliente quando alguém envia mensagem ou atualiza o CRM; avisa "conversa pouco personalizada" quando, nos últimos 14 dias, 60% ou mais das mensagens são respostas rápidas ou textos repetidos.
+
 ## Instalação (uma vez)
 
 1. Crie uma planilha Google, por exemplo **Nanolux · Orçamentos**.
@@ -98,10 +105,17 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 4. Copie a URL do App da Web (termina em `/exec`) e coloque em [`config.js`](config.js), no campo `apiUrl`.
 5. Abra o site. No primeiro acesso você cria o usuário da **Diretoria**. Depois, cadastre os vendedores no Painel da Diretoria.
 
-As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes` e `Simulacoes` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
+As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes`, `Simulacoes`, `Negocios`, `CrmEventos` e `Toques` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
 Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implantações → editar → Nova versão** para a URL continuar a mesma. Se o Google pedir uma nova autorização (por exemplo, acesso ao Drive para os materiais em PDF), aceite.
 
 **Modo demonstração:** abra o site com `?demo=1` no fim do endereço. Ele usa o mesmo código do servidor, mas com uma planilha simulada salva só no navegador.
+
+**Extensão do WhatsApp (em cada computador que usa o WhatsApp SOMMAR):**
+1. Baixe o repositório (botão **Code → Download ZIP** no GitHub) e descompacte.
+2. No Chrome, abra `chrome://extensions`, ligue o **Modo do desenvolvedor** (canto superior direito) e clique em **Carregar sem compactação**. Escolha a pasta `extensao-whatsapp`.
+3. Abra o WhatsApp Web e entre no painel SOMMAR com o seu login do HUB. Na engrenagem dá para trocar o endereço do servidor e do site.
+
+Quando a extensão mudar, baixe de novo, substitua a pasta e clique em ↻ (recarregar) no cartão da extensão em `chrome://extensions`. As partes que leem a página do WhatsApp ficam só em `extensao-whatsapp/whatsapp.js`: se o WhatsApp mudar o site e o painel parar de achar a conversa, é ali que se ajusta.
 
 ## Segurança
 
@@ -116,6 +130,8 @@ O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valend
 - `index.html`, `css/`, `js/`: o site (`proposta.js` monta o PDF; `historico.js`, `simulacoes.js`, `comissoes.js`, `tabelas.js` (Tabelas e comissões e o guia) e `diretoria.js` são as outras páginas; `festa.js` é a comemoração de venda)
 - `materiais.js` (biblioteca e página Marketing e materiais) e `faturamento-pdf.js` (PDF de faturamento A4)
 - `backend/Codigo.js`: o servidor do Apps Script, que também traz os cálculos de comissão e m² usados pelo site
+- `crm.js`: a página CRM SOMMAR
+- `extensao-whatsapp/`: a extensão do Chrome para o WhatsApp Web
 - `dev/gas-mock.js`: simulação da planilha para o modo demonstração
 - `assets.js`: logos, QR Code e fonte embutidos
 - `lib/`: [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) e [pdf-lib](https://github.com/Hopding/pdf-lib) 1.17.1 (MIT), usada para juntar os PDFs
