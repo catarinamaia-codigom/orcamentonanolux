@@ -324,7 +324,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
+var TIPO_EV = { importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -445,8 +445,24 @@ function ficha(clienteId, aba) {
     }
     if (CONV.carregando) return '<p class="muted">Carregando a conversa…</p>';
     if (CONV.erro) return '<p class="err">' + esc(CONV.erro) + '</p>';
-    return '<div class="crm-conv-h"><input type="search" id="cvQ" placeholder="Procurar na conversa" value="' + esc(CONV.q || '') + '"><span class="muted">' + CONV.mensagens.length + ' mensagens salvas · a extensão salva o que aparece na tela do WhatsApp</span></div>' +
+    var IM = IMP && IMP.clienteId === r.cliente.id ? IMP : null, ci = r.cliente.conversaImportada;
+    return '<details class="crm-imp" id="cvImp"' + (IM ? ' open' : '') + '><summary>📥 Importar histórico exportado do WhatsApp (.txt)' + (ci ? ' <span class="muted">· já importado até ' + NX.dataBR(String(ci.ate).slice(0, 10)) + '</span>' : '') + '</summary>' +
+        '<p class="muted">No WhatsApp: abra a conversa › ⋮ (ou o nome do contato) › Mais › <b>Exportar conversa</b> › <b>Sem mídia</b>. Se vier um .zip, abra e use o arquivo <b>_chat.txt</b>. ' +
+        'As mensagens entram aqui na ordem certa e a extensão continua salvando só o que for novo daquele ponto para frente, sem repetir.</p>' +
+        '<label class="btn small ghost crm-imp-arq">Escolher o arquivo .txt<input type="file" id="cvArq" accept=".txt,text/plain" hidden></label>' +
+        (IM ? impPrevia(IM) : '') + '</details>' +
+      '<div class="crm-conv-h"><input type="search" id="cvQ" placeholder="Procurar na conversa" value="' + esc(CONV.q || '') + '"><span class="muted">' + CONV.mensagens.length + ' mensagens salvas · a extensão salva o que aparece na tela do WhatsApp</span></div>' +
       '<div class="crm-conv" id="cvL">' + bolhas(CONV.mensagens, CONV.q) + '</div>';
+  }
+  function impPrevia(IM) {
+    if (IM.erro) return '<p class="err">' + esc(IM.erro) + '</p>';
+    var ms = IM.msgs, nos = ms.filter(function (m) { return IM.nos[m.remetente]; }).length;
+    return '<div class="crm-imp-p"><p><b>' + esc(IM.arquivo) + '</b>: ' + ms.length + ' mensagens de ' + NX.dataBR(ms[0].em.slice(0, 10)) + ' a ' + NX.dataBR(ms[ms.length - 1].em.slice(0, 10)) +
+      (IM.ignoradas ? ' <span class="muted">· ' + IM.ignoradas + ' avisos automáticos do WhatsApp ignorados</span>' : '') + '</p>' +
+      '<p class="muted" style="margin:6px 0 4px">Marque quem é a SOMMAR (verde). O resto é o cliente.</p><div class="inline" style="gap:12px;flex-wrap:wrap">' +
+      IM.remetentes.map(function (x) { return '<label class="crm-imp-r"><input type="checkbox" data-impnos="' + esc(x.nome) + '"' + (IM.nos[x.nome] ? ' checked' : '') + '> ' + esc(x.nome) + ' <span class="muted">(' + x.n + ')</span></label>'; }).join('') + '</div>' +
+      '<p class="muted" style="margin:8px 0">' + nos + ' nossas · ' + (ms.length - nos) + ' do cliente</p>' +
+      (IM.feito ? '<p class="crm-ok">✓ ' + IM.feito + '</p>' : '<button type="button" class="btn small primary" id="cvImpOk"' + (IM.enviando ? ' disabled' : '') + '>' + (IM.enviando ? 'Importando… ' + IM.enviando : 'Importar ' + ms.length + ' mensagens') + '</button> <button type="button" class="btn small ghost" id="cvImpX">Cancelar</button>') + '</div>';
   }
   function abaLinha(r) {
     return '<div class="crm-tl crm-tl-full">' + ((r.eventos || []).map(evento).join('') || '<p class="muted">Nada registrado ainda.</p>') + '</div>';
@@ -595,6 +611,37 @@ function ficha(clienteId, aba) {
       var cl = $('#cvL', m), redes = function () { var top = cl.scrollTop; cl.innerHTML = bolhas(CONV.mensagens, CONV.q); cl.scrollTop = top; ligarObs(cl, r.cliente.id, CONV.mensagens, redes); };
       var cq = $('#cvQ', m); if (cq) cq.oninput = function () { CONV.q = cq.value; redes(); };
       if (cl) { ligarObs(cl, r.cliente.id, CONV.mensagens, redes); if (!CONV.q) cl.scrollTop = cl.scrollHeight; }
+      var fi = $('#cvArq', m);
+      if (fi) fi.onchange = function () {
+        var f = fi.files[0]; if (!f) return;
+        var rd = new FileReader();
+        rd.onload = function () {
+          var p = lerConversaTxt(String(rd.result || ''));
+          IMP = p.msgs.length ? { clienteId: r.cliente.id, arquivo: f.name, msgs: p.msgs, remetentes: p.remetentes, nos: p.nos, ignoradas: p.ignoradas }
+            : { clienteId: r.cliente.id, erro: 'Não achei mensagens nesse arquivo. Use o _chat.txt exportado pelo WhatsApp ("Exportar conversa").' };
+          desenhar();
+        };
+        rd.readAsText(f, 'utf-8');
+      };
+      $$('[data-impnos]', m).forEach(function (cb) { cb.onchange = function () { IMP.nos[cb.dataset.impnos] = cb.checked; desenhar(); }; });
+      var ix = $('#cvImpX', m); if (ix) ix.onclick = function () { IMP = null; desenhar(); };
+      var io = $('#cvImpOk', m);
+      if (io) io.onclick = function () {
+        var IM = IMP, cid = r.cliente.id, itens = impItens(IM, cid), lotes = [];
+        for (var i = 0; i < itens.length; i += 300) lotes.push(itens.slice(i, i + 300));
+        var novas = 0, rep = 0, k = 0;
+        var prox = function () {
+          if (k >= lotes.length) {
+            IM.enviando = ''; IM.feito = novas + ' mensagens importadas' + (rep ? ' (' + rep + ' já estavam salvas)' : '') + '.';
+            CONV = null; NX.toast('Histórico importado'); buscar().then(function () { desenhar(); atualizarQuadro(); }); return;
+          }
+          IM.enviando = (k + 1) + '/' + lotes.length; desenhar();
+          NX.api('crmImportarConversa', { clienteId: cid, itens: lotes[k], ultimoLote: k === lotes.length - 1, total: itens.length, periodo: { de: itens[0].em, ate: itens[itens.length - 1].em } })
+            .then(function (x) { novas += x.novas || 0; rep += x.repetidas || 0; k++; prox(); })
+            .catch(function (e) { IM.enviando = ''; IM.erro = e.message; desenhar(); });
+        };
+        prox();
+      };
     }
     $$('[data-passo]', m).forEach(function (cb) { cb.onchange = function () { cb.disabled = true; chamar('crmMudar', { passo: { item: cb.dataset.passo, feito: cb.checked } }).catch(function (e) { cb.disabled = false; erro(e); }); }; });
     $$('[data-agendar]', m).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); $('#fPx', m).value = b.dataset.agendar; if (!$('#fPxD', m).value) $('#fPxD', m).value = somarDias(1); $('#fPx', m).focus(); }; });
@@ -681,6 +728,55 @@ function abrirAnexo(id, baixar, btn) {
 }
 NX.crmFicha = ficha;
 /* bolhas da conversa (no site e igual na extensão) */
+/* ---------- leitura do .txt exportado do WhatsApp (iPhone "[dd/mm/aaaa, hh:mm:ss] Nome: texto" e Android "dd/mm/aaaa hh:mm - Nome: texto") ---------- */
+var IMP = null;
+var WA_IOS = /^\u200e?\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),? (\d{1,2}):(\d{2})(?::(\d{2}))?\] ([^:]{1,80}?): ?([\s\S]*)$/;
+var WA_AND = /^\u200e?(\d{1,2})\/(\d{1,2})\/(\d{2,4}),? (\d{1,2}):(\d{2})(?::(\d{2}))? - ([^:]{1,80}?): ?([\s\S]*)$/;
+var WA_SIS = /seguro da Meta|foi iniciada em um anúncio|IA está aprendendo|criptografia de ponta|end-to-end encrypted|mudou para|alterou o código de segurança|security code changed/i;
+function lerConversaTxt(txt) {
+  var linhas = txt.replace(/^\ufeff/, '').split(/\r?\n/), msgs = [], at = null, ign = 0;
+  var fecha = function () {
+    if (!at) return;
+    var t = at.texto.replace(/\s+$/, ''), tipo = 'texto', arq = /\u200e?<(?:anexado|attached): ([^>]+)>/i.exec(t);
+    if (arq) {
+      var nome = arq[1].toUpperCase(); t = t.replace(arq[0], '').trim();
+      tipo = /\.(OPUS|M4A|AAC|OGG|MP3)$|AUDIO/.test(nome) ? 'audio' : /\.(MP4|MOV|3GP)$|VIDEO/.test(nome) ? 'video' : /\.(JPE?G|PNG|HEIC|GIF)$|PHOTO|IMG/.test(nome) ? 'imagem' : /\.WEBP$|STICKER/.test(nome) ? 'figurinha' : /\.PDF$/.test(nome) ? 'pdf' : 'documento';
+    } else if (/^\u200e?(imagem|vídeo|áudio|figurinha|documento) ocultad[oa]$|^<m[íi]dia oculta>$|^<media omitted>$/i.test(t.trim())) { tipo = 'midia'; t = ''; }
+    if (!arq && tipo === 'texto' && (!t.replace(/[\u200e\s]/g, '') || (/^\u200e/.test(t) && WA_SIS.test(t)))) { ign++; at = null; return; }
+    t = t.replace(/\u200e/g, '');
+    /* assinatura da SOMMAR na 1ª linha ("*_Nathalie | SOMMAR:_*"): vira o autor */
+    var autor = at.remetente, sg = /^\s*[*_]{1,3}([^*_\n|]{1,40})\|\s*SOMMAR:?\s*[*_]{0,3}\s*(?:\n|$)/i.exec(t);
+    if (sg) { autor = sg[1].trim(); t = t.slice(sg[0].length).trim(); }
+    msgs.push({ em: at.em, remetente: at.remetente, autor: autor, texto: t, tipo: tipo });
+    at = null;
+  };
+  linhas.forEach(function (l) {
+    var m = WA_IOS.exec(l) || WA_AND.exec(l);
+    if (m) {
+      fecha();
+      var a = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+      at = { em: a + '-' + NX.pad(+m[2]) + '-' + NX.pad(+m[1]) + 'T' + NX.pad(+m[4]) + ':' + m[5] + ':' + (m[6] || '00'), remetente: m[7].replace(/^[~\u200e\u202f\u00a0\s]+/, '').trim(), texto: m[8] };
+    } else if (at) at.texto += '\n' + l;
+    else if (l.trim()) ign++;
+  });
+  fecha();
+  var cont = {}; msgs.forEach(function (x) { cont[x.remetente] = (cont[x.remetente] || 0) + 1; });
+  var rem = Object.keys(cont).map(function (k) { return { nome: k, n: cont[k] }; }), nos = {};
+  rem.forEach(function (x) { if (/sommar/i.test(x.nome)) nos[x.nome] = true; });
+  return { msgs: msgs, remetentes: rem, nos: nos, ignoradas: ign };
+}
+/* id fixo por mensagem: importar o mesmo arquivo de novo não duplica */
+function impItens(IM, cid) {
+  var vistos = {};
+  return IM.msgs.map(function (m) {
+    var de = IM.nos[m.remetente] ? 'eu' : 'cliente', base = de + m.em + m.texto + m.tipo, h = 0;
+    for (var i = 0; i < base.length; i++) h = (h * 31 + base.charCodeAt(i)) | 0;
+    var id = 'imp_' + cid.slice(0, 8) + '_' + m.em.replace(/\D/g, '') + '_' + (h >>> 0).toString(36);
+    vistos[id] = (vistos[id] || 0) + 1; if (vistos[id] > 1) id += '_' + vistos[id];
+    return { id: id, em: m.em, de: de, autor: de === 'eu' ? m.autor : m.remetente, texto: m.texto, tipo: m.tipo === 'midia' ? 'documento' : m.tipo };
+  });
+}
+NX.lerConversaTxt = lerConversaTxt;
 function bolhas(l, q) {
   var nq = q ? NX.norm(q) : '', dia = '';
   var xs = (l || []).filter(function (m) { return !nq || NX.norm(m.texto || '').indexOf(nq) >= 0; });
