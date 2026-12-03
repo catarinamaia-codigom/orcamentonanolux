@@ -134,8 +134,9 @@ function quadro() {
     t('Parados', n(function (c) { return c.situacao && c.situacao.parado; }), 'sem agenda e sem contato há ' + (cfg.diasParado || 7) + '+ dias', 'parados', 'amber') +
     t('Pouco personalizada', n(function (c) { return c.toques && c.toques.poucoPersonalizada; }), 'últimos 14 dias', 'alerta');
   $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
-  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button></div>';
+  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
   var ba = $('#crmAsana'); if (ba) ba.onclick = importarAsana;
+  var bl = $('#crmLigOrc'); if (bl) bl.onclick = ligarOrcamentos;
   var bc = $('#crmCriar');
   if (bc) bc.onclick = function () {
     if (!confirm('Criar a fase inicial para ' + D.semNegocio + ' cliente(s) que ainda não estão no funil?')) return;
@@ -158,6 +159,32 @@ function quadro() {
     return '<section class="crm-col"><header><b>' + esc(fase) + '</b><span>' + cs.length + (soma ? ' · ' + brl(soma) : '') + (atr ? ' · <em class="crm-red">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</em>' : '') + '</span></header><div class="crm-cards">' +
       (cs.length ? cs.slice(0, 200).map(cartao).join('') + (cs.length > 200 ? '<p class="muted" style="font-size:12px;margin:6px">+' + (cs.length - 200) + ' (use a busca)</p>' : '') : '<p class="muted" style="font-size:12px;margin:6px">Nenhum cliente</p>') + '</div></section>';
   }).join('');
+}
+/* Diretoria: liga aos clientes do CRM os orçamentos feitos antes do CRM (pela tarefa do Asana ou pelo telefone). Prévia primeiro. */
+function ligarOrcamentos() {
+  var VIA = { asana: 'tarefa do Asana', telefone: 'telefone' };
+  NX.modal('<div class="modal-h"><div><h2>Ligar orçamentos aos clientes</h2><p>Orçamentos feitos antes do CRM passam a aparecer na ficha e no negócio do cliente. Liga pela tarefa do Asana do orçamento ou, sem ela, pelo telefone. A prévia não grava nada.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+    '<div class="modal-b"><div class="inline" style="justify-content:flex-end;gap:8px"><button class="btn small" id="loPrev" type="button">Ver prévia</button><button class="btn small primary" id="loGo" type="button" disabled>Ligar</button></div>' +
+    '<div id="loOut" style="margin-top:12px"></div><div class="err" id="loErr"></div></div>', function (m) {
+    m.style.maxWidth = '980px';
+    function rodar(simular) {
+      $('#loErr', m).textContent = ''; $('#loPrev', m).disabled = $('#loGo', m).disabled = true;
+      $('#loOut', m).innerHTML = '<p class="muted">' + (simular ? 'Conferindo…' : 'Ligando…') + '</p>';
+      NX.api('crmLigarOrcamentos', { simular: simular }).then(function (r) {
+        $('#loOut', m).innerHTML = '<p><b>' + r.itens.length + '</b> orçamento(s) para ligar' + (r.semPar.length ? ' · ' + r.semPar.length + ' sem cliente no CRM' : '') +
+          (simular ? ' · <span class="tag alerta">prévia, nada gravado</span>' : ' · <span class="tag faturado">ligados</span>') + '</p>' +
+          (r.itens.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Orçamento</th><th>Cliente no CRM</th><th>Por</th><th>Fase</th><th>Responsável</th></tr></thead><tbody>' + r.itens.map(function (x) {
+            return '<tr><td>' + esc(x.orcamento) + '<div class="muted" style="font-size:12px">' + esc(x.numero || '') + ' · ' + brl(x.valor) + ' · ' + esc(x.vendedor) + '</div></td><td>' + esc(x.cliente) + (x.nomeDiferente ? ' <span class="tag alerta">nome diferente</span>' : '') + '</td><td>' + esc(VIA[x.via] || x.via) + '</td><td>' + esc(x.fase || '—') + '</td><td>' + esc(x.responsavel || '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '') +
+          (r.semPar.length ? '<h3 style="margin-top:14px">Sem cliente no CRM</h3><p class="muted">Ficam como estão. Cadastre o cliente (ou importe a tarefa do Asana) e rode de novo.</p><ul>' + r.semPar.map(function (x) { return '<li>' + esc(x.cliente) + ' · ' + esc(x.telefone || 'sem telefone') + ' <span class="muted">(' + esc(x.numero || '') + ', ' + esc(x.vendedor) + ')</span></li>'; }).join('') + '</ul>' : '');
+        $('#loPrev', m).disabled = false; $('#loGo', m).disabled = !simular || !r.itens.length;
+        if (!simular) carregar().then(quadro);
+      }).catch(function (e) { $('#loErr', m).textContent = e.message; $('#loOut', m).innerHTML = ''; $('#loPrev', m).disabled = false; });
+    }
+    $('#loPrev', m).onclick = function () { rodar(true); };
+    $('#loGo', m).onclick = function () { rodar(false); };
+    rodar(true);
+  });
 }
 /* Diretoria: traz do Asana as tarefas de um responsável, uma fase por vez. Primeiro a prévia
    (nada é gravado), depois a importação. Rodar de novo não duplica. */

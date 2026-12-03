@@ -604,6 +604,7 @@ function nxRotear(req) {
   if (a === 'crmCalcular') return nxCrmCalcular(u, req);
   if (a === 'crmMetas') return nxCrmMetas(u, req);
   if (a === 'crmSalvarMetas') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmSalvarMetas(u, req); }); }
+  if (a === 'crmLigarOrcamentos') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmLigarOrcamentos(u, req); }); }
   if (a === 'crmImportarAsana') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmImportarAsana(u, req); }); }
   if (a === 'crmCriarNegocios') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmCriarNegocios(u); }); }
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
@@ -1019,12 +1020,49 @@ function nxSalvarCliente(u, req) {
   nxGravar('Clientes', c);
   return { ok: true, cliente: c };
 }
-/* orçamento salvo sem cliente ligado: liga a um cliente igual (nome + telefone) ou cadastra */
+/* acha o cliente do CRM de um orçamento que ainda não tem cliente ligado.
+   1º pela tarefa do Asana (link do orçamento = tarefa importada), 2º pelo telefone
+   (se houver mais de um cliente com o mesmo telefone, o de nome igual). Só nome não basta. */
+function nxGidAsana(url) { var m = String(url || '').match(/\/task\/(\d+)/) || String(url || '').match(/\/(\d{10,})(?:\/f)?\/?$/); return m ? m[1] : ''; }
+function nxCrmClienteDoOrc(o, clientes, negs) {
+  var d = o.dados || {}, vivos = clientes.filter(function (x) { return !x.excluido; });
+  var gid = nxGidAsana(o.asanaUrl || d.asanaUrl);
+  if (gid) {
+    var c = vivos.filter(function (x) { return x.asanaGid === gid || (x.asanaGids || []).indexOf(gid) >= 0; })[0];
+    if (!c) { var n = negs.filter(function (x) { return !x.excluido && x.asana && x.asana.gid === gid; })[0]; if (n) c = vivos.filter(function (x) { return x.id === n.clienteId; })[0]; }
+    if (c) return { cliente: c, via: 'asana' };
+  }
+  var tel = d.telefone || o.telefone, nome = d.cliente || o.cliente;
+  var mt = vivos.filter(function (x) { return nxMesmoTelefone(x.telefone, tel); });
+  if (mt.length > 1) mt = mt.filter(function (x) { return nxNormNome(x.nome) === nxNormNome(nome); }).concat(mt);
+  if (mt.length) return { cliente: mt[0], via: 'telefone' };
+  return null;
+}
+/* Diretoria: liga aos clientes do CRM (e aos negócios vindos do Asana) os orçamentos feitos antes do CRM.
+   Com simular, só mostra o que faria. Rodar de novo não muda o que já está ligado. */
+function nxCrmLigarOrcamentos(u, req) {
+  var clientes = nxLer('Clientes'), negs = nxLer('Negocios'), orcs = nxLer('Orcamentos').filter(function (o) { return !o.excluido; });
+  var vivo = {}; clientes.forEach(function (c) { if (!c.excluido) vivo[c.id] = c; });
+  var itens = [], semPar = [], grupos = {};
+  orcs.forEach(function (o) {
+    var d = o.dados || {}; if (d.clienteId && vivo[d.clienteId]) return;
+    var r = nxCrmClienteDoOrc(o, clientes, negs), g = o.grupo || o.id;
+    if (!r) { if (!grupos['x' + g]) { grupos['x' + g] = 1; semPar.push({ numero: o.numero, cliente: String(d.cliente || o.cliente || '').trim(), telefone: d.telefone || o.telefone || '', vendedor: o.vendedor || '' }); } return; }
+    var neg = nxCrmNegocioDe(r.cliente.id, negs);
+    if (!grupos[g]) { grupos[g] = 1; itens.push({ numero: o.numero, orcamento: String(d.cliente || o.cliente || '').trim(), telefone: d.telefone || o.telefone || '', vendedor: o.vendedor || '', valor: o.valorFinal || 0,
+      cliente: r.cliente.nome, clienteId: r.cliente.id, via: r.via, fase: neg ? neg.fase : '', responsavel: neg ? neg.responsavel : (r.cliente.vendedor || ''), nomeDiferente: nxNormNome(r.cliente.nome) !== nxNormNome(d.cliente || o.cliente) }); }
+    if (!req.simular) { d.clienteId = r.cliente.id; o.dados = d; o.clienteId = r.cliente.id; nxGravar('Orcamentos', o); }
+  });
+  return { ok: true, simular: !!req.simular, itens: itens, semPar: semPar };
+}
+/* orçamento salvo sem cliente ligado: liga ao cliente do CRM (tarefa do Asana ou telefone), a um cliente igual (nome + telefone) ou cadastra */
 function nxClienteDoOrcamento(u, d, vend) {
   var nome = String(d.cliente || '').trim(); if (!nome) return null;
   var todos = nxLer('Clientes'), donoId = (vend && vend.id) || u.id;
   if (d.clienteId) { var c0 = todos.filter(function (x) { return x.id === d.clienteId && !x.excluido; })[0]; if (c0) return null; }
-  var c = todos.filter(function (x) { return !x.excluido && nxMesmoCliente(x, nome, d.telefone) && (u.papel === 'diretor' || x.vendedorId === donoId); })[0];
+  var gid = nxGidAsana(d.asanaUrl), c = gid ? (nxCrmClienteDoOrc({ dados: d }, todos, nxLer('Negocios')) || {}).cliente : null;
+  if (!c) c = todos.filter(function (x) { return !x.excluido && nxMesmoCliente(x, nome, d.telefone) && (u.papel === 'diretor' || x.vendedorId === donoId); })[0];
+  if (!c) c = todos.filter(function (x) { return !x.excluido && nxMesmoTelefone(x.telefone, d.telefone) && (u.papel === 'diretor' || x.vendedorId === donoId); })[0];
   if (!c) {
     var loc = String(d.local || '').split('/');
     c = { id: Utilities.getUuid(), criadoEm: new Date().toISOString(), vendedorId: donoId, vendedor: (vend && vend.nome) || u.nome, nome: nome, telefone: String(d.telefone || '').trim(), cidade: (loc[0] || '').trim(), uf: (loc[1] || '').trim().toUpperCase().slice(0, 2), origem: 'orcamento' };
