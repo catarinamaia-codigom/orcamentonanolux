@@ -58,7 +58,7 @@ NX.modal = function (html, onMount) {
   bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + '</div>';
   document.body.appendChild(bg);
   var fechar = function () { if (bg.parentNode) bg.parentNode.removeChild(bg); document.removeEventListener('keydown', esc); };
-  var esc = function (e) { if (e.key === 'Escape') fechar(); };
+  var esc = function (e) { if (e.key !== 'Escape') return; var todos = document.querySelectorAll('.modal-bg'); if (todos[todos.length - 1] === bg) { e.stopImmediatePropagation(); fechar(); } };
   document.addEventListener('keydown', esc);
   bg.addEventListener('mousedown', function (e) { if (e.target === bg) fechar(); });
   NX.$$('[data-fechar]', bg).forEach(function (b) { b.addEventListener('click', fechar); });
