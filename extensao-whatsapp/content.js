@@ -126,7 +126,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.hl{background-color:#efeae2;background-image:radial-gradient(rgba(0,0,0,.04) 1px,transparent 1px);background-size:14px 14px}.bo{position:relative;border-radius:7.5px}.bo.eu{border-top-right-radius:0}.bo.ele{border-top-left-radius:0}.bo .tk{font-weight:400;color:#53bdeb;letter-spacing:-3px}' +
   '.oa{all:unset;position:absolute;top:-8px;right:6px;display:none;border:1px solid #9cc7f0;background:#fff;color:#1565c0;border-radius:9px;font-size:10px;padding:0 6px;cursor:pointer;line-height:15px}.bo:hover .oa{display:block}' +
   '.ot{all:unset;cursor:pointer;background:#dcebfb;color:#1565c0;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px;margin:-1px 0 3px}.ot.eu{align-self:flex-end}.ot.ele{align-self:flex-start}' +
-  '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
+  '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0;font-style:italic}.bo[data-obsclick]{cursor:pointer}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
   '.bo i.au{background:#fff3cd;color:#7a5200;border-radius:5px;padding:1px 5px;font-weight:600;align-self:flex-start}' +
   '.hh .row .btn{padding:3px 8px;font-size:11.5px}.bo.sel{outline:2px solid #079dbb}.bo input{width:auto;align-self:flex-start;margin:0 0 2px}' +
   '.ax{display:flex;justify-content:space-between;gap:6px;align-items:center;border-top:1px solid #eef3f5;padding:5px 0;font-size:12.5px}.ax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
@@ -142,7 +142,7 @@ function render() {
     (E.usuario ? '<button class="ib' + (E.historico ? ' on' : '') + '" id="hist" title="Histórico da conversa salvo no CRM">💬</button>' + (horizontal() ? '' : '<button class="ib' + (E.agAberto ? ' on' : '') + '" id="agB" title="Agenda do dia ou da semana, do outro lado da tela">📅</button>') : '') +
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
-    (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
+    (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + (E.usuario ? '<button class="ib" id="sairB" title="Sair (' + esc(E.usuario.nome) + ')">⏻</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
   var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa();
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
@@ -322,6 +322,10 @@ function $(id) { return raiz.getElementById(id); }
 function abrirSite(hash) { if (!E.siteUrl) { E.ajustes = true; render(); return; } window.open(E.siteUrl.replace(/#.*$/, '') + hash, '_blank', 'noopener'); }
 function ligar() {
   var b;
+  if ((b = $('sairB'))) b.onclick = function () {
+    if (this.dataset.ok !== '1') { this.dataset.ok = '1'; this.textContent = 'Sair?'; this.classList.add('on'); var bb = this; setTimeout(function () { if (bb.isConnected) { bb.dataset.ok = ''; bb.textContent = '⏻'; bb.classList.remove('on'); } }, 4000); return; }
+    gravar({ token: null, usuario: null }); E.usuario = null; E.dados = null; E.conv = null; E.ajustes = false; render();
+  };
   if ((b = $('pedAc'))) b.onclick = function () {
     var bt = this; bt.disabled = true; bt.textContent = 'Enviando…';
     api('crmPedirAcesso', { clienteId: E.dados.cliente.id, motivo: $('pedM').value }).then(function () { E.dados.pedidoAcesso = 'pendente'; render(); })
@@ -642,7 +646,7 @@ function bolhas(l, q) {
     var depois = (obs.length ? '<button class="ot ' + lado + '" data-obst="' + esc(m.id) + '">💬 ' + obs.length + ' obs. da gestão ' + (ab ? '▴' : '▾') + '</button>' : '') +
       (obs.length && ab ? '<div class="ob ' + lado + '">' + obs.map(function (o) { return '<div><b>' + esc(o.por || '') + '</b> <span>' + esc(String(o.em || '').slice(0, 10).split('-').reverse().join('/')) + '</span>' + (gestao ? '<button class="ox" data-obsx="' + esc(o.id) + '" title="Excluir">✕</button>' : '') + '<p>' + esc(o.texto || '').replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') +
       (E.obsNova === m.id ? '<div class="ob ' + lado + '"><textarea id="obsT" rows="2" placeholder="Observação para o vendedor"></textarea><div class="row" style="justify-content:flex-end;gap:4px"><button class="btn" data-obscancel>Cancelar</button><button class="btn pri" data-obssalvar="' + esc(m.id) + '">Salvar</button></div></div>' : '');
-    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i' + (m.tipo === 'audio' ? ' class="au"' : '') + '>' + esc(m.tipo === 'audio' ? (lado === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : (TIPOS[m.tipo] || m.tipo)) + '</i>' : '') +
+    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (gestao ? ' data-obsclick="' + esc(m.id) + '" title="Clique para comentar esta mensagem (gestão)"' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i' + (m.tipo === 'audio' ? ' class="au"' : '') + '>' + esc(m.tipo === 'audio' ? (lado === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : (TIPOS[m.tipo] || m.tipo)) + '</i>' : '') +
       '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + (lado === 'eu' ? ' <b class="tk">✓✓</b>' : '') + '</em>' + extra + '</div>' + depois;
   }).join('');
 }
@@ -670,6 +674,7 @@ function ligarObs() {
   var cid = E.dados && E.dados.cliente && E.dados.cliente.id;
   var manterTopo = function () { var hl = raiz.getElementById('histL'), top = hl ? hl.scrollTop : 0; E.convQ = E.convQ || ''; redesenharHist(); var h2 = raiz.getElementById('histL'); if (h2) h2.scrollTop = top; };
   raiz.querySelectorAll('[data-obst]').forEach(function (b) { b.onclick = function () { E.obsAberta[b.dataset.obst] = !E.obsAberta[b.dataset.obst]; manterTopo(); }; });
+  raiz.querySelectorAll('[data-obsclick]').forEach(function (b) { b.onclick = function (ev) { if (ev.target.closest('button') || String(window.getSelection && window.getSelection()) ) return; E.obsNova = E.obsNova === b.dataset.obsclick ? '' : b.dataset.obsclick; manterTopo(); var t = raiz.getElementById('obsT'); if (t) t.focus(); }; });
   raiz.querySelectorAll('[data-obsadd]').forEach(function (b) { b.onclick = function () { E.obsNova = E.obsNova === b.dataset.obsadd ? '' : b.dataset.obsadd; manterTopo(); var t = raiz.getElementById('obsT'); if (t) t.focus(); }; });
   var cc = raiz.querySelector('[data-obscancel]'); if (cc) cc.onclick = function () { E.obsNova = ''; manterTopo(); };
   var sv = raiz.querySelector('[data-obssalvar]');

@@ -57,7 +57,7 @@ NX.atualizarBarra = function () {
   var al = NX.alertas(), todos = al.gestao.concat(al.comercial), ja = vistos(), novos = todos.filter(function (x) { return ja.indexOf(x.id) < 0; });
   var ng = al.gestao.length, nc = al.comercial.length, alto = todos.some(function (x) { return x.nivel === 'alto'; });
   var item = function (x, tipo) { return '<button type="button" class="nb-it ' + tipo + (ja.indexOf(x.id) < 0 ? ' novo' : '') + (x.nivel === 'alto' ? ' alto' : '') + '" data-al="' + esc(x.id) + '"><b>' + esc(x.t) + '</b><span>' + esc(x.s || '') + '</span></button>'; };
-  b.innerHTML = '<div class="nb-in"><a class="nb-marca" href="#/hub">SOMMAR <span>HUB</span></a><div class="nb-dir"><span class="nb-esc" title="Tamanho da letra e dos cards"><button type="button" data-esc="-1" aria-label="Diminuir">A−</button><b>' + Math.round(NX.escala() * 100) + '%</b><button type="button" data-esc="1" aria-label="Aumentar">A+</button></span>' +
+  b.innerHTML = '<div class="nb-in"><a class="nb-marca" href="#/hub">SOMMAR <span>HUB</span></a><div class="nb-dir">' + (NX.verComo() ? '<button type="button" class="nb-vc on" data-vc="sair" title="Você está vendo o sistema como outra pessoa (só leitura)">👁 Vendo como ' + esc(NX.verComo().nome) + ' · <u>Voltar a ser eu</u></button>' : NX.eDiretor() ? '<button type="button" class="nb-vc" data-vc="abrir" title="Ver o sistema como um funcionário vê">👁 Ver como</button>' : '') + '<span class="nb-esc" title="Tamanho da letra e dos cards"><button type="button" data-esc="-1" aria-label="Diminuir">A−</button><b>' + Math.round(NX.escala() * 100) + '%</b><button type="button" data-esc="1" aria-label="Aumentar">A+</button></span>' +
       '<button type="button" class="nb-pill g' + (ng ? '' : ' zero') + '" data-ab="g" title="Atividades e solicitações (gestão)"><i></i>Gestão <b>' + ng + '</b></button>' +
       '<button type="button" class="nb-pill c' + (nc ? '' : ' zero') + '" data-ab="c" title="Alertas do sistema comercial"><i></i>Comercial <b>' + nc + '</b></button>' +
       '<button type="button" class="nb-sino' + (novos.length ? ' toca' : '') + (alto ? ' alto' : '') + '" data-ab="t" title="Alertas">' + SINO + (novos.length ? '<span class="nb-n">' + novos.length + '</span>' : '') + '</button></div></div>' +
@@ -71,8 +71,17 @@ NX.atualizarBarra = function () {
 };
 function clique(e) {
   e.stopPropagation();
+  var vc = e.target.closest('[data-vc]');
+  if (vc) {
+    if (vc.dataset.vc === 'sair') return NX.sairVerComo();
+    var us = (S.users || []).filter(function (x) { return x.ativo !== false && x.id !== S.user.id; });
+    return NX.modal('<div class="modal-h"><div><h2>Ver o sistema como…</h2><p>Você vê exatamente o que a pessoa vê (páginas, clientes, CRM e alertas). É só leitura: nada pode ser alterado nesse modo.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+      '<div class="modal-b"><div class="nb-vc-l">' + (us.length ? us.map(function (x) { return '<button type="button" class="btn" data-vcu="' + esc(x.id) + '"><b>' + esc(x.nome) + '</b><small>' + esc(NX.papelRotulo(x)) + '</small></button>'; }).join('') : '<p class="muted">Nenhum outro usuário ativo.</p>') + '</div></div>',
+      function (m) { m.style.maxWidth = '520px'; NX.$$('[data-vcu]', m).forEach(function (b) { b.onclick = function () { var u = us.filter(function (x) { return x.id === b.dataset.vcu; })[0]; if (u) NX.entrarVerComo(u); }; }); });
+  }
   var es = e.target.closest('[data-esc]'); if (es) { NX.escala(+es.dataset.esc); return NX.atualizarBarra(); }
   var b = e.target.closest('[data-ab],[data-al]'); if (!b) return;
+  if (NX.verComo() && b.dataset.ab === 'lidos') return;
   desbloquearSom();
   if (b.dataset.ab === 'lidos') { var al = NX.alertas(); guardarVistos(vistos().concat(al.gestao.concat(al.comercial).map(function (x) { return x.id; }))); return NX.atualizarBarra(); }
   if (b.dataset.ab) { aberto = !aberto; return NX.atualizarBarra(); }
