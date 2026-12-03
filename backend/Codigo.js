@@ -1896,12 +1896,12 @@ function nxCrmMudar(u, req) {
   if ((req.concluirProxima || req.naoRealizada) && neg.proximoPasso) {
     feita = { titulo: neg.proximoPasso, tipo: neg.proximoTipo || '', em: neg.proximoPassoEm || '' };
     if (req.naoRealizada) { feita.naoRealizada = true; feita.motivo = nxTexto(req.motivo, 300); }
-    neg.proximoPasso = ''; neg.proximoPassoEm = ''; neg.proximoTipo = ''; mud.push('concluiu');
+    neg.proximoPasso = ''; neg.proximoPassoEm = ''; neg.proximoTipo = ''; neg.proximoDesde = ''; mud.push('concluiu');
   }
   if (req.proximoPasso != null) {
     var px = String(req.proximoPasso).slice(0, 300), pxe = String(req.proximoPassoEm || '').slice(0, 10), pxt = String(req.proximoTipo || '').slice(0, 60);
     if (pxe && !/^\d{4}-\d{2}-\d{2}$/.test(pxe)) throw new Error('Data da próxima atividade inválida.');
-    if (px !== (neg.proximoPasso || '') || pxe !== (neg.proximoPassoEm || '') || pxt !== (neg.proximoTipo || '')) { neg.proximoPasso = px; neg.proximoPassoEm = pxe; neg.proximoTipo = pxt; mud.push('proximo'); }
+    if (px !== (neg.proximoPasso || '') || pxe !== (neg.proximoPassoEm || '') || pxt !== (neg.proximoTipo || '')) { if (px !== (neg.proximoPasso || '') || pxt !== (neg.proximoTipo || '')) neg.proximoDesde = px ? agora : ''; neg.proximoPasso = px; neg.proximoPassoEm = pxe; neg.proximoTipo = pxt; mud.push('proximo'); }
   }
   else if (req.proximoPassoEm) {
     /* só muda a data (ex.: "jogar para hoje") mantendo a atividade */
@@ -1959,6 +1959,7 @@ function nxCrmToques(u, req) {
   Object.keys(grupos).forEach(function (k) {
     var g = grupos[k], cli = clientes.filter(function (c) { return nxMesmoTelefone(c.telefone, g.telefone); })[0] || null;
     nxCrmToque(u, cli, g.telefone, { msgs: g.msgs, hashesRecentes: hashes }, toques); n++;
+    if (cli) { var ult = g.msgs.map(function (m) { return String(m.em || ''); }).sort().pop(); try { nxCrmConcluirPorMensagem(u, cli, ult || new Date().toISOString()); } catch (eA) {} }
   });
   return { ok: true, clientes: n };
 }
@@ -2235,14 +2236,24 @@ function nxCrmChaveMsg(m) {
 }
 /* grava mensagens de uma conversa (extensão ou importação). Pula id repetido e, entre origens diferentes, conteúdo repetido. */
 function nxCrmGravarMensagens(u, cli, tel, itens, origem, porAutor) {
-  var ja = {}, chaves = {};
+  var ja = {}, chaves = {}, corr = 0, ultEu = '';
   nxLer('Mensagens').forEach(function (m) {
-    ja[m.id] = true;
+    ja[m.id] = m;
     if ((cli && m.clienteId === cli.id) || nxMesmoTelefone(m.telefone, tel)) chaves[nxCrmChaveMsg(m)] = m.origem || 'extensao';
   });
   var n = 0, rep = 0, diasEu = {}, primEu = '';
   (itens || []).slice(0, 400).forEach(function (m) {
-    var id = String(m.id || '').slice(0, 160); if (!id || ja[id]) { rep++; return; } ja[id] = true;
+    var id = String(m.id || '').slice(0, 160); if (!id) { rep++; return; }
+    if (ja[id]) {
+      /* versões antigas da extensão podiam marcar nossa mensagem como do cliente: a extensão corrige ao salvar de novo */
+      var ex = ja[id], deNovo = m.de === 'eu' ? 'eu' : 'cliente';
+      if (ex !== true && origem === 'extensao' && ex.origem !== 'importacao' && ex.de !== deNovo) {
+        ex.de = deNovo; nxGravar('Mensagens', ex); corr++;
+        if (deNovo === 'eu' && /^\d{4}-\d{2}-\d{2}/.test(ex.em)) { var dc = ex.em.slice(0, 10); if (!diasEu[dc]) diasEu[dc] = ex.autor; if (ex.em > ultEu) ultEu = ex.em; }
+      }
+      rep++; return;
+    }
+    ja[id] = true;
     var o = { id: id, clienteId: cli ? cli.id : '', telefone: tel, em: String(m.em || '').slice(0, 30), de: m.de === 'eu' ? 'eu' : 'cliente',
       texto: String(m.texto || '').slice(0, 4000), autor: String(m.autor || '').slice(0, 80), tipo: String(m.tipo || 'texto').slice(0, 20), origem: origem, salvoPor: u.nome, salvoEm: new Date().toISOString() };
     var k = nxCrmChaveMsg(o);
@@ -2253,6 +2264,7 @@ function nxCrmGravarMensagens(u, cli, tel, itens, origem, porAutor) {
     if (o.de === 'eu' && /^\d{4}-\d{2}-\d{2}/.test(o.em)) {
       var d = o.em.slice(0, 10); if (!diasEu[d]) diasEu[d] = o.autor;
       if (!primEu || o.em < primEu) primEu = o.em;
+      if (o.em > ultEu) ultEu = o.em;
     }
   });
   /* a mensagem nossa mais antiga lida no histórico pode ser a primeira resposta ao lead */
@@ -2270,7 +2282,28 @@ function nxCrmGravarMensagens(u, cli, tel, itens, origem, porAutor) {
       nxGravar('Toques', t); toques.push(t);
     });
   }
-  return { novas: n, repetidas: rep, primeira: primEu };
+  if (cli && ultEu && origem === 'extensao') nxCrmConcluirPorMensagem(u, cli, ultEu);
+  return { novas: n, repetidas: rep, corrigidas: corr, primeira: primEu };
+}
+/* hora local "aaaa-mm-ddThh:mm" (as mensagens já vêm assim; datas ISO com Z são convertidas) */
+function nxCrmHoraLocal(x) {
+  x = String(x || ''); if (!x) return '';
+  if (/Z$|[+-]\d\d:\d\d$/.test(x)) { var d = new Date(x); return isNaN(d) ? '' : Utilities.formatDate(d, 'America/Recife', "yyyy-MM-dd'T'HH:mm"); }
+  return x.slice(0, 16);
+}
+/* mensagem nossa enviada conclui a próxima atividade que não é ligação, se ela é para hoje ou já passou
+   e se a mensagem saiu depois que a atividade foi agendada */
+function nxCrmConcluirPorMensagem(u, cli, emMsg) {
+  if (!cli) return false;
+  var neg = nxCrmNegocioDe(cli.id, null), em = nxCrmHoraLocal(emMsg);
+  if (!neg || !neg.proximoPasso || !em || /liga/i.test(neg.proximoTipo || '')) return false;
+  if (!neg.proximoPassoEm || neg.proximoPassoEm > em.slice(0, 10)) return false;
+  if (neg.proximoDesde && em < nxCrmHoraLocal(neg.proximoDesde)) return false;
+  var feita = { titulo: neg.proximoPasso, tipo: neg.proximoTipo || '', em: neg.proximoPassoEm, auto: 'mensagem', mensagemEm: em };
+  neg.proximoPasso = ''; neg.proximoPassoEm = ''; neg.proximoTipo = ''; neg.proximoDesde = ''; neg.atualizadoEm = new Date().toISOString();
+  nxGravar('Negocios', neg);
+  nxCrmEvento(u, 'atividade', cli, neg, { texto: 'Feita (mensagem enviada às ' + em.slice(11, 16) + ') · ' + (feita.tipo ? feita.tipo + ': ' : '') + feita.titulo, atividade: feita, auto: true, origem: 'extensao' });
+  return true;
 }
 function nxCrmMensagens(u, req) {
   var tel = nxTelNorm(req.telefone); if (nxDig(tel).length < 10) throw new Error('Telefone inválido.');

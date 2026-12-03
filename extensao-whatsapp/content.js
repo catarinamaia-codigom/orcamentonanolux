@@ -348,8 +348,10 @@ function telaCliente(d) {
       '<div class="bt">' + (o.calc && o.status !== 'faturado' ? '<button class="btn pri" data-orced="' + esc(o.id) + '" title="Mexer nos cômodos e valores e salvar uma nova versão">Editar</button>' : '') +
       '<button class="btn" data-orc="' + esc(o.id) + '" title="Abrir no sistema">Abrir</button><button class="btn" data-orcpdf="' + esc(o.id) + '" title="Abre no sistema e baixa o PDF">PDF</button></div></div>';
   }).join('') || '<p class="mut" style="margin:0 0 6px">Nenhum orçamento ainda.</p>') +
-    '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verHist">💬 Salvar / ver conversa</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
-    '</div>' + cardAnexos(d);
+    '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button></div>' +
+    '</div>' + cardAnexos(d) +
+    /* atalhos que não são do orçamento ficam juntos, logo abaixo dos anexos */
+    '<div class="card"><h3>Atalhos</h3><div class="row"><button class="btn" id="verHist">💬 Salvar / ver conversa</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div></div>';
   html += '<div class="card"><h3>Linha do tempo</h3>' + ((d.eventos || []).slice(0, 8).map(function (e) {
     return '<div class="ev"><div class="mut">' + esc(quando(e.em)) + ' · ' + esc(e.por || '') + '</div>' + esc(e.texto || '') + '</div>';
   }).join('') || '<p class="mut" style="margin:0">Nada registrado ainda.</p>') + '</div>';
@@ -552,24 +554,29 @@ function barraAssinatura() { var v = document.getElementById('sommar-assinatura'
 var reenviando = false;
 /* assinatura em uma linha só; a mensagem começa sempre na linha de baixo */
 function prefixo() { return '*' + E.assinatura + ':*'; }
+/* põe a assinatura (linha própria, em negrito) e envia; se o WhatsApp não aceitar a quebra, avisa em vez de mandar torto */
+function assinarEEnviar() {
+  W.prefixar(prefixo(), true).then(function (ok) {
+    if (!ok) { E.aviso = 'Não consegui pôr a assinatura numa linha só. Confira a mensagem e envie de novo (Shift+Enter depois da assinatura).'; render(); return; }
+    setTimeout(function () { reenviando = true; var b = W.botaoEnviar(); if (b) b.click(); reenviando = false; }, 40);
+  });
+}
 function precisaAssinar() {
   if (reenviando || !E.assinaturaLigada || !E.assinatura) return false;
-  var t = W.textoCaixa(); return !!t && t.indexOf(prefixo().trim()) !== 0;
+  var t = W.textoCaixa(); return !!t && (t.indexOf(prefixo().trim()) !== 0 || !W.assinaturaOk(prefixo()));
 }
 document.addEventListener('keydown', function (ev) {
   if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
   var cx = W.caixa(); if (!cx || !cx.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo(), true);
-  setTimeout(function () { reenviando = true; var b = W.botaoEnviar(); if (b) b.click(); reenviando = false; }, 60);
+  assinarEEnviar();
 }, true);
 document.addEventListener('click', function (ev) {
   var b = W.botaoEnviar(); if (!b || !b.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo(), true);
-  setTimeout(function () { reenviando = true; var b2 = W.botaoEnviar(); if (b2) b2.click(); reenviando = false; }, 60);
+  assinarEEnviar();
 }, true);
 
 /* ---------- toques: cada mensagem enviada vai para a fila; a fila sobe a cada 30 s ---------- */
