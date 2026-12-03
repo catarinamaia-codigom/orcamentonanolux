@@ -65,11 +65,24 @@ P.novo = function () {
   state = padrao(); meta = {}; salvarLocal(); NX.ir('proposta');
 };
 function reg(id) { return S.orcs.filter(function (x) { return x.id === id; })[0]; }
-P.novoParaCliente = function (cid) {
+P.novoParaCliente = function (cid, calc) {
   var c = (S.clientes || []).filter(function (x) { return x.id === cid; })[0]; if (!c) return;
   if (state && meta && meta.sujo && !confirm('Há alterações não salvas no orçamento aberto. Começar um novo mesmo assim?')) return;
   state = padrao(); state.cliente = c.nome; state.telefone = c.telefone || ''; state.clienteId = c.id;
   state.local = [c.cidade, c.uf].filter(Boolean).join('/');
+  /* veio da calculadora da extensão: um item por cômodo com o produto, o m² e o valor escolhidos */
+  if (calc && calc.comodos && calc.comodos.length) {
+    var pr = PRESETS()[calc.produto] ? calc.produto : 'nanolux';
+    var semArea = state.itens.filter(function (it) { return !it.contaArea; });
+    state.itens = semArea.concat(calc.comodos.filter(function (x) { return num(x.m2) > 0; }).map(function (x) {
+      var ex = { area: String(x.nome || '').slice(0, 80), qtd: f2(num(x.m2)) };
+      if (num(calc.valorM2) > 0) ex.valor = f2(num(calc.valorM2));
+      return item(pr, ex);
+    }));
+    if (calc.categoria && (S.cfg.categorias || []).some(function (k) { return k.id === calc.categoria; })) state.categoria = calc.categoria;
+    if (num(calc.desconto) > 0) { state.descTipo = calc.descTipo === 'pct' ? 'pct' : 'valor'; state.descValor = f2(num(calc.desconto)); }
+    if (calc.forma) state.simulacao = [{ forma: calc.forma, pct: '100' }];
+  }
   meta = { novoProjeto: true, sujo: true }; salvarLocal(); NX.ir('proposta');
 };
 P.temAlteracoes = function () { return !!(state && meta && meta.sujo && !meta.ro); };

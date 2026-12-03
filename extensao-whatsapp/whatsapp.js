@@ -175,4 +175,60 @@ W.adicionarNota = function (texto) {
     });
   }).catch(function () { return false; });
 };
+/* ---------- histórico: lê as mensagens que estão na tela da conversa aberta ----------
+   Cada mensagem tem um id fixo do WhatsApp (data-id), então ler de novo não duplica. */
+function quandoDe(pp) {
+  var m = /\[(\d{1,2}):(\d{2}),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*([^:]*):?/.exec(pp || '');
+  if (!m) return null;
+  var dd = +m[3], mm = +m[4];
+  /* WhatsApp em inglês escreve mês/dia; se o "mês" passa de 12, inverte */
+  if (mm > 12) { var x = dd; dd = mm; mm = x; }
+  var p2 = function (n) { return ('0' + n).slice(-2); };
+  return { em: m[5] + '-' + p2(mm) + '-' + p2(dd) + 'T' + p2(+m[1]) + ':' + m[2], autor: (m[6] || '').trim() };
+}
+function tipoMidia(el) {
+  if (el.querySelector('[data-icon*="audio"], [data-icon*="ptt"], [data-icon="mic"], audio')) return 'audio';
+  if (el.querySelector('[data-icon*="video"], video, [data-icon="media-play"]')) return 'video';
+  if (el.querySelector('[data-icon*="doc"], [data-icon*="pdf"], [title$=".pdf"], [title*=".pdf"]')) return (el.textContent || '').toLowerCase().indexOf('.pdf') >= 0 ? 'pdf' : 'documento';
+  if (el.querySelector('[data-icon*="sticker"]')) return 'figurinha';
+  if (el.querySelector('img[src^="blob:"], img[src^="data:image"]:not([data-plain-text])')) return 'imagem';
+  return 'texto';
+}
+W.lerMensagens = function () {
+  var main = document.querySelector(SEL.conversa); if (!main) return [];
+  var vistos = {}, out = [], ultimo = '';
+  main.querySelectorAll('[data-id]').forEach(function (el) {
+    var id = el.getAttribute('data-id'), p = partesId(id); if (!p || p.grupo || vistos[id]) return;
+    if (el.parentElement && el.parentElement.closest('[data-id="' + id.replace(/"/g, '') + '"]')) return;
+    vistos[id] = true;
+    var ppEl = el.querySelector('[data-pre-plain-text]'), q = ppEl ? quandoDe(ppEl.getAttribute('data-pre-plain-text')) : null;
+    var texto = W.textoMensagem(el), tipo = tipoMidia(el);
+    if (tipo === 'imagem' && texto) tipo = 'imagem';
+    if (!texto && tipo === 'texto') return; /* avisos do sistema, mensagens apagadas etc. */
+    if (q) ultimo = q.em;
+    out.push({ id: id, de: p.enviada ? 'eu' : 'cliente', numero: p.numero, em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
+  });
+  return out;
+};
+
+/* ---------- mídias e respostas rápidas ---------- */
+W.inserirTexto = function (txt) {
+  var c = W.caixa(); if (!c) return false;
+  c.focus();
+  var sel = window.getSelection();
+  if (!sel.rangeCount || !c.contains(sel.anchorNode)) { var r = document.createRange(); r.selectNodeContents(c); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+  return document.execCommand('insertText', false, txt);
+};
+/* cola um arquivo na caixa de mensagem: o WhatsApp abre a prévia e a pessoa só clica em enviar */
+W.colarArquivo = function (file) {
+  var c = W.caixa(); if (!c || typeof DataTransfer === 'undefined') return false;
+  try {
+    var dt = new DataTransfer(); dt.items.add(file);
+    c.focus();
+    var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    if (!ev.clipboardData) { ev = new Event('paste', { bubbles: true, cancelable: true }); Object.defineProperty(ev, 'clipboardData', { value: dt }); }
+    c.dispatchEvent(ev);
+    return true;
+  } catch (e) { return false; }
+};
 })();
