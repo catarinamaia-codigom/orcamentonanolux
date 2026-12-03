@@ -221,21 +221,51 @@ function tipoMidia(el) {
   if (el.querySelector('img[src^="blob:"], img[src^="data:image"]:not([data-plain-text])')) return 'imagem';
   return 'texto';
 }
+function hashCurto(t) { var h = 0x811c9dc5; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
 W.lerMensagens = function () {
   var main = document.querySelector(SEL.conversa); if (!main) return [];
   var vistos = {}, out = [], ultimo = '';
-  main.querySelectorAll('[data-id]').forEach(function (el) {
-    var id = el.getAttribute('data-id'), p = partesId(id); if (!p || p.grupo || vistos[id]) return;
-    if (el.parentElement && el.parentElement.closest('[data-id="' + id.replace(/"/g, '') + '"]')) return;
-    vistos[id] = true;
-    var ppEl = el.querySelector('[data-pre-plain-text]'), q = ppEl ? quandoDe(ppEl.getAttribute('data-pre-plain-text')) : null;
+  /* cada mensagem: o elemento com data-id; se o WhatsApp não usar data-id, o bloco com data-pre-plain-text */
+  var els = Array.prototype.slice.call(main.querySelectorAll('[data-id]')).filter(function (el) { return el.querySelector('[data-pre-plain-text], .selectable-text, img, [data-icon]'); });
+  var semId = !els.length;
+  if (semId) els = Array.prototype.slice.call(main.querySelectorAll('[data-pre-plain-text]'));
+  els.forEach(function (el) {
+    var id = semId ? '' : el.getAttribute('data-id'), p = id ? partesId(id) : null;
+    if (p && p.grupo) return;
+    if (id && el.parentElement && el.parentElement.closest('[data-id="' + id.replace(/"/g, '') + '"]')) return;
+    var ppEl = el.hasAttribute('data-pre-plain-text') ? el : el.querySelector('[data-pre-plain-text]'), pp = ppEl ? ppEl.getAttribute('data-pre-plain-text') : '';
+    var q = pp ? quandoDe(pp) : null;
     var texto = W.textoMensagem(el), tipo = tipoMidia(el);
-    if (tipo === 'imagem' && texto) tipo = 'imagem';
     if (!texto && tipo === 'texto') return; /* avisos do sistema, mensagens apagadas etc. */
+    /* quem enviou: pelo id; sem id, pela classe da bolha (message-out = nossa) */
+    var enviada = p ? p.enviada : !!(el.closest('.message-out') || (id && /^true_/.test(id)));
+    if (!id) id = 'pp_' + hashCurto(pp + '|' + texto + '|' + tipo);
+    if (vistos[id]) return; vistos[id] = true;
     if (q) ultimo = q.em;
-    out.push({ id: id, de: p.enviada ? 'eu' : 'cliente', numero: p.numero, em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
+    out.push({ id: id, de: enviada ? 'eu' : 'cliente', numero: p ? p.numero : '', em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
   });
   return out;
+};
+/* rola a conversa para cima para o WhatsApp carregar as mensagens antigas; chama cb a cada passo */
+function rolavel() {
+  var main = document.querySelector(SEL.conversa); if (!main) return null;
+  var l = main.querySelectorAll('div');
+  for (var i = 0; i < l.length; i++) { var el = l[i], st = getComputedStyle(el); if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 20) return el; }
+  return null;
+}
+W.carregarAntigas = function (passos, cb) {
+  var sc = rolavel(); if (!sc) { cb(0, true); return Promise.resolve(0); }
+  var n = 0, ultimaAltura = -1, iguais = 0;
+  return (function passo() {
+    if (n >= passos) return Promise.resolve(n);
+    sc.scrollTop = 0; n++;
+    return espera(1300).then(function () {
+      cb(n, false);
+      if (sc.scrollHeight === ultimaAltura) { if (++iguais >= 2) return n; } else iguais = 0;
+      ultimaAltura = sc.scrollHeight;
+      return passo();
+    });
+  })().then(function (k) { sc.scrollTop = sc.scrollHeight; cb(k, true); return k; });
 };
 
 /* ---------- mídias e respostas rápidas ---------- */

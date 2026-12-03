@@ -165,10 +165,33 @@ window.addEventListener('beforeunload', function (e) {
   if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
 });
 NX.sair = function (silencioso) {
+  var mlb = document.getElementById('nxMelhoria'); if (mlb) mlb.parentNode.removeChild(mlb);
   S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; S.atividades = []; S.equipe = []; cascaMontada = false; if (NX.desmontarBarra) NX.desmontarBarra(); if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();
   else setTimeout(NX.telaLogin, 0);
 };
+/* botãozinho de melhorias e dúvidas, no canto direito de todas as páginas: já diz em que página a pessoa está */
+function botaoMelhoria() {
+  if (!S.user || document.getElementById('nxMelhoria')) return;
+  var b = document.createElement('button'); b.id = 'nxMelhoria'; b.type = 'button'; b.className = 'nx-melhoria'; b.title = 'Sugerir melhoria ou tirar dúvida'; b.textContent = '💡';
+  document.body.appendChild(b);
+  b.onclick = function () {
+    var rota = NX.rotaAtual ? NX.rotaAtual() : '', pagina = (document.title || '').replace(/ · Nanolux SOMMAR$/, '') + ' (#/' + rota + ')';
+    NX.modal('<div class="modal-h"><div><h2>Melhoria ou dúvida</h2><p>Página: <b>' + NX.esc(pagina) + '</b></p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+      '<div class="modal-b"><div class="seg" id="mlTipo"><button type="button" data-t="sugestao" class="on">Melhoria</button><button type="button" data-t="duvida">Dúvida</button></div>' +
+      '<label class="f full" style="margin-top:10px">O que você quer?<textarea id="mlT" rows="4" placeholder="Ex.: aqui podia ter um botão para…"></textarea></label><div class="err" id="mlE"></div></div>' +
+      '<div class="modal-f"><button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="mlOk" type="button">Enviar</button></div>',
+      function (m, fechar) {
+        m.style.maxWidth = '480px'; var tipo = 'sugestao'; setTimeout(function () { NX.$('#mlT', m).focus(); }, 50);
+        NX.$$('#mlTipo [data-t]', m).forEach(function (x) { x.onclick = function () { tipo = x.dataset.t; NX.$$('#mlTipo [data-t]', m).forEach(function (y) { y.classList.toggle('on', y === x); }); }; });
+        NX.$('#mlOk', m).onclick = function () {
+          var t = NX.$('#mlT', m).value.trim(), bt = this; if (!t) return;
+          bt.disabled = true;
+          NX.api('crmSugestao', { texto: t, tipo: tipo, onde: 'site: ' + pagina }).then(function () { fechar(); NX.toast('Obrigado! Enviado para a Diretoria.'); }).catch(function (e) { bt.disabled = false; NX.$('#mlE', m).textContent = e.message; });
+        };
+      });
+  };
+}
 NX.upsertCliente = function (c) {
   if (!c) return; S.clientes = S.clientes || [];
   var i = S.clientes.findIndex(function (x) { return x.id === c.id; });
@@ -370,6 +393,7 @@ function navegar() {
     }).catch(function (e) { NX.toast(e.message, true); NX.ir('proposta'); });
     return;
   }
+  botaoMelhoria();
   var view = NX.$('#view'); view.innerHTML = '';
   window.scrollTo(0, 0);
   document.title = def.t + ' · Nanolux SOMMAR';

@@ -7,7 +7,7 @@
 var NX = window.NX, S = NX.S;
 var $ = NX.$, $$ = NX.$$, esc = NX.esc, brl = NX.brl, f2 = NX.f2;
 
-var F = { q: '', resp: '', ver: '' };
+var F = { q: '', resp: '', ver: '', modo: 'kanban', mes: '', dia: '', criadoDe: '', criadoAte: '', atualDe: '', atualAte: '', valorMin: '', valorMax: '', origem: '', semResposta: false };
 var D = { cards: [], config: null, semNegocio: 0, carregado: false };
 var VER = { '': 'Todos', atrasados: 'Atrasados', parados: 'Parados', alerta: 'Conversa pouco personalizada', prioridade: 'Leads ★★★★ ou mais', marcado: 'Onde fui marcado(a)' };
 var WA = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
@@ -25,6 +25,9 @@ function estrelas(n, editavel) {
   return '<span class="crm-stars">' + h + '</span>';
 }
 function touchTxt(t) { t = t || {}; var n = t.touches || 0; return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (t.touchesLigacoes ? ' <span class="muted">(' + t.touchesDias + ' dia' + (t.touchesDias === 1 ? '' : 's') + ' de conversa + ' + t.touchesLigacoes + ' lig.)</span>' : ''); }
+function fmtMin(m) { if (m == null) return '—'; m = Math.round(m); if (m < 60) return m + ' min'; if (m < 1440) return Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'min' : ''); var d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d + 'd' + (h ? ' ' + h + 'h' : ''); }
+NX.fmtMin = fmtMin;
+function hojeISO() { var d = new Date(); return d.getFullYear() + '-' + NX.pad(d.getMonth() + 1) + '-' + NX.pad(d.getDate()); }
 function linkWhats(tel) { var d = NX.digitos(tel); if (d.length === 10 || d.length === 11) d = '55' + d; return d ? 'https://web.whatsapp.com/send?phone=' + d : ''; }
 function equipe() { return S.equipe && S.equipe.length ? S.equipe : (S.users || []).map(function (u) { return { id: u.id, nome: u.nome, papel: u.papel }; }); }
 function carregar() {
@@ -37,12 +40,23 @@ NX.paginas.crm = function (view) {
   var q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('ver') && VER[q.get('ver')] != null) F.ver = q.get('ver');
   view.innerHTML = '<div class="page"><div class="page-head"><div><h1>CRM SOMMAR</h1><div class="sub">Funil por fase, próxima atividade, atrasados e parados. Tudo o que é feito pela extensão do WhatsApp aparece aqui.</div></div>' +
-    '<div class="actions"><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
+    '<div class="actions"><div class="seg" id="crmModo"><button type="button" data-modo="kanban">▦ Kanban</button><button type="button" data-modo="calendario">📅 Calendário</button></div><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
     '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="grid" style="grid-template-columns:2fr ' + (dir ? '1fr ' : '') + '1fr"><label class="f">Buscar<input type="search" id="crmQ" placeholder="Nome ou telefone" value="' + esc(F.q) + '"></label>' +
       (dir ? '<label class="f">Responsável<select id="crmResp"><option value="">Todos</option></select></label>' : '') +
-      '<label class="f">Mostrar<select id="crmVer">' + Object.keys(VER).map(function (k) { return '<option value="' + k + '">' + VER[k] + '</option>'; }).join('') + '</select></label></div><div id="crmAviso"></div></div>' +
+      '<label class="f">Mostrar<select id="crmVer">' + Object.keys(VER).map(function (k) { return '<option value="' + k + '">' + VER[k] + '</option>'; }).join('') + '</select></label></div>' +
+      '<details class="crm-filtros"' + (temFiltros() ? ' open' : '') + '><summary>Mais filtros' + (temFiltros() ? ' <span class="tag alerta">ativos</span>' : '') + '</summary><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:8px">' +
+        '<label class="f">Cadastro de<input type="date" data-filtro="criadoDe" value="' + esc(F.criadoDe) + '"></label><label class="f">Cadastro até<input type="date" data-filtro="criadoAte" value="' + esc(F.criadoAte) + '"></label>' +
+        '<label class="f">Atualizado de<input type="date" data-filtro="atualDe" value="' + esc(F.atualDe) + '"></label><label class="f">Atualizado até<input type="date" data-filtro="atualAte" value="' + esc(F.atualAte) + '"></label>' +
+        '<label class="f">Valor de (R$)<input type="number" min="0" data-filtro="valorMin" value="' + esc(F.valorMin) + '"></label><label class="f">Valor até (R$)<input type="number" min="0" data-filtro="valorMax" value="' + esc(F.valorMax) + '"></label>' +
+        '<label class="f">Origem<select data-filtro="origem"><option value="">Todas</option></select></label>' +
+        '<label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:20px"><input type="checkbox" data-filtro="semResposta"' + (F.semResposta ? ' checked' : '') + ' style="width:auto"> Lead ainda sem resposta</label>' +
+        '<div class="f"><span>&nbsp;</span><button class="btn small ghost" id="crmLimpar" type="button">Limpar filtros</button></div></div></details>' +
+      '<div id="crmAviso"></div></div>' +
     '<div class="tiles" id="crmSum"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
   $('#crmQ').oninput = function () { F.q = this.value; quadro(); };
+  $$('#crmModo [data-modo]').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === F.modo); b.onclick = function () { F.modo = b.dataset.modo; $$('#crmModo [data-modo]').forEach(function (x) { x.classList.toggle('on', x === b); }); quadro(); }; });
+  $$('[data-filtro]').forEach(function (i) { i.onchange = i.oninput = function () { F[i.dataset.filtro] = i.type === 'checkbox' ? i.checked : i.value; quadro(); }; });
+  $('#crmLimpar').onclick = function () { ['criadoDe', 'criadoAte', 'atualDe', 'atualAte', 'valorMin', 'valorMax', 'origem'].forEach(function (k) { F[k] = ''; }); F.semResposta = false; NX.paginas.crm(view); };
   $('#crmVer').value = F.ver;
   $('#crmVer').onchange = function () { F.ver = this.value; quadro(); };
   $('#crmNovo').onclick = function () { novoCliente(); };
@@ -50,11 +64,16 @@ NX.paginas.crm = function (view) {
   $('#crmSum').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
   $('#crmBoard').addEventListener('click', function (e) {
     if (e.target.closest('a[href]')) return;
+    var ac = e.target.closest('[data-acao]');
+    if (ac) { e.stopPropagation(); return acaoRapida(ac.dataset.acao, ac.dataset.id, ac); }
+    var dd = e.target.closest('[data-cdia]'); if (dd) { F.dia = dd.dataset.cdia; return quadro(); }
+    var nav = e.target.closest('[data-cmes]'); if (nav) { F.mes = nav.dataset.cmes; return quadro(); }
     var st = e.target.closest('[data-star]'), card = e.target.closest('[data-cli]');
     if (st && card) { e.stopPropagation(); var c = D.cards.filter(function (x) { return x.cliente.id === card.dataset.cli; })[0], v = +st.dataset.star; return mudarPrioridade(card.dataset.cli, c && c.negocio.prioridade === v ? v - 1 : v); }
     if (card) ficha(card.dataset.cli);
   });
   carregar().then(function () {
+    var og = $('[data-filtro="origem"]'); if (og && D.config) { og.innerHTML = '<option value="">Todas</option>' + (D.config.origens || []).map(function (o) { return '<option' + (o === F.origem ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); }
     if (dir) {
       var nomes = {}; D.cards.forEach(function (c) { if (c.negocio.responsavelId) nomes[c.negocio.responsavelId] = c.negocio.responsavel; });
       $('#crmResp').innerHTML = '<option value="">Todos</option>' + Object.keys(nomes).map(function (id) { return '<option value="' + esc(id) + '">' + esc(nomes[id]) + '</option>'; }).join('');
@@ -65,6 +84,16 @@ NX.paginas.crm = function (view) {
     else if (q.get('ver')) history.replaceState(null, '', '#/crm');
   }).catch(function (e) { $('#crmBoard').innerHTML = '<p class="err" style="padding:18px">' + esc(e.message) + '</p>'; });
 };
+/* ações rápidas no cartão e na lista do dia: atividade feita, jogar para hoje */
+function acaoRapida(acao, cid, btn) {
+  var req = { clienteId: cid, origemTela: 'site' };
+  if (acao === 'hoje') req.proximoPassoEm = hojeISO();
+  else if (acao === 'feita') req.concluirProxima = true;
+  else return;
+  if (btn) btn.disabled = true;
+  NX.api('crmMudar', req).then(function () { NX.toast(acao === 'hoje' ? 'Atividade passada para hoje' : 'Atividade feita. Agende a próxima na ficha.'); return carregar(); }).then(quadro).catch(function (e) { if (btn) btn.disabled = false; NX.toast(e.message, true); });
+}
+function temFiltros() { return !!(F.criadoDe || F.criadoAte || F.atualDe || F.atualAte || F.valorMin || F.valorMax || F.origem || F.semResposta); }
 function mudarPrioridade(cid, v) {
   return NX.api('crmMudar', { clienteId: cid, prioridade: v, origemTela: 'site' }).then(function () { var c = D.cards.filter(function (x) { return x.cliente.id === cid; })[0]; if (c) c.negocio.prioridade = v; quadro(); }).catch(function (e) { NX.toast(e.message, true); });
 }
@@ -79,6 +108,15 @@ function filtrados() {
     if (F.ver === 'parados' && !s.parado) return false;
     if (F.ver === 'prioridade' && (c.negocio.prioridade || 0) < 4) return false;
     if (F.ver === 'marcado' && !c.mencionado) return false;
+    var criado = String(c.cliente.criadoEm || c.negocio.criadoEm || '').slice(0, 10), atual = String(c.negocio.atualizadoEm || '').slice(0, 10), valor = (c.orcamento && +c.orcamento.valorFinal) || 0;
+    if (F.criadoDe && (!criado || criado < F.criadoDe)) return false;
+    if (F.criadoAte && (!criado || criado > F.criadoAte)) return false;
+    if (F.atualDe && (!atual || atual < F.atualDe)) return false;
+    if (F.atualAte && (!atual || atual > F.atualAte)) return false;
+    if (F.valorMin !== '' && F.valorMin != null && valor < +F.valorMin) return false;
+    if (F.valorMax !== '' && F.valorMax != null && F.valorMax !== '' && valor > +F.valorMax) return false;
+    if (F.origem && c.cliente.origem !== F.origem) return false;
+    if (F.semResposta && !(c.resposta && !c.resposta.respondido && !c.resposta.fechado)) return false;
     if (q && !(NX.norm(c.cliente.nome).indexOf(q) >= 0 || (dq.length >= 3 && NX.digitos(c.cliente.telefone).indexOf(dq) >= 0))) return false;
     return true;
   });
@@ -111,6 +149,8 @@ function quadro() {
     if ((b.negocio.prioridade || 0) !== (a.negocio.prioridade || 0)) return (b.negocio.prioridade || 0) - (a.negocio.prioridade || 0);
     return String(sb.ultimoContato || '').localeCompare(String(sa.ultimoContato || ''));
   };
+  $('#crmBoard').classList.toggle('crm-cal-modo', F.modo === 'calendario');
+  if (F.modo === 'calendario') { $('#crmBoard').innerHTML = calendario(lista); return; }
   $('#crmBoard').innerHTML = cfg.fases.map(function (fase) {
     var cs = lista.filter(function (c) { return c.negocio.fase === fase; }).sort(ordem);
     var soma = cs.reduce(function (s, c) { return s + ((c.orcamento && +c.orcamento.valorFinal) || 0); }, 0);
@@ -176,6 +216,8 @@ function cartao(c) {
     (s.parado ? '<span class="tag crm-tag-parado">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : s.diasSemContato + ' dias') + '</span>' : '') +
     (t.poucoPersonalizada ? '<span class="tag alerta">Conversa pouco personalizada</span>' : '') +
     (c.mencionado ? '<span class="tag crm-tag-men">@ você foi marcado(a)</span>' : '') +
+    (c.resposta && !c.resposta.respondido && !c.resposta.fechado ? '<span class="tag crm-tag-atr" title="Desde o cadastro do lead">Sem resposta há ' + fmtMin(c.resposta.minutos) + ' (' + fmtMin(c.resposta.minutosUteis) + ' úteis)</span>' : '') +
+    (s.atrasado ? '<button type="button" class="btn tiny ghost crm-hoje" data-acao="hoje" data-id="' + esc(c.cliente.id) + '">→ Jogar para hoje</button>' : '') +
     '<div class="crm-card-f"><span class="muted">' + (NX.eDiretor() && n.responsavel ? esc(n.responsavel) : '') + '</span>' + (wa ? '<a class="crm-wa" href="' + wa + '" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp">' + WA + '</a>' : '') + '</div></div>';
 }
 
@@ -231,6 +273,8 @@ function ficha(clienteId, aba) {
       '<div class="crm-info">' +
         info('Responsável', dir ? '<select id="fResp" class="crm-inl">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === n.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' : esc(n.responsavel || c.vendedor || '—')) +
         info('Cliente', esc(c.nome) + (c.cidade ? ' · ' + esc(c.cidade) : '')) +
+        info('1ª resposta', !r.resposta ? '—' : r.resposta.respondido ? (r.resposta.antesDoCadastro ? 'antes do cadastro' : fmtMin(r.resposta.minutos) + ' <span class="muted">(' + fmtMin(r.resposta.minutosUteis) + ' em horário comercial) · ' + (r.resposta.via === 'ligacao' ? 'ligação' : 'mensagem') + (r.resposta.por ? ' · ' + esc(r.resposta.por) : '') + '</span>') :
+          r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
         info('Último contato', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
         info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
@@ -301,6 +345,10 @@ function ficha(clienteId, aba) {
       '<h3>Registrar ligação</h3><div class="grid"><label class="f">Resultado<select id="lgR">' + RES_LIG.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></label><label class="f">Minutos<input type="number" id="lgM" min="0" max="600" placeholder="opcional"></label>' +
       '<label class="f full">Anotação<input type="text" id="lgT" placeholder="O que foi falado"></label></div><div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="lgOk" type="button">Registrar ligação</button></div>' +
       '</div><div>' +
+      (cfg.mostrarPassos && ((cfg.passos || {})[n.fase] || []).length ? '<h3>Passos de ' + esc(n.fase) + '</h3><div class="crm-check">' + cfg.passos[n.fase].map(function (p) {
+        var f = ((n.passos || {})[n.fase] || {})[p];
+        return '<label class="crm-ck' + (f ? ' feito' : '') + '"><input type="checkbox" data-passo="' + esc(p) + '"' + (f ? ' checked' : '') + '><span>' + esc(p) + (f ? '<small>' + esc(f.por || '') + ' · ' + dataCurta(f.em) + '</small>' : '') + '</span></label>';
+      }).join('') + '</div>' : '') +
       '<h3>Atividades feitas</h3>' + ((r.atividades || []).length ? '<div class="crm-tl">' + r.atividades.map(evento).join('') + '</div>' : '<p class="muted">Nenhuma ainda.</p>') +
       '</div></div>';
   }
@@ -526,4 +574,86 @@ function bolhas(l, q) {
   }).join('');
 }
 NX.crmBolhas = bolhas;
+/* ================= calendário: atividades por dia + lista do dia ao lado ================= */
+var DSEM = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+function calendario(lista) {
+  var hoje = hojeISO();
+  if (!F.mes) F.mes = hoje.slice(0, 7);
+  if (!F.dia) F.dia = hoje;
+  var y = +F.mes.slice(0, 4), mo = +F.mes.slice(5, 7), ini = new Date(y, mo - 1, 1), dow = (ini.getDay() + 6) % 7, nd = new Date(y, mo, 0).getDate();
+  var porDia = {};
+  lista.forEach(function (c) { var d = c.negocio.proximoPassoEm; if (d && (D.config.fasesFechadas || []).indexOf(c.negocio.fase) < 0) (porDia[d] = porDia[d] || []).push(c); });
+  var atrasados = lista.filter(function (c) { return c.situacao && c.situacao.atrasado; });
+  var mesAnt = new Date(y, mo - 2, 1), mesProx = new Date(y, mo, 1), fmtMes = function (d) { return d.getFullYear() + '-' + NX.pad(d.getMonth() + 1); };
+  var nomeMes = ini.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  var cel = '';
+  for (var i = 0; i < dow; i++) cel += '<div class="crm-cd vazio"></div>';
+  for (var d = 1; d <= nd; d++) {
+    var iso = F.mes + '-' + NX.pad(d), cs = porDia[iso] || [], at = iso < hoje;
+    cel += '<button type="button" class="crm-cd' + (iso === hoje ? ' hoje' : '') + (iso === F.dia ? ' sel' : '') + '" data-cdia="' + iso + '"><span class="n">' + d + '</span>' +
+      cs.slice(0, 3).map(function (c) { return '<span class="crm-cchip' + (at ? ' atr' : '') + '">' + esc((c.negocio.proximoTipo ? c.negocio.proximoTipo.split(' ')[0] + ' · ' : '') + c.cliente.nome) + '</span>'; }).join('') +
+      (cs.length > 3 ? '<span class="crm-cmais">+' + (cs.length - 3) + '</span>' : '') + '</button>';
+  }
+  var doDia = (porDia[F.dia] || []).slice(), comAtr = F.dia === hoje ? atrasados.filter(function (c) { return doDia.indexOf(c) < 0; }) : [];
+  var ord = function (a, b) { return (b.negocio.prioridade || 0) - (a.negocio.prioridade || 0) || String(a.cliente.nome).localeCompare(String(b.cliente.nome)); };
+  doDia.sort(ord); comAtr.sort(ord);
+  var item = function (c, k) {
+    var n = c.negocio, wa = linkWhats(c.cliente.telefone), tel = NX.digitos(c.cliente.telefone);
+    return '<div class="crm-li' + (c.situacao && c.situacao.atrasado ? ' atr' : '') + '" data-cli="' + esc(c.cliente.id) + '"><span class="crm-li-n">' + (k + 1) + '</span><div class="crm-li-t"><b>' + esc(c.cliente.nome) + '</b> ' + estrelas(n.prioridade, false) +
+      '<div class="muted">' + esc((n.proximoTipo && n.proximoTipo !== n.proximoPasso ? n.proximoTipo + ' · ' : '') + (n.proximoPasso || 'sem título')) + (c.situacao && c.situacao.atrasado ? ' · <span class="crm-red">atrasada (' + dataCurta(n.proximoPassoEm) + ')</span>' : '') + '</div>' +
+      '<div class="muted">' + esc(c.cliente.telefone || '') + ' · ' + esc(n.fase || '') + '</div></div>' +
+      '<div class="crm-li-b">' + (wa ? '<a class="btn tiny crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener" title="Abrir no WhatsApp">' + WA + '</a>' : '') + (tel ? '<a class="btn tiny ghost" href="tel:+' + (tel.length <= 11 ? '55' + tel : tel) + '" title="Ligar">📞</a>' : '') +
+      '<button type="button" class="btn tiny ghost" data-acao="feita" data-id="' + esc(c.cliente.id) + '" title="Marcar a atividade como feita">✓</button>' +
+      (n.proximoPassoEm !== hoje ? '<button type="button" class="btn tiny ghost" data-acao="hoje" data-id="' + esc(c.cliente.id) + '" title="Jogar para hoje">→ Hoje</button>' : '') + '</div></div>';
+  };
+  var todos = doDia.concat(comAtr);
+  return '<div class="crm-cal"><div class="crm-cal-g"><div class="crm-cal-h"><button type="button" class="btn small ghost" data-cmes="' + fmtMes(mesAnt) + '">‹</button><b>' + esc(nomeMes) + '</b><button type="button" class="btn small ghost" data-cmes="' + fmtMes(mesProx) + '">›</button><button type="button" class="btn small ghost" data-cmes="' + hoje.slice(0, 7) + '" data-cdia="' + hoje + '">Hoje</button></div>' +
+    '<div class="crm-cal-s">' + DSEM.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="crm-cal-d">' + cel + '</div></div>' +
+    '<aside class="crm-cal-l"><h3>' + (F.dia === hoje ? 'Hoje' : NX.dataBR(F.dia)) + ' · ' + todos.length + ' atividade(s)</h3>' + (comAtr.length ? '<p class="muted" style="margin:0 0 6px;font-size:12px">Inclui ' + comAtr.length + ' atrasada(s).</p>' : '') +
+    (todos.length ? todos.map(item).join('') : '<p class="muted">Nada agendado neste dia.</p>') + '</aside></div>';
+}
+/* ================= Diretoria → CRM: status e passos de cada fase ================= */
+var DIAS_NOME = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+NX.crmEditor = function (el) {
+  if (!el || !NX.eDiretor()) return;
+  NX.api('crmCfgEditar', {}).then(function (r) { desenharEd(el, r); }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+};
+function desenharEd(el, r) {
+  var h = r.horario || { inicio: '08:00', fim: '18:00', dias: [1, 2, 3, 4, 5] };
+  el.innerHTML = '<p class="muted" style="margin-top:0">Uma linha por item. O status aparece na escolha "Status do lead"; os passos formam o checklist da fase (ligue abaixo para mostrar na ficha e na extensão).</p>' +
+    '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
+      '<label class="f">Horário comercial: início<input type="time" id="edHi" value="' + esc(h.inicio) + '"></label><label class="f">Fim<input type="time" id="edHf" value="' + esc(h.fim) + '"></label>' +
+      '<label class="f">Cliente parado após (dias)<input type="number" min="1" max="90" id="edPar" value="' + esc(r.diasParado) + '"></label></div>' +
+    '<div class="inline" style="gap:10px;flex-wrap:wrap;margin:6px 0 10px"><span class="muted">Dias úteis:</span>' + DIAS_NOME.map(function (d, i) { return '<label class="chk"><input type="checkbox" data-eddia="' + i + '"' + ((h.dias || []).indexOf(i) >= 0 ? ' checked' : '') + '> ' + d + '</label>'; }).join('') + '</div>' +
+    '<label class="f">Tipos de próxima atividade (um por linha)<textarea id="edTipos" rows="3">' + esc((r.tiposAtividade || []).join('\n')) + '</textarea></label>' +
+    '<label class="chk" style="margin:10px 0"><input type="checkbox" id="edMostrar"' + (r.mostrarPassos ? ' checked' : '') + '> Mostrar o checklist de passos na ficha do CRM e na extensão</label>' +
+    '<div class="crm-ed">' + r.fases.map(function (f) {
+      return '<div class="crm-ed-f"><h4>' + esc(f) + '</h4><label class="f">Status do lead<textarea rows="4" data-edst="' + esc(f) + '">' + esc(((r.status || {})[f] || []).join('\n')) + '</textarea></label>' +
+        '<label class="f">Passos (checklist)<textarea rows="4" data-edps="' + esc(f) + '">' + esc(((r.passos || {})[f] || []).join('\n')) + '</textarea></label></div>';
+    }).join('') + '</div>' +
+    '<div class="inline" style="justify-content:flex-end;margin-top:10px"><span class="muted" id="edMsg"></span><button class="btn primary small" id="edSalvar" type="button">Salvar CRM</button></div>';
+  var linhas = function (t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); };
+  $('#edSalvar', el).onclick = function () {
+    var b = this, cfg = { status: {}, passos: {}, mostrarPassos: $('#edMostrar', el).checked, tiposAtividade: linhas($('#edTipos', el).value), diasParado: $('#edPar', el).value,
+      horario: { inicio: $('#edHi', el).value, fim: $('#edHf', el).value, dias: $$('[data-eddia]', el).filter(function (c) { return c.checked; }).map(function (c) { return +c.dataset.eddia; }) } };
+    $$('[data-edst]', el).forEach(function (t) { cfg.status[t.dataset.edst] = linhas(t.value); });
+    $$('[data-edps]', el).forEach(function (t) { cfg.passos[t.dataset.edps] = linhas(t.value); });
+    b.disabled = true;
+    NX.api('crmSalvarCfg', { cfg: cfg }).then(function (r2) { NX.toast('CRM salvo'); D.carregado = false; desenharEd(el, r2); }).catch(function (e) { b.disabled = false; $('#edMsg', el).textContent = e.message; });
+  };
+}
+/* sugestões de melhoria e dúvidas (do botão 💡 do site e da extensão) */
+NX.sugestoesDir = function (el, cont) {
+  if (!el) return;
+  var desenhar = function (r) {
+    var l = r.sugestoes || [], novas = l.filter(function (x) { return x.status === 'nova'; }).length;
+    if (cont) cont.textContent = novas ? novas + ' nova(s)' : '';
+    el.innerHTML = l.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Quando</th><th>Quem</th><th>Onde</th><th>Sugestão ou dúvida</th><th>Situação</th></tr></thead><tbody>' + l.map(function (x) {
+      return '<tr><td class="nowrap">' + esc(NX.dataBR(String(x.em).slice(0, 10))) + '</td><td>' + esc(x.por) + '</td><td>' + esc(x.onde || '') + '</td><td style="white-space:pre-wrap">' + (x.tipo === 'duvida' ? '<span class="tag alerta">dúvida</span> ' : '') + esc(x.texto) + '</td>' +
+        '<td class="nowrap"><select data-sgst="' + esc(x.id) + '">' + [['nova', 'Nova'], ['vista', 'Vista'], ['feita', 'Feita']].map(function (o) { return '<option value="' + o[0] + '"' + (x.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhuma sugestão ainda.</p>';
+    $$('[data-sgst]', el).forEach(function (s) { s.onchange = function () { NX.api('crmSugestoes', { id: s.dataset.sgst, status: s.value }).then(desenhar).catch(function (e) { NX.toast(e.message, true); }); }; });
+  };
+  NX.api('crmSugestoes', {}).then(desenhar).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+};
 })();
