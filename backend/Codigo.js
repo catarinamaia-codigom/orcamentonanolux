@@ -523,7 +523,9 @@ var NX_ABAS = {
   Mensagens: ['id', 'clienteId', 'telefone', 'em', 'de', 'texto', 'json'],
   Midias: ['id', 'escopo', 'donoId', 'tipo', 'titulo', 'atualizadoEm', 'json'],
   Sugestoes: ['id', 'em', 'por', 'status', 'texto', 'json'],
-  Condominios: ['id', 'nome', 'endereco', 'cidade', 'atualizadoEm', 'json']
+  Condominios: ['id', 'nome', 'endereco', 'cidade', 'atualizadoEm', 'json'],
+  Sessoes: ['id', 'usuarioId', 'dia', 'inicio', 'fim', 'json'],
+  Ausencias: ['id', 'usuarioId', 'dia', 'em', 'json']
 };
 
 function doGet() {
@@ -549,6 +551,11 @@ function nxRotear(req) {
   if (a === 'primeiroAcesso') return nxPrimeiroAcesso(req);
   if (a === 'login') return nxLogin(req);
   var u = nxAutenticar(req.token);
+  if (a === 'sessaoPulso') return nxComTrava(function () { return nxSessaoPulso(u, req); });
+  if (a === 'sessaoReconectar') return nxComTrava(function () { return nxSessaoReconectar(u, req); });
+  if (a === 'sessaoEncerrar') return nxComTrava(function () { return nxSessaoEncerrar(u, req); });
+  if (a === 'sessaoResposta') return nxComTrava(function () { return nxSessaoResposta(u, req); });
+  if (!req.verComo) nxSessaoPortao(u);
   if (req.verComo) {
     if (u.papel !== 'diretor') throw new Error('Só a Diretoria pode ver o sistema como outra pessoa.');
     var alvo = nxLer('Usuarios').filter(function (x) { return x.id === req.verComo && x.ativo; })[0];
@@ -686,7 +693,7 @@ function nxHashPin(id, pin) {
   return nxB64(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, nxSegredo() + '|' + id + '|' + String(pin)));
 }
 function nxToken(u) {
-  var corpo = nxB64(JSON.stringify({ u: u.id, e: Date.now() + 30 * 24 * 3600 * 1000 }));
+  var corpo = nxB64(JSON.stringify({ u: u.id, e: Date.now() + 30 * 24 * 3600 * 1000, d: nxCrmDia() }));
   return corpo + '.' + nxB64(Utilities.computeHmacSha256Signature(corpo, nxSegredo()));
 }
 function nxAutenticar(token) {
@@ -696,6 +703,8 @@ function nxAutenticar(token) {
   if (dados.e < Date.now()) throw new Error('SESSAO: sua sessão expirou, faça login novamente.');
   var u = nxLer('Usuarios').filter(function (x) { return x.id === dados.u; })[0];
   if (!u || !u.ativo) throw new Error('SESSAO: usuário inativo.');
+  /* vendedor: o primeiro acesso de cada dia pede a senha (o token só vale no dia em que foi criado) */
+  if (nxMonitorado(u) && dados.d !== nxCrmDia()) throw new Error('SESSAO: bom dia! Digite sua senha para iniciar a sessão de hoje.');
   return u;
 }
 function nxDecodificar(s) {
@@ -744,7 +753,9 @@ function nxLogin(req) {
     throw new Error('Login ou senha incorretos.');
   }
   cache.remove(chave);
-  return { ok: true, token: nxToken(u), usuario: nxPublico(u) };
+  var r = { ok: true, token: nxToken(u), usuario: nxPublico(u) };
+  if (nxMonitorado(u)) r.sessao = nxComTrava(function () { var x = nxSessaoIniciar(u, req.origem, 'login'), o = nxSessaoResumo(u, x.ses); o.nova = x.nova; return o; });
+  return r;
 }
 
 function nxCompacto(s) { return nxNormNome(s).replace(/[^a-z0-9]/g, ''); }
@@ -2207,11 +2218,15 @@ function nxCrmMetas(u, req) {
   var m = nxCrmMetasCfg(), p = nxCrmPeriodos(), per = req && req.periodo, ini = per === 'semana' ? p.semana : per === 'mes' ? p.mes : per === 'custom' && /^\d{4}-\d{2}-\d{2}$/.test(req.inicio || '') ? req.inicio : p.hoje;
   var toques = nxLer('Toques'), evs = nxLer('CrmEventos'), fats = nxLer('Faturamentos');
   var negsR = nxLer('Negocios'), clisR = {}, cfgR = nxCrmCfg(); nxLer('Clientes').forEach(function (c) { clisR[c.id] = c; });
-  var dias = Math.max(1, nxCrmDiasUteis(ini, p.hoje));
+  var dias = Math.max(1, nxCrmDiasUteis(ini, p.hoje)), sessoes = nxLer('Sessoes');
   var pessoas = nxLer('Usuarios').filter(function (x) { return x.ativo; }).map(function (x) {
-    return { id: x.id, nome: x.nome, papel: x.papel, meta: nxCrmMetaDe(m, x.id), numeros: nxCrmNumeros(x.id, ini, toques, evs, fats), resposta: nxCrmRespostasDe(x.id, ini, negsR, clisR, cfgR) };
+    var num = nxCrmNumeros(x.id, ini, toques, evs, fats);
+    return { id: x.id, nome: x.nome, papel: x.papel, meta: nxCrmMetaDe(m, x.id), numeros: num, resposta: nxCrmRespostasDe(x.id, ini, negsR, clisR, cfgR), monitorado: nxMonitorado(x), horas: nxBancoHoras(x.id, ini, sessoes, num) };
   });
-  return { ok: true, metas: m, periodo: per || 'hoje', inicio: ini, hoje: p.hoje, diasUteis: dias, pessoas: pessoas, podeEditar: u.papel === 'diretor' };
+  var dir = u.papel === 'diretor';
+  var ausencias = nxLer('Ausencias').filter(function (a) { return a.dia >= ini && (dir || a.usuarioId === u.id); }).map(function (a) { return { id: a.id, usuario: a.usuario, usuarioId: a.usuarioId, dia: a.dia, em: a.em, desde: a.desde, minutos: a.minutos, resposta: a.resposta || null }; });
+  ausencias.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
+  return { ok: true, metas: m, periodo: per || 'hoje', inicio: ini, hoje: p.hoje, diasUteis: dias, pessoas: pessoas, ausencias: ausencias, regraSessao: NX_SES, podeEditar: dir };
 }
 function nxCrmSalvarMetas(u, req) {
   var v = req.metas || {}, m = nxCrmMetasCfg(), num = function (x, padrao) { var n = +x; return isFinite(n) && n >= 0 ? n : padrao; };
@@ -3090,4 +3105,137 @@ function nxCrmSalvarCfg(u, req) {
   linha.valor = out; linha.atualizadoEm = new Date().toISOString(); linha.por = u.nome;
   nxGravar('Config', linha);
   return nxCrmCfgEditar(u);
+}
+
+
+/* ---------- sessões de trabalho (vendedores): tempo ativo, pausas por inatividade e alerta de 2 h sem atividade ----------
+   Sessão = período contínuo com atividade no HUB ou na extensão. Mais de 30 min sem atividade fecha a sessão
+   (o fim é a última atividade) e pede a senha de novo. As horas ficam na aba Sessoes (banco de horas);
+   os alertas de 2 h sem atividade registrada, com a resposta da pessoa, na aba Ausencias. */
+var NX_SES = { inativoMin: 30, ociosoMin: 120, janelas: [[9, 12], [14, 18]] };
+function nxMonitorado(u) { return !!u && u.papel === 'vendedor'; }
+function nxSesMs(x) { var t = new Date(x || 0).getTime(); return isNaN(t) ? 0 : t; }
+/* fecha as sessões abertas paradas há mais de 30 min (ou de outro dia) e devolve a que segue aberta */
+function nxSessaoAberta(u) {
+  var agora = Date.now(), hoje = nxCrmDia(), aberta = null;
+  nxLer('Sessoes').forEach(function (x) {
+    if (x.usuarioId !== u.id || x.fim) return;
+    var ult = nxSesMs(x.ult || x.inicio);
+    if (agora - ult > NX_SES.inativoMin * 60000 || nxCrmDia(new Date(ult)) !== hoje) {
+      x.fim = x.ult || x.inicio; x.motivo = nxCrmDia(new Date(ult)) !== hoje ? 'fim do dia' : 'inatividade';
+      x.minutos = Math.max(0, Math.round((ult - nxSesMs(x.inicio)) / 60000));
+      nxGravar('Sessoes', x);
+    } else if (!aberta) aberta = x;
+  });
+  return aberta;
+}
+function nxSessaoUltimaAtividade(u) {
+  var ult = ''; nxLer('Sessoes').forEach(function (x) { if (x.usuarioId === u.id && String(x.ult || x.inicio) > ult) ult = String(x.ult || x.inicio); });
+  return ult;
+}
+function nxSessaoIniciar(u, origem, motivo) {
+  var ses = nxSessaoAberta(u);
+  if (ses) return { nova: false, ses: ses };
+  var agora = new Date().toISOString(), antes = nxSessaoUltimaAtividade(u);
+  ses = { id: Utilities.getUuid(), usuarioId: u.id, usuario: u.nome, dia: nxCrmDia(), inicio: agora, ult: agora, origem: origem === 'extensao' ? 'extensao' : 'site', motivoInicio: motivo || 'login', origens: {}, minutos: 0,
+          pausaMin: antes && nxCrmDia(new Date(antes)) === nxCrmDia() ? Math.round((Date.now() - nxSesMs(antes)) / 60000) : null };
+  ses.origens[ses.origem] = agora;
+  nxGravar('Sessoes', ses);
+  return { nova: true, ses: ses };
+}
+/* sessão atual e totais do dia */
+function nxSessaoResumo(u, ses) {
+  var hoje = nxCrmDia(), l = nxLer('Sessoes').filter(function (x) { return x.usuarioId === u.id && x.dia === hoje; }), min = 0;
+  l.forEach(function (x) { min += x.fim ? (+x.minutos || 0) : Math.round((nxSesMs(x.ult) - nxSesMs(x.inicio)) / 60000); });
+  return { ok: true, monitorado: true, pausada: !ses, atual: ses ? { inicio: ses.inicio, ult: ses.ult } : null, sessoesHoje: l.length, minutosHoje: min, inativoMin: NX_SES.inativoMin, agora: new Date().toISOString() };
+}
+/* sem sessão aberta: pede a senha (o cliente mostra o aviso de reconexão) */
+function nxSessaoPortao(u) {
+  if (!nxMonitorado(u)) return;
+  var agora = Date.now(), hoje = nxCrmDia(), ok = nxLer('Sessoes').some(function (x) { return x.usuarioId === u.id && !x.fim && agora - nxSesMs(x.ult || x.inicio) <= NX_SES.inativoMin * 60000 && nxCrmDia(new Date(nxSesMs(x.ult || x.inicio))) === hoje; });
+  if (ok) return;
+  nxComTrava(function () { nxSessaoAberta(u); });
+  var ult = nxSessaoUltimaAtividade(u);
+  throw new Error('PAUSA: ' + (ult ? Math.round((agora - nxSesMs(ult)) / 60000) : NX_SES.inativoMin));
+}
+/* pulso dos clientes (a cada 2 min): ativo = houve clique, digitação ou rolagem desde o último pulso */
+function nxSessaoPulso(u, req) {
+  if (!nxMonitorado(u)) return { ok: true, monitorado: false };
+  var ses = nxSessaoAberta(u);
+  if (!ses) { var ult = nxSessaoUltimaAtividade(u), r0 = nxSessaoResumo(u, null); r0.inativoMin = ult ? Math.round((Date.now() - nxSesMs(ult)) / 60000) : NX_SES.inativoMin; return r0; }
+  if (req.ativo) {
+    var agora = new Date().toISOString(), o = req.origem === 'extensao' ? 'extensao' : 'site';
+    ses.ult = agora; ses.origens = ses.origens || {}; ses.origens[o] = agora; ses.minutos = Math.round((nxSesMs(agora) - nxSesMs(ses.inicio)) / 60000);
+    nxGravar('Sessoes', ses);
+  }
+  var r = nxSessaoResumo(u, ses);
+  try { r.pergunta = nxSessaoOcioso(u); } catch (e) {}
+  return r;
+}
+function nxSessaoReconectar(u, req) {
+  var cache = CacheService.getScriptCache(), chave = 'tses_' + u.id, tent = +(cache.get(chave) || 0);
+  if (tent >= 5) throw new Error('Muitas tentativas. Aguarde 10 minutos.');
+  var eu = nxUsuario(u.id);
+  if (!eu || eu.pinHash !== nxHashPin(eu.id, req.senha)) { cache.put(chave, String(tent + 1), 600); throw new Error('Senha incorreta.'); }
+  cache.remove(chave);
+  if (!nxMonitorado(u)) return { ok: true, monitorado: false };
+  var x = nxSessaoIniciar(u, req.origem, 'reconexao'), r = nxSessaoResumo(u, x.ses); r.nova = x.nova;
+  return r;
+}
+function nxSessaoEncerrar(u) {
+  if (!nxMonitorado(u)) return { ok: true };
+  var ses = nxSessaoAberta(u);
+  if (ses) { var agora = new Date().toISOString(); ses.ult = agora; ses.fim = agora; ses.motivo = 'saiu'; ses.minutos = Math.round((nxSesMs(agora) - nxSesMs(ses.inicio)) / 60000); nxGravar('Sessoes', ses); }
+  return { ok: true };
+}
+/* última atividade registrada no trabalho: mensagem enviada/ligação (Toques), evento no CRM, orçamento */
+function nxTrabalhoUltimo(u) {
+  var ult = '';
+  var ver = function (x) { x = String(x || ''); if (x > ult) ult = x; };
+  nxLer('Toques').forEach(function (t) { if (t.usuarioId === u.id && (t.mensagens > 0 || t.ligacoes > 0 || t.atualizacoes > 0)) ver(t.atualizadoEm); });
+  nxLer('CrmEventos').forEach(function (e) { if (e.porId === u.id && e.origem !== 'asana' && e.origem !== 'importacao') ver(e.em); });
+  nxLer('Orcamentos').forEach(function (o) { if (o.vendedorId === u.id && !o.excluido) ver(o.atualizadoEm || o.criadoEm); });
+  return ult;
+}
+/* minutos dentro do horário (09h–12h e 14h–18h, segunda a sexta, hora de Recife) entre dois instantes */
+function nxMinutosNoHorario(ini, fim) {
+  var n = 0, off = 3 * 3600000;
+  for (var t = Math.ceil(ini / 60000) * 60000; t < fim; t += 60000) {
+    var l = new Date(t - off), h = l.getUTCHours(), w = l.getUTCDay();
+    if (!w || w === 6) continue;
+    if (NX_SES.janelas.some(function (j) { return h >= j[0] && h < j[1]; })) n++;
+  }
+  return n;
+}
+/* 2 h (no horário) sem atividade registrada: abre um alerta e pergunta à pessoa (uma vez a cada 10 min no máximo) */
+function nxSessaoOcioso(u) {
+  var c = CacheService.getScriptCache(), k = 'ocio_' + u.id; if (c.get(k)) return null; c.put(k, '1', 600);
+  var agora = Date.now(), hoje = nxCrmDia(), ini0 = nxSesMs(hoje + 'T00:00:00-03:00'), ult = nxTrabalhoUltimo(u), desde = Math.max(nxSesMs(ult), ini0);
+  var aus = nxLer('Ausencias').filter(function (x) { return x.usuarioId === u.id && x.dia === hoje; });
+  var aberto = aus.filter(function (x) { return !x.resposta; })[0];
+  if (aberto) return { id: aberto.id, desde: aberto.desde, minutos: aberto.minutos };
+  var min = nxMinutosNoHorario(desde, agora);
+  if (min < NX_SES.ociosoMin) return null;
+  var desdeIso = new Date(desde).toISOString();
+  if (aus.some(function (x) { return x.desde === desdeIso; })) return null;
+  var a = { id: Utilities.getUuid(), usuarioId: u.id, usuario: u.nome, dia: hoje, em: new Date().toISOString(), desde: desdeIso, ultimaAtividade: ult || '', minutos: min };
+  nxGravar('Ausencias', a);
+  return { id: a.id, desde: a.desde, minutos: min };
+}
+function nxSessaoResposta(u, req) {
+  var a = nxLer('Ausencias').filter(function (x) { return x.id === req.id && x.usuarioId === u.id; })[0];
+  if (!a) throw new Error('Alerta não encontrado.');
+  var tipo = ['folga', 'dificuldade', 'outra'].indexOf(req.tipo) >= 0 ? req.tipo : 'outra', txt = nxTexto(req.texto, 1000);
+  if (tipo !== 'folga' && !txt) throw new Error('Conta pra gente em poucas palavras.');
+  a.resposta = { tipo: tipo, texto: txt, em: new Date().toISOString() };
+  nxGravar('Ausencias', a);
+  CacheService.getScriptCache().remove('ocio_' + u.id);
+  return { ok: true };
+}
+/* banco de horas de uma pessoa desde ini (inclusive) até fim */
+function nxBancoHoras(uid, ini, sessoes, numeros) {
+  var l = sessoes.filter(function (x) { return x.usuarioId === uid && x.dia >= ini; }), min = 0, dias = {}, pausas = 0;
+  l.forEach(function (x) { min += x.fim ? (+x.minutos || 0) : Math.round((nxSesMs(x.ult) - nxSesMs(x.inicio)) / 60000); dias[x.dia] = true; if (x.motivo === 'inatividade') pausas++; });
+  var at = numeros ? (numeros.atividades || 0) + (numeros.ligacoes || 0) : 0;
+  return { sessoes: l.length, minutos: min, dias: Object.keys(dias).length, pausas: pausas, mediaSessaoMin: l.length ? Math.round(min / l.length) : null, minPorAtividade: at ? Math.round(min / at * 10) / 10 : null, atividades: at };
 }

@@ -17,7 +17,12 @@ function api(acao, dados) {
   return new Promise(function (ok, erro) {
     chrome.runtime.sendMessage({ tipo: 'api', acao: acao, dados: dados || {} }, function (res) {
       if (chrome.runtime.lastError) return erro(new Error(chrome.runtime.lastError.message));
-      if (!res || !res.ok) { var m = (res && res.erro) || 'Erro'; if (/^SESSAO/.test(m)) { E.usuario = null; render(); } return erro(new Error(m.replace(/^SESSAO:\s*/, ''))); }
+      if (!res || !res.ok) {
+        var m = (res && res.erro) || 'Erro';
+        if (/^SESSAO/.test(m)) { E.usuario = null; E.ses = null; E.sesPop = null; if (/senha para iniciar/.test(m)) E.aviso = m.replace(/^SESSAO:\s*/, ''); render(); }
+        if (/^PAUSA/.test(m)) { if (E.ses) E.ses.pausada = true; if (!E.sesPop || E.sesPop.tipo !== 'pausa') { E.sesPop = { tipo: 'pausa', min: parseInt(m.replace(/\D+/g, ''), 10) || 30 }; render(); } return erro(new Error('Sessão pausada por inatividade. Digite sua senha para continuar.')); }
+        return erro(new Error(m.replace(/^SESSAO:\s*/, '')));
+      }
       ok(res.r);
     });
   });
@@ -110,6 +115,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.estr{display:flex;flex:none}.st{all:unset;cursor:pointer;font-size:18px;color:#cfd8dc;padding:0 1px}.st.on{color:#f5a623}' +
   '.funil{display:flex;gap:3px;margin:2px 0 8px}.funil i{flex:1;height:6px;border-radius:3px;background:#e3eaed}.funil i.f{background:#9fd7e3}.funil i.a{background:linear-gradient(90deg,#14a8c2,#60c24b)}' +
   '.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #cfdbe0;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:#fff}.chip.on{background:#e6f6fa;border-color:#079dbb;color:#05728c}' +
+  '.ses-c{border-color:#9fd8a8;background:#f3fbf1}.ses-c h3{text-transform:none;letter-spacing:0;font-size:14px;color:#1d4d22}.ses-c input[type=password],.ses-c textarea{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #cfdbe0;border-radius:8px;font:inherit}.ses-ops{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.ses-ops label{display:flex;gap:6px;align-items:center;cursor:pointer}' +
   '.prox{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#eef8fb;border:1px solid #c6e8f0;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-weight:600;font-size:12.5px}.px-bts{display:flex;gap:4px;flex-shrink:0}.px-bts .btn{white-space:nowrap}.prox.atr{background:#fff4f4;border-color:#f2b8b5;color:#b3261e}' +
   '.ck{flex-direction:row;align-items:center;gap:6px;font-weight:500;margin:0 0 4px}.ck input{width:auto}.ck.ok span{text-decoration:line-through;color:#64757d}' +
   '.lnk{all:unset;cursor:pointer;color:#5435a6;font-weight:700;font-size:12px}' +
@@ -152,7 +158,7 @@ function render() {
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
     (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + (E.usuario ? '<button class="ib" id="sairB" title="Sair (' + esc(E.usuario.nome) + ')">⏻</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
-  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa();
+  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.sesPop && E.sesPop.tipo === 'pausa' ? telaSessao() : (E.sesPop ? telaSessao() : '') + (E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa());
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
   raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraAlertas() + barraDia() : '') +
@@ -171,7 +177,7 @@ function render() {
   var bag = raiz.getElementById('agB'); if (bag) bag.onclick = function () { E.agAberto = !E.agAberto; gravar({ agAberto: E.agAberto }); render(); if (E.agAberto) carregarAgenda(); };
   renderAgenda();
   var bs = raiz.getElementById('sugB'); if (bs) bs.onclick = function () { E.tela = E.tela === 'sug' ? '' : 'sug'; E.ajustes = false; render(); if (E.tela === 'sug') carregarSug(); };
-  ligar(); ligarAlertas();
+  ligar(); ligarAlertas(); ligarSessao();
   if (E.historico) ligarHist();
   if (E.tela === 'midias') ligarMidias();
   if (E.tela === 'calc') ligarCalc();
@@ -217,7 +223,7 @@ function barraDia() {
   var h = d.hoje, mt = d.meta, ap = (d.semana && d.semana.automaticasPct != null) ? d.semana.automaticasPct : h.automaticasPct;
   var corAp = ap == null ? '' : ap >= d.limites.automaticas ? 'crd' : ap >= d.limites.automaticasAtencao ? 'cam' : 'cok';
   var fatEsp = mt.faturamentoMes * (d.esperado.mesDias ? d.esperado.mesDiasPassados / d.esperado.mesDias : 1);
-  var html = '<div class="dia">' +
+  var html = '<div class="dia">' + chipSessao() +
     '<span class="k ' + corPct(h.clientes, mt.clientesDia) + '" title="Clientes diferentes com quem você falou hoje">Hoje <b>' + h.clientes + '</b>/' + mt.clientesDia + ' clientes</span>' +
     '<span class="k ' + corPct(h.atividades, mt.atividadesDia) + '" title="Mensagens enviadas + atualizações no CRM + ligações">Atividades <b>' + h.atividades + '</b>/' + mt.atividadesDia + '</span>' +
     '<span class="k ' + corPct(h.ligacoes, mt.ligacoesDia) + '">Ligações <b>' + h.ligacoes + '</b>/' + mt.ligacoesDia + '</span>' +
@@ -402,7 +408,7 @@ function ligar() {
   if ((b = $('lgOk'))) {
     var entrar = function () {
       $('lgOk').disabled = true; E.erro = '';
-      api('login', { login: $('lgU').value, senha: $('lgS').value }).then(function (r) { E.usuario = r.usuario; E.dados = null; buscar(true); sincronizarAssinaturas(); render(); carregarDia(); })
+      api('login', { login: $('lgU').value, senha: $('lgS').value, origem: 'extensao' }).then(function (r) { E.usuario = r.usuario; receberSessao(r.sessao); if (r.sessao && r.sessao.nova) E.sesPop = { tipo: 'inicio' }; E.dados = null; buscar(true); sincronizarAssinaturas(); render(); carregarDia(); })
         .catch(function (e) { E.erro = e.message; render(); });
     };
     b.onclick = entrar; $('lgS').onkeydown = function (ev) { if (ev.key === 'Enter') entrar(); };
@@ -1006,6 +1012,67 @@ function ligarSug() {
     api('crmSugestao', { texto: t, onde: 'extensao', versao: versaoExt() }).then(function () { E.aviso = 'Obrigado! Está nas Solicitações Sistema SOMMAR do HUB.'; carregarSug(); E.tela = ''; render(); }).catch(function (e) { bt.disabled = false; $('sgE').textContent = e.message; });
   };
   raiz.querySelectorAll('[data-sgst]').forEach(function (x) { x.onclick = function () { var p = x.dataset.sgst.split('|'); api('crmSugestoes', { id: p[0], status: p[1] }).then(function (r) { E.sugestoes = r; render(); }).catch(function () {}); }; });
+}
+
+/* ---------- sessão de trabalho (vendedores): o HUB e a extensão contam juntos ----------
+   Início da sessão com a senha do dia, contador na barra, senha de novo depois de 30 min sem atividade
+   e a pergunta quando passam 2 h sem atividade registrada no horário. */
+E.sesInteragiu = true;
+['click', 'keydown', 'scroll', 'mousemove', 'input'].forEach(function (ev) { document.addEventListener(ev, function () { E.sesInteragiu = true; }, { passive: true, capture: true }); });
+function hmSes(min) { min = Math.max(0, Math.round(min || 0)); var h = Math.floor(min / 60), m = min % 60; return h ? h + 'h' + ('0' + m).slice(-2) : m + ' min'; }
+function receberSessao(r) {
+  if (!r || r.monitorado === false) { E.ses = null; return; }
+  E.ses = r;
+  if (r.pausada) E.sesPop = { tipo: 'pausa', min: r.inativoMin };
+  else if (r.pergunta && !(E.sesPop && E.sesPop.tipo === 'pausa') && E.sesRespondida !== r.pergunta.id) E.sesPop = { tipo: 'pergunta', p: r.pergunta };
+}
+function chipSessao() {
+  var d = E.ses; if (!d) return '';
+  var atual = d.atual ? (Date.now() - new Date(d.atual.inicio).getTime()) / 60000 : 0;
+  return '<span class="k ses' + (d.pausada ? ' crd' : ' cok') + '" id="sesChip" title="Sessão sem interrupção agora · sessões e horas de hoje (HUB + extensão)">⏱ <b>' + (d.pausada ? 'pausada' : hmSes(atual)) + '</b> · ' + d.sessoesHoje + ' sess' + (d.sessoesHoje === 1 ? 'ão' : 'ões') + ' · ' + hmSes(d.minutosHoje) + '</span>';
+}
+function pulsoSessao() {
+  if (!E.usuario || (E.sesPop && E.sesPop.tipo === 'pausa')) return;
+  var ativo = E.sesInteragiu; E.sesInteragiu = false;
+  api('sessaoPulso', { ativo: ativo, origem: 'extensao' }).then(function (r) {
+    var antes = JSON.stringify([E.sesPop && E.sesPop.tipo, E.ses && E.ses.sessoesHoje]);
+    receberSessao(r);
+    if (JSON.stringify([E.sesPop && E.sesPop.tipo, E.ses && E.ses.sessoesHoje]) !== antes) render(); else atualizarChip();
+  }).catch(function () {});
+}
+function atualizarChip() { var c = raiz.getElementById('sesChip'); if (c) c.outerHTML = chipSessao(); }
+setTimeout(pulsoSessao, 4000);
+setInterval(pulsoSessao, 120000);
+setInterval(atualizarChip, 30000);
+function telaSessao() {
+  var p = E.sesPop;
+  if (p.tipo === 'inicio') return '<div class="card ses-c"><h3>⏱ Sua sessão está sendo iniciada!</h3><p style="margin:0 0 6px">Na barra de atividades vamos contar o tempo da sua sessão. O HUB SOMMAR e esta extensão contam juntos como trabalho na SOMMAR.</p><p class="mut" style="margin:0 0 8px">Se passar mais de 30 minutos sem nenhuma atividade, vamos pedir sua senha de novo.</p><button class="btn pri" id="sesOk">Começar</button></div>';
+  if (p.tipo === 'pausa') return '<div class="card ses-c"><h3>🔒 Sessão pausada</h3><p style="margin:0 0 6px">Ficamos <b>' + hmSes(Math.max(p.min || 0, 30)) + '</b> sem nenhuma atividade sua no HUB SOMMAR ou na extensão (o limite é 30 minutos).</p>' +
+    '<p style="margin:0 0 8px">Digite sua senha para reconectar. Medir esse tempo é muito bacana: com ele trazemos o nível de eficiência da equipe e o tempo gasto em média por atividade.</p>' +
+    '<input type="password" id="sesS" placeholder="Sua senha"><div class="row" style="margin-top:8px"><button class="btn pri" id="sesR">Reconectar</button></div><div class="err" id="sesE" style="color:#b3261e;font-size:12px;margin-top:4px"></div></div>';
+  return '<div class="card ses-c"><h3>💬 Precisou de uma folga hoje ou está com alguma dificuldade?</h3><p style="margin:0 0 8px">Não registramos nenhuma atividade sua há ' + hmSes(p.p.minutos) + ' no horário de trabalho. Conta para a gente para podermos te ajudar.</p>' +
+    '<div class="ses-ops"><label><input type="radio" name="sesT" value="folga"> Precisei de uma folga</label><label><input type="radio" name="sesT" value="dificuldade"> Estou com alguma dificuldade</label><label><input type="radio" name="sesT" value="outra"> Estava em outra tarefa</label></div>' +
+    '<textarea id="sesTx" rows="3" placeholder="Conte em poucas palavras"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="sesAOk">Enviar</button></div><div class="err" id="sesE" style="color:#b3261e;font-size:12px;margin-top:4px"></div></div>';
+}
+function ligarSessao() {
+  var b;
+  if ((b = $('sesOk'))) b.onclick = function () { E.sesPop = null; render(); };
+  if ((b = $('sesR'))) {
+    var ir = function () {
+      var bt = $('sesR'); bt.disabled = true;
+      api('sessaoReconectar', { senha: $('sesS').value, origem: 'extensao' }).then(function (r) { E.sesPop = null; E.sesInteragiu = true; receberSessao(r); E.aviso = 'Sessão reconectada. Bom trabalho!'; render(); buscar(true); carregarDia(); })
+        .catch(function (e) { bt.disabled = false; var er = $('sesE'); if (er) er.textContent = e.message; });
+    };
+    b.onclick = ir; $('sesS').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); ir(); } };
+    setTimeout(function () { var i = $('sesS'); if (i) i.focus(); }, 30);
+  }
+  if ((b = $('sesAOk'))) b.onclick = function () {
+    var t = raiz.querySelector('[name=sesT]:checked'), bt = this, p = E.sesPop.p;
+    if (!t) { $('sesE').textContent = 'Escolha uma opção.'; return; }
+    bt.disabled = true;
+    api('sessaoResposta', { id: p.id, tipo: t.value, texto: $('sesTx').value }).then(function () { E.sesRespondida = p.id; E.sesPop = null; E.aviso = 'Obrigado por contar! A gestão vai acompanhar.'; render(); })
+      .catch(function (e) { bt.disabled = false; $('sesE').textContent = e.message; });
+  };
 }
 
 /* ---------- diagnóstico (Ajustes) ---------- */

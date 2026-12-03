@@ -113,7 +113,13 @@ NX.api = function (acao, dados) {
   return p.then(function (r) {
     if (!r || !r.ok) {
       var m = (r && r.erro) || 'Erro desconhecido';
-      if (/^SESSAO/.test(m)) { NX.sair(true); }
+      if (/^SESSAO/.test(m)) { NX.sair(true); if (/senha para iniciar/.test(m)) setTimeout(function () { NX.toast(m.replace(/^SESSAO:\s*/, '')); }, 300); }
+      if (/^PAUSA/.test(m)) {
+        /* mais de 30 min sem atividade: a sessão pausou e pede a senha */
+        var pe = new Error('Sessão pausada por inatividade. Digite sua senha para continuar.'); pe.pausa = true; pe.min = parseInt(m.replace(/\D+/g, ''), 10) || 30;
+        if (NX.sessaoPausa && acao !== 'carregar') NX.sessaoPausa(pe.min);
+        throw pe;
+      }
       throw new Error(m.replace(/^SESSAO:\s*/, ''));
     }
     return r;
@@ -171,6 +177,8 @@ window.addEventListener('beforeunload', function (e) {
   if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
 });
 NX.sair = function (silencioso) {
+  if (!silencioso && S.token && NX.sessaoEncerrar) NX.sessaoEncerrar();
+  if (NX.sessaoParar) NX.sessaoParar();
   try { sessionStorage.removeItem('nx-vercomo'); } catch (e) {}
   var mlb = document.getElementById('nxMelhoria'); if (mlb) mlb.parentNode.removeChild(mlb);
   S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; S.atividades = []; S.equipe = []; cascaMontada = false; if (NX.desmontarBarra) NX.desmontarBarra(); if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
@@ -432,12 +440,15 @@ NX.iniciar = function () {
   function continuar() {
     if (!S.token) return NX.telaLogin();
     NX.$('#root').innerHTML = '<div class="gate"><div class="loading"><span class="spinner spin-sm"></span> Carregando seus orçamentos…</div></div>';
-    NX.recarregar().then(entrar).catch(function (e) { if (S.token) { NX.$('#root').innerHTML = '<div class="gate"><div class="gate-card"><div class="logo">SOMMAR</div><h1>Não foi possível conectar</h1><p>' + NX.esc(e.message) + '</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button></div></div>'; } });
+    NX.recarregar().then(entrar).catch(function (e) {
+      if (e.pausa && NX.sessaoPausa) return NX.sessaoPausa(e.min, function () { NX.recarregar().then(entrar).catch(function (e2) { NX.toast(e2.message, true); }); });
+      if (S.token) { NX.$('#root').innerHTML = '<div class="gate"><div class="gate-card"><div class="logo">SOMMAR</div><h1>Não foi possível conectar</h1><p>' + NX.esc(e.message) + '</p><button class="btn primary" onclick="location.reload()">Tentar de novo</button></div></div>'; } });
   }
 };
 function entrar() {
   cascaMontada = false; rotaAnterior = null;
   if (NX.montarBarra) { NX.montarBarra(); NX.iniciarNovidades(); }
+  if (NX.sessaoIniciar) { NX.sessaoIniciar(S.sessaoLogin); S.sessaoLogin = null; }
   navegar();
   if (S.user.senhaTemporaria) setTimeout(function () { NX.trocarSenha(true); }, 400);
   var n = NX.simulacoesNovas().length;
@@ -493,6 +504,7 @@ NX.telaLogin = function () {
       btn.disabled = true; NX.$('#lErr').textContent = '';
       NX.api(primeiro ? 'primeiroAcesso' : 'login', primeiro ? { nome: nome, senha: pin } : { login: nome, senha: pin }).then(function (r) {
         S.token = r.token; try { localStorage.setItem('nx-token', r.token); } catch (err) {}
+        S.sessaoLogin = r.sessao || null;
         return NX.recarregar();
       }).then(function () { history.replaceState(null, '', '#/hub'); entrar(); })
         .catch(function (err) { btn.disabled = false; NX.$('#lErr').textContent = err.message; });
