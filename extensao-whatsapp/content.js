@@ -43,8 +43,13 @@ var E = {
   usuario: null, largura: 'media', aberto: true, siteUrl: '', apiUrl: '',
   conversa: null, dados: null, carregando: false, erro: '', telManual: {},
   assinatura: '', assinaturas: [], assinaturaLigada: true, fila: [], ajustes: false,
-  lado: 'direita', meuDia: null, agendaAberta: false, aviso: '', notas: {}, perfilTentado: {}
+  lado: 'direita', meuDia: null, agendaAberta: false, aviso: '', notas: {}, perfilTentado: {},
+  historico: false, tela: '', midias: null, midiaFiltro: 'todos', midiaQ: '', midiaNova: false, conv: null, convQ: '',
+  msgVistas: {}, filaMsg: [], convDesde: 0, rapidaAte: 0,
+  calc: null, calcCfg: null, calcRes: null, confirmarParecido: false
 };
+var HIST = 340;
+function novoCalc() { return { comodos: [{ nome: '', largura: '', altura: '', pecas: '1', m2: '' }], produto: '', valorM2: '', desconto: '', descTipo: 'valor', forma: 'PIX' }; }
 var LARG = { compacta: 300, media: 380, larga: 520 };
 var ALT = { compacta: 210, media: 290, larga: 420 };
 var LADOS = { esquerda: '◧', direita: '◨', cima: '⬒', baixo: '⬓' };
@@ -63,7 +68,7 @@ function ajustarWhatsApp() {
     estiloGlobal.textContent = '#app{height:calc(100vh - ' + h + 'px)!important;' + (E.lado === 'cima' ? 'margin-top:' + h + 'px!important;' : '') + '}';
     host.style.cssText = base + 'left:0;width:100vw;height:' + h + 'px;' + (E.lado === 'cima' ? 'top:0;' : 'bottom:0;');
   } else {
-    var w = E.aberto ? LARG[E.largura] : 0;
+    var w = E.aberto ? LARG[E.largura] + (E.historico && E.usuario ? HIST : 0) : 0;
     estiloGlobal.textContent = '#app{width:calc(100vw - ' + w + 'px)!important;' + (E.lado === 'esquerda' ? 'margin-left:' + w + 'px!important;' : '') + '}';
     host.style.cssText = base + 'top:0;height:100vh;width:' + w + 'px;' + (E.lado === 'esquerda' ? 'left:0;' : 'right:0;');
   }
@@ -97,24 +102,48 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.agenda{background:#fff;border-bottom:1px solid #dfe8eb;max-height:220px;overflow-y:auto}.agenda a{display:flex;justify-content:space-between;gap:6px;padding:7px 12px;border-top:1px solid #eef3f5;color:#111719;text-decoration:none;font-size:12.5px}.agenda a:hover{background:#f1fafc}.agenda a.atr b{color:#c62828}' +
   '.aviso{background:#fff8e1;border:1px solid #f3d27a;border-radius:10px;padding:8px 10px;font-size:12px}.aviso input{margin-top:6px;font-size:11.5px}' +
   '.aba.cima,.aba.baixo{writing-mode:horizontal-tb;right:20px}.aba.cima{top:0;border-radius:0 0 8px 8px}.aba.baixo{top:auto;bottom:0;border-radius:8px 8px 0 0}.aba.esquerda{right:auto;left:0;border-radius:0 8px 8px 0}' +
+  '.cols{flex:1;min-height:0;display:flex}.cols.inv{flex-direction:row-reverse}.cols>.c{min-width:0}' +
+  '.hist{width:' + HIST + 'px;flex:none;display:flex;flex-direction:column;background:#efeae2;border-right:1px solid #dfe8eb;border-left:1px solid #dfe8eb;min-height:0}' +
+  '.hh{background:#fff;padding:8px 10px;border-bottom:1px solid #dfe8eb;display:flex;flex-direction:column;gap:6px}.hh b{font-size:13px}.hl{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:4px}' +
+  '.bd{align-self:center;font-size:11px;color:#54656f;background:#fff;border-radius:7px;padding:2px 9px;margin:6px 0 2px}' +
+  '.bo{max-width:85%;padding:5px 8px 3px;border-radius:8px;background:#fff;font-size:12.5px;line-height:1.35;display:flex;flex-direction:column;word-wrap:break-word;box-shadow:0 1px 1px rgba(0,0,0,.08)}.bo.eu{align-self:flex-end;background:#d9fdd3}.bo.ele{align-self:flex-start}.bo small{font-size:10.5px;color:#0d6b4f;font-weight:700}.bo em{align-self:flex-end;font-style:normal;font-size:10px;color:#667781}.bo i{font-style:normal;color:#54656f;font-size:11.5px}' +
+  '.ib.mid{background:#14a8c2;color:#fff;font-weight:800;letter-spacing:.03em}.ib.mid:hover,.ib.mid.on{background:#60c24b}' +
+  '.tabs{display:flex;gap:4px;flex-wrap:wrap}.md{border-top:1px solid #eef3f5;padding:7px 0;display:flex;gap:8px;align-items:flex-start}.md .ic{font-size:18px;line-height:1;flex:none;width:22px;text-align:center}.md .tx{flex:1;min-width:0}.md .tx p{margin:2px 0 0;color:#64757d;font-size:12px;white-space:pre-wrap;max-height:48px;overflow:hidden}.md .bt{display:flex;flex-direction:column;gap:4px;flex:none}' +
+  '.tag.eq{background:#e6f6fa;color:#05728c}.tag.mi{background:#eef1f3;color:#4a5a61}.x2{all:unset;cursor:pointer;color:#8696a0;font-size:12px;padding:0 3px}.x2:hover{color:#b3261e}' +
+  '.dup{background:#fff4e5;border:1px solid #f0b35a;color:#7a4a00;border-radius:10px;padding:8px 10px;font-size:12.5px}.dup.forte{background:#fde3e3;border-color:#e57373;color:#8c1d1d}.dup b{display:block;margin-bottom:3px}' +
+  '.cm{display:grid;grid-template-columns:1fr 52px 52px 40px 54px 18px;gap:4px;align-items:center;margin-bottom:4px}.cm input{padding:5px 5px;font-size:12px}.cm .a{font-size:11.5px;text-align:right;color:#26343b;font-weight:700}.cmh{font-size:10.5px;color:#64757d;font-weight:700}' +
+  '.res{background:#f6fbf4;border:1px solid #cfe9c6;border-radius:10px;padding:9px 10px;margin-top:8px}.res .kv b{text-align:right}.res.au{background:#fff4f4;border-color:#f2b8b5}' +
+  '.tch{display:inline-flex;align-items:baseline;gap:3px;background:#0f1a1e;color:#fff;border-radius:8px;padding:2px 8px;font-size:11.5px;font-weight:700;margin:0 0 6px}.tch b{font-size:14px;color:#8fe07a}' +
   '.aba{position:fixed;top:45%;right:0;writing-mode:vertical-rl;background:#0f1a1e;color:#fff;padding:10px 6px;border-radius:8px 0 0 8px;cursor:pointer;font-weight:800;font-size:12px;letter-spacing:.08em}';
 
 function render() {
   ajustarWhatsApp();
   if (!E.aberto) { raiz.innerHTML = '<style>' + CSS + '</style><div class="aba ' + E.lado + '" id="abrir" title="Abrir o painel do CRM">SOMMAR</div>'; raiz.getElementById('abrir').onclick = function () { E.aberto = true; gravar({ aberto: true }); render(); }; return; }
-  var topo = '<div class="top"><b>SOMMAR</b>' + (horizontal() || E.largura !== 'compacta' && E.lado !== 'esquerda' ? '<small>CRM</small>' : '') + '<span class="sp"></span>' +
-    Object.keys(LADOS).map(function (k) { return '<button class="ib' + (E.lado === k ? ' on' : '') + '" data-lado="' + k + '" title="Painel ' + (k === 'cima' ? 'em cima' : k === 'baixo' ? 'embaixo' : 'à ' + k) + '">' + LADOS[k] + '</button>'; }).join('') + '<span style="width:4px"></span>' +
+  var topo = '<div class="top"><b>SOMMAR</b>' + (E.largura === 'larga' || horizontal() ? '<small>CRM</small>' : '') + '<span class="sp"></span>' +
+    (E.usuario ? '<button class="ib' + (E.historico ? ' on' : '') + '" id="hist" title="Histórico da conversa salvo no CRM">💬</button>' : '') +
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
-    '<button class="ib" id="aj" title="Ajustes">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
-  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : telaConversa();
-  raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraDia() : '') + '<div class="c">' + corpo + '</div></div>';
+    (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
+    '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
+  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : telaConversa();
+  var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
+  var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
+  raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraDia() : '') +
+    '<div class="cols' + (E.lado === 'esquerda' ? ' inv' : '') + '">' + hist + '<div class="c">' + corpo + '</div></div></div>';
+  var rol2 = raiz.querySelector('.cols > .c'); if (rol2 && E.tela === E._telaAnterior) rol2.scrollTop = topoRol; E._telaAnterior = E.tela;
+  var hl = raiz.getElementById('histL'); if (hl && !E.convQ) hl.scrollTop = hl.scrollHeight;
   raiz.querySelectorAll('[data-lado]').forEach(function (b) { b.onclick = function () { E.lado = b.dataset.lado; gravar({ lado: E.lado }); render(); }; });
   var ag = raiz.getElementById('agTog'); if (ag) ag.onclick = function () { E.agendaAberta = !E.agendaAberta; render(); };
   raiz.querySelectorAll('[data-abrirtel]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); abrirConversa(a.dataset.abrirtel); }; });
   raiz.querySelectorAll('[data-larg]').forEach(function (b) { b.onclick = function () { E.largura = b.dataset.larg; gravar({ largura: E.largura }); render(); }; });
   raiz.getElementById('fechar').onclick = function () { E.aberto = false; gravar({ aberto: false }); render(); };
   raiz.getElementById('aj').onclick = function () { E.ajustes = !E.ajustes; render(); };
+  var bh = raiz.getElementById('hist'); if (bh) bh.onclick = function () { E.historico = !E.historico; gravar({ historico: E.historico }); render(); if (E.historico) { colherMensagens(); subirMensagens(true); } };
+  var bm = raiz.getElementById('midias'); if (bm) bm.onclick = function () { E.tela = E.tela === 'midias' ? '' : 'midias'; E.ajustes = false; render(); if (E.tela === 'midias' && !E.midias) carregarMidias(); };
+  var ba = raiz.getElementById('atualizar'); if (ba) ba.onclick = function () { atualizarTudo(); };
   ligar();
+  if (E.historico) ligarHist();
+  if (E.tela === 'midias') ligarMidias();
+  if (E.tela === 'calc') ligarCalc();
 }
 
 /* ---------- barra de cima: meu dia, metas e agendados de hoje ---------- */
@@ -164,7 +193,8 @@ function notaCrm(cliente, manual) {
 
 /* ---------- telas ---------- */
 function telaAjustes() {
-  return '<div class="card"><h3>Ajustes</h3><label>Servidor (URL do App da Web, termina em /exec)<input id="ajApi" value="' + esc(E.apiUrl) + '"></label>' +
+  return '<div class="card"><h3>Posição do painel</h3><div class="chips">' + Object.keys(LADOS).map(function (k) { return '<button class="chip' + (E.lado === k ? ' on' : '') + '" data-lado="' + k + '">' + LADOS[k] + ' ' + (k === 'cima' ? 'Em cima' : k === 'baixo' ? 'Embaixo' : k === 'esquerda' ? 'À esquerda' : 'À direita') + '</button>'; }).join('') + '</div></div>' +
+    '<div class="card"><h3>Ajustes</h3><label>Servidor (URL do App da Web, termina em /exec)<input id="ajApi" value="' + esc(E.apiUrl) + '"></label>' +
     '<label>Site do HUB SOMMAR<input id="ajSite" value="' + esc(E.siteUrl) + '"></label><div class="row"><button class="btn pri" id="ajOk">Salvar</button>' +
     (E.usuario ? '<button class="btn" id="ajSair">Sair (' + esc(E.usuario.nome) + ')</button>' : '') + '</div></div>';
 }
@@ -190,43 +220,47 @@ function telaConversa0() {
   if (E.erro && !E.dados) return '<div class="card"><p class="err">' + esc(E.erro) + '</p><button class="btn" id="tentar">Tentar de novo</button></div>';
   var d = E.dados || {};
   if (!d.cliente) return telaCadastro(c, tel) + cardAssinatura();
-  if (d.restrito) return '<div class="card"><p class="nome">' + esc(d.cliente.nome) + '</p><p class="mut">Cliente de ' + esc(d.cliente.outroResponsavel) + '. Só a pessoa responsável e a Diretoria veem os detalhes.</p></div>' + cardAssinatura();
+  if (d.restrito) return '<div class="dup forte"><b>⚠ Já é cliente de ' + esc(d.cliente.outroResponsavel) + '</b>' + esc(d.cliente.nome) + ' já está no CRM com outra pessoa. Não atenda nem faça orçamento sem combinar com ' + esc(d.cliente.outroResponsavel) + ' ou com a Diretoria.</div>' + cardAssinatura();
   return telaCliente(d) + cardAssinatura();
 }
 function telaCadastro(c, tel) {
   var cfg = (E.dados && E.dados.config) || {};
   var nomeSug = /^\+?[\d\s().-]+$/.test(c.nome) ? '' : c.nome;
-  return '<div class="card"><h3>Cliente novo</h3><p class="mut" style="margin-top:0">Este número ainda não está no CRM.</p>' +
+  var par = (E.dados && E.dados.parecidos) || [], outros = par.filter(function (x) { return !x.meu; });
+  var avisoDup = par.length ? '<div class="dup' + (outros.length ? ' forte' : '') + '"><b>⚠ Possível cliente repetido</b>' + par.map(function (x) {
+    return esc(x.nome) + ' · ' + esc(x.telefone || '') + ' · ' + (x.meu ? 'seu cliente' : 'cliente de <b style="display:inline">' + esc(x.responsavel || 'outra pessoa') + '</b>') + (x.fase ? ' (' + esc(x.fase) + ')' : '');
+  }).join('<br>') + (outros.length ? '<br>Confira se é a mesma pessoa antes de atender. Se for, fale com a Diretoria.' : '') + '</div>' : '';
+  return avisoDup + '<div class="card"><h3>Cliente novo</h3><p class="mut" style="margin-top:0">Este número ainda não está no CRM.</p>' +
     '<label>Nome<input id="cdN" value="' + esc(nomeSug) + '"></label><label>Telefone<input id="cdT" value="' + esc(tel) + '"></label>' +
     '<label>Origem<select id="cdO">' + (cfg.origens || ['Direto no WhatsApp']).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
-    '<button class="btn pri" id="cdOk" style="width:100%">Cadastrar no CRM</button><div class="err" id="cdE"></div></div>';
+    '<button class="btn pri" id="cdOk" style="width:100%">' + (E.confirmarParecido ? 'Não é a mesma pessoa, cadastrar' : 'Cadastrar no CRM') + '</button><div class="err" id="cdE"></div></div>';
 }
 function telaCliente(d) {
   var c = d.cliente, n = d.negocio || {}, cfg = d.config, t = d.toques || {}, v = d.vigente, si = d.situacao || {};
   var fases = cfg.fases, sts = (cfg.status[n.fase || fases[1]] || []).slice(); if (n.status && sts.indexOf(n.status) < 0) sts.unshift(n.status);
   var fech = cfg.fasesFechadas || [], escada = fases.filter(function (f) { return fech.indexOf(f) < 0 || f === 'Fechado com sucesso'; }), pos = escada.indexOf(n.fase);
-  var estr = ''; for (var i = 1; i <= 3; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Prioridade ' + i + '">★</button>';
+  var estr = ''; for (var i = 1; i <= 5; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5">★</button>';
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
   var html = '<div class="card' + (si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
     '<p class="mut" style="margin:2px 0 6px">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p>' +
+    '<span class="tch" title="Touch = cada dia com conversa + cada ligação registrada"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
     (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : si.parado ? '<p class="tag al" style="margin:0 4px 6px 0">Parado</p>' : '') +
     (t.poucoPersonalizada ? '<p class="tag al" style="margin:0 0 6px">Conversa pouco personalizada</p>' : '') +
     '<div class="funil" title="' + esc(n.fase || 'sem fase') + '">' + escada.map(function (f, k) { return '<i class="' + (k < pos ? 'f' : k === pos ? 'a' : '') + '" title="' + esc(f) + '"></i>'; }).join('') + '</div>' +
     '<div class="kv"><span>Fase</span><b>' + esc(n.fase || 'sem fase') + '</b>' + (n.status ? '<span>Status</span><b>' + esc(n.status) + '</b>' : '') +
     '<span>Responsável</span><b>' + esc(n.responsavel || '—') + '</b>' +
+    '<span>Touches no mês</span><b>' + (t.touchesMes || 0) + '</b>' +
     '<span>Último contato</span><b>' + (si.ultimoContato ? esc(si.ultimoContato.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(si.ultimoContato)) + ')</span>' : 'nunca') + '</b>' +
     '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : 'nada agendado') + '</b>' +
     (v ? '<span>Orçamento</span><b>' + brl(v.valorFinal) + (v.area > 0 ? ' · ' + m2(v.area) : '') + (v.status === 'faturado' ? ' <span class="tag fat">faturado</span>' : '') + '</b>' +
       '<span>Cômodos</span><b>' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ') || '—') + '</b>' : '<span>Orçamento</span><b class="mut">nenhum ainda</b>') +
     '</div></div>';
   /* próxima atividade, com tags, datas rápidas e os passos da fase */
-  var passos = (cfg.passos || {})[n.fase] || [], feitos = ((n.passos || {})[n.fase]) || {};
   html += '<div class="card"><h3>Próxima atividade</h3>' + (prox ? '<div class="prox' + (si.atrasado ? ' atr' : '') + '"><span>' + prox + '</span><button class="btn" id="pxFeita">✓ Feita</button></div>' : '') +
     '<div class="chips" id="pxTipos">' + (cfg.tiposAtividade || []).map(function (x) { return '<button class="chip' + (x === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
     '<label style="margin-top:6px">O que fazer<input id="fPx" value="' + esc(n.proximoPasso || '') + '"></label>' +
     '<div class="row"><input id="fPxD" type="date" value="' + esc(n.proximoPassoEm || '') + '" style="flex:1;width:auto">' + [['Hoje', 0], ['Amanhã', 1], ['+2d', 2], ['+7d', 7]].map(function (x) { return '<button class="chip" data-dias="' + x[1] + '">' + x[0] + '</button>'; }).join('') + '</div>' +
     '<button class="btn pri" id="pxOk" style="width:100%;margin-top:8px">Agendar</button><div class="err" id="pxE"></div>' +
-    (passos.length ? '<h3 style="margin-top:12px">Passos de ' + esc(n.fase) + '</h3>' + passos.map(function (p) { return '<label class="ck' + (feitos[p] ? ' ok' : '') + '"><input type="checkbox" data-passo="' + esc(p) + '"' + (feitos[p] ? ' checked' : '') + '> <span>' + esc(p) + '</span></label>'; }).join('') : '') +
     '</div>';
   html += '<div class="card"><h3>Funil</h3><label>Fase<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
     '<label>Status do lead<select id="fSt">' + sts.map(function (s) { return '<option' + (s === n.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
@@ -239,7 +273,7 @@ function telaCliente(d) {
   html += '<div class="card"><h3>Orçamentos</h3>' + ((d.orcamentos || []).slice(0, 6).map(function (o) {
     return '<div class="orc"><div><b>' + esc(o.numero) + ' ' + esc(o.versao) + '</b><div class="mut">' + brl(o.valorFinal) + (o.area > 0 ? ' · ' + m2(o.area) : '') + '</div></div><button class="btn" data-orc="' + esc(o.id) + '">Abrir</button></div>';
   }).join('') || '<p class="mut" style="margin:0 0 6px">Nenhum orçamento ainda.</p>') +
-    '<div class="row" style="margin-top:8px"><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verHist">💬 Conversa salva</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
     ((d.anexos || []).length ? '<p class="mut" style="margin:8px 0 0">' + d.anexos.length + ' anexo(s) na ficha do CRM</p>' : '') + '</div>';
   html += '<div class="card"><h3>Linha do tempo</h3>' + ((d.eventos || []).slice(0, 8).map(function (e) {
     return '<div class="ev"><div class="mut">' + esc(quando(e.em)) + ' · ' + esc(e.por || '') + '</div>' + esc(e.texto || '') + '</div>';
@@ -277,8 +311,12 @@ function ligar() {
   if ((b = $('tmPerfil'))) b.onclick = function () { lerPerfil(true); };
   if ((b = $('cdOk'))) b.onclick = function () {
     var bt = this; bt.disabled = true;
-    api('crmCadastrar', { cliente: { nome: $('cdN').value, telefone: $('cdT').value, origem: $('cdO').value } }).then(function (r) { E.dados = r; render(); carregarDia(); if (r.cliente) notaCrm(r.cliente); })
-      .catch(function (e) { bt.disabled = false; $('cdE').textContent = e.message; });
+    api('crmCadastrar', { cliente: { nome: $('cdN').value, telefone: $('cdT').value, origem: $('cdO').value }, confirmarParecido: E.confirmarParecido }).then(function (r) { E.confirmarParecido = false; E.dados = r; render(); carregarDia(); if (r.cliente) notaCrm(r.cliente); })
+      .catch(function (e) {
+        bt.disabled = false;
+        if (/nome parecido/.test(e.message)) { E.confirmarParecido = true; bt.textContent = 'Não é a mesma pessoa, cadastrar'; }
+        $('cdE').innerHTML = '<div class="dup forte" style="margin-top:8px">⚠ ' + esc(e.message) + '</div>';
+      });
   };
   if ((b = $('fFase'))) {
     var d = E.dados, cfg = d.config, n = d.negocio || {};
@@ -306,6 +344,8 @@ function ligar() {
   };
   raiz.querySelectorAll('[data-orc]').forEach(function (x) { x.onclick = function () { abrirSite('#/proposta?orc=' + encodeURIComponent(x.dataset.orc)); }; });
   if ((b = $('novoOrc'))) b.onclick = function () { abrirSite('#/proposta?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
+  if ((b = $('abrirCalc'))) b.onclick = function () { E.tela = 'calc'; if (!E.calc) E.calc = novoCalc(); render(); carregarCalcCfg(); };
+  if ((b = $('verHist'))) b.onclick = function () { E.historico = true; gravar({ historico: true }); render(); colherMensagens(); subirMensagens(true); };
   if ((b = $('verCrm'))) b.onclick = function () { abrirSite('#/crm?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
   if ((b = $('asOk'))) b.onclick = function () { usarAssinatura($('asN').value); };
   if ((b = $('asLig'))) b.onchange = function () { E.assinaturaLigada = this.checked; gravar({ assinaturaLigada: E.assinaturaLigada }); barraAssinatura(true); };
@@ -325,7 +365,6 @@ function ligarCliente() {
     mudar({ proximoPasso: t || tipo, proximoPassoEm: dt, proximoTipo: tipo }, this);
   };
   if ((b = $('pxFeita'))) b.onclick = function () { mudar({ concluirProxima: true }, this); };
-  raiz.querySelectorAll('[data-passo]').forEach(function (cb) { cb.onchange = function () { cb.disabled = true; mudar({ passo: { item: cb.dataset.passo, feito: cb.checked } }); }; });
   if ((b = $('liOk'))) b.onclick = function () {
     var bt = this; bt.disabled = true;
     api('crmLigacao', { clienteId: cid, resultado: $('liR').value }).then(function (r) { E.dados = r; render(); }).catch(function (e) { bt.disabled = false; $('liE').textContent = e.message; });
@@ -350,13 +389,13 @@ function buscar(forcar) {
   var tel = c.telefone || E.telManual[c.nome] || '';
   if (!tel) { E.dados = null; render(); lerPerfil(false); return; }
   var meu = ++seqBusca; E.carregando = true; E.erro = ''; if (forcar) E.dados = null; render();
-  api('crmBuscar', { telefone: tel }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
+  api('crmBuscar', { telefone: tel, nome: c.nome }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (E.historico) carregarConv(); if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
     .catch(function (e) { if (meu !== seqBusca) return; E.carregando = false; E.erro = e.message; render(); });
 }
 setInterval(function () {
   var c = W.conversa(), k = c ? c.chave : '';
   if (k !== (E.conversa ? E.conversa.chave : '')) {
-    E.conversa = c; E.dados = null; E.aviso = '';
+    E.conversa = c; E.dados = null; E.aviso = ''; E.conv = null; E.convQ = ''; E.convDesde = Date.now(); E.calc = null; E.calcRes = null; E.confirmarParecido = false; if (E.tela === 'calc') E.tela = '';
     /* enquanto o painel está aberto num campo, não troca a tela no meio da digitação */
     buscar(true);
   }
@@ -425,7 +464,8 @@ document.addEventListener('click', function (ev) {
 W.observarEnvios(function (m) {
   var c = E.conversa, tel = m.numero || (c && (c.telefone || E.telManual[c.nome])) || '';
   if (!tel) return;
-  E.fila.push({ telefone: tel, id: m.id, hash: hashTexto(m.texto), rapida: false, em: m.em });
+  var rapida = E.rapidaAte > Date.now(); if (rapida) E.rapidaAte = 0;
+  E.fila.push({ telefone: tel, id: m.id, hash: hashTexto(m.texto), rapida: rapida, em: m.em });
   gravar({ fila: E.fila });
 });
 function subirFila() {
@@ -446,10 +486,10 @@ setInterval(carregarDia, 120000);
 window.addEventListener('beforeunload', subirFila);
 
 /* ---------- início ---------- */
-ler(['lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
+ler(['historico', 'lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
   E.usuario = st.token ? st.usuario : null;
   E.largura = LARG[st.largura] ? st.largura : 'media'; E.aberto = st.aberto !== false;
-  E.lado = LADOS[st.lado] ? st.lado : 'direita'; E.notas = st.notas || {};
+  E.lado = LADOS[st.lado] ? st.lado : 'direita'; E.notas = st.notas || {}; E.historico = !!st.historico;
   E.apiUrl = st.apiUrl || SX_CONFIG.apiUrl; E.siteUrl = st.siteUrl || SX_CONFIG.siteUrl;
   if (!st.apiUrl) gravar({ apiUrl: E.apiUrl });
   E.telManual = st.telManual || {}; E.assinatura = st.assinatura || ''; E.assinaturas = st.assinaturas || [];
@@ -457,4 +497,219 @@ ler(['lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUr
   document.documentElement.appendChild(host);
   render(); carregarDia();
 });
+
+/* ---------- atualizar tudo (botão ↻) ---------- */
+function atualizarTudo() {
+  E.midias = null; E.conv = null;
+  subirFila(); subirMensagens(true); carregarDia(); buscar(false);
+  if (E.tela === 'midias') carregarMidias();
+}
+
+/* ---------- histórico da conversa ---------- */
+function telAtual() { var c = E.conversa; return c && !c.grupo ? (c.telefone || E.telManual[c.nome] || '') : ''; }
+function colherMensagens() {
+  var c = E.conversa, tel = telAtual();
+  if (!E.usuario || !tel || Date.now() - E.convDesde < 2000) return; /* espera a conversa nova acabar de abrir */
+  if (W.conversa() && W.conversa().chave !== c.chave) return;
+  W.lerMensagens().forEach(function (m) {
+    if (E.msgVistas[m.id]) return; E.msgVistas[m.id] = true;
+    E.filaMsg.push({ telefone: tel, id: m.id, de: m.de, em: m.em, autor: m.autor, texto: m.texto, tipo: m.tipo });
+  });
+}
+var subindoMsg = false;
+function subirMensagens(depoisRecarregar) {
+  if (!E.usuario || !E.filaMsg.length || subindoMsg) { if (depoisRecarregar) carregarConv(); return; }
+  var tel = E.filaMsg[0].telefone, lote = E.filaMsg.filter(function (m) { return m.telefone === tel; }).slice(0, 300);
+  subindoMsg = true;
+  api('crmMensagens', { telefone: tel, itens: lote }).then(function () {
+    subindoMsg = false;
+    var ids = {}; lote.forEach(function (m) { ids[m.id] = true; });
+    E.filaMsg = E.filaMsg.filter(function (m) { return !ids[m.id]; });
+    if (E.filaMsg.length) subirMensagens(depoisRecarregar); else if (depoisRecarregar) carregarConv();
+  }).catch(function () { subindoMsg = false; });
+}
+function carregarConv() {
+  var d = E.dados; if (!E.historico || !d || !d.cliente || d.restrito) { redesenharHist(); return; }
+  var cid = d.cliente.id;
+  api('crmConversa', { clienteId: cid, limite: 1500 }).then(function (r) { if (E.dados && E.dados.cliente && E.dados.cliente.id === cid) { E.conv = r.mensagens || []; redesenharHist(); } }).catch(function () {});
+}
+function redesenharHist() { var box = raiz.getElementById('histBox'); if (!box) return; var q = raiz.getElementById('histQ'), foco = q && raiz.activeElement === q; box.innerHTML = telaHist(); ligarHist(); var hl = raiz.getElementById('histL'); if (hl && !E.convQ) hl.scrollTop = hl.scrollHeight; if (foco) { var q2 = raiz.getElementById('histQ'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }
+function bolhas(l, q) {
+  var nq = norm(q || ''), dia = '';
+  var xs = l.filter(function (m) { return !nq || norm(m.texto).indexOf(nq) >= 0; });
+  if (!xs.length) return '<p class="mut" style="text-align:center">' + (nq ? 'Nada encontrado.' : 'Nenhuma mensagem salva ainda.') + '</p>';
+  var TIPOS = { imagem: '📷 Foto', video: '🎬 Vídeo', audio: '🎤 Áudio', pdf: '📄 PDF', documento: '📄 Documento', figurinha: 'Figurinha' };
+  return xs.map(function (m) {
+    var d = String(m.em || '').slice(0, 10), h = '';
+    if (d !== dia) { dia = d; h = '<div class="bd">' + (d ? d.split('-').reverse().join('/') : 'sem data') + '</div>'; }
+    return h + '<div class="bo ' + (m.de === 'eu' ? 'eu' : 'ele') + '">' + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
+      '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + '</em></div>';
+  }).join('');
+}
+function telaHist() {
+  var d = E.dados, c = E.conversa;
+  var cab = '<div class="hh"><div class="row" style="justify-content:space-between"><b>💬 Histórico salvo</b><button class="x2" id="histX" title="Fechar o histórico">✕</button></div>';
+  if (!c || c.grupo) return cab + '</div><div class="hl"><p class="mut">Abra a conversa de um cliente.</p></div>';
+  /* o que já está no CRM + o que está na tela agora e ainda não subiu */
+  var por = {}; (E.conv || []).forEach(function (m) { por[m.id] = m; }); E.filaMsg.forEach(function (m) { if (!por[m.id] && m.telefone === telAtual()) por[m.id] = m; });
+  var l = Object.keys(por).map(function (k) { return por[k]; }).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); });
+  var nota = !d || !d.cliente ? 'As mensagens desta tela já ficam guardadas pelo telefone. Cadastre o cliente para ver tudo aqui e no CRM.' : d.restrito ? 'Cliente de outra pessoa: o histórico fica só com ela e a Diretoria.' : l.length + ' mensagens · salvo no CRM (aba Conversa). Role a conversa do WhatsApp para cima para salvar as antigas.';
+  if (d && d.restrito) l = [];
+  return cab + '<input id="histQ" placeholder="Procurar na conversa" value="' + esc(E.convQ) + '"><span class="mut" style="font-size:11px">' + esc(nota) + '</span></div><div class="hl" id="histL">' + (E.conv == null && d && d.cliente && !d.restrito ? '<p class="mut">Carregando…</p>' : bolhas(l, E.convQ)) + '</div>';
+}
+function ligarHist() {
+  var x = raiz.getElementById('histX'); if (x) x.onclick = function () { E.historico = false; gravar({ historico: false }); render(); };
+  var q = raiz.getElementById('histQ'); if (q) q.oninput = function () { E.convQ = q.value; redesenharHist(); };
+}
+setInterval(function () { colherMensagens(); }, 4000);
+setInterval(function () { subirMensagens(E.historico); }, 20000);
+
+/* ---------- MÍDIAS: mensagens rápidas, fotos, vídeos e PDFs ---------- */
+var ICONE = { texto: '💬', imagem: '🖼️', video: '🎬', pdf: '📄', audio: '🎤', arquivo: '📎' };
+var FILTROS = [['todos', 'Todas'], ['texto', 'Mensagens'], ['imagem', 'Fotos'], ['video', 'Vídeos'], ['pdf', 'PDFs'], ['arquivo', 'Outros']];
+function carregarMidias() { api('crmMidias', {}).then(function (r) { E.midias = r; if (E.tela === 'midias' && !temFoco()) render(); }).catch(function (e) { E.midias = { erro: e.message, midias: [] }; if (E.tela === 'midias') render(); }); }
+function telaMidias() {
+  var r = E.midias;
+  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Mídias e mensagens rápidas</h3><button class="btn" id="mdVoltar">← Voltar</button></div>' +
+    '<p class="mut">Clique em <b>Inserir</b> para pôr o texto na caixa de mensagem, ou em <b>Enviar</b> para anexar o arquivo na conversa aberta. Você confere e envia.</p>' +
+    '<div class="tabs">' + FILTROS.map(function (f) { return '<button class="chip' + (E.midiaFiltro === f[0] ? ' on' : '') + '" data-mf="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+    '<input id="mdQ" placeholder="Procurar" value="' + esc(E.midiaQ) + '" style="margin-top:8px"></div>';
+  if (!r) return h + '<div class="card"><p class="mut" style="margin:0">Carregando…</p></div>';
+  if (r.erro) return h + '<div class="card"><p class="err">' + esc(r.erro) + '</p></div>';
+  var nq = norm(E.midiaQ);
+  var l = (r.midias || []).filter(function (m) {
+    var tp = m.tipo === 'audio' ? 'arquivo' : m.tipo;
+    return (E.midiaFiltro === 'todos' || tp === E.midiaFiltro) && (!nq || norm(m.titulo + ' ' + m.texto).indexOf(nq) >= 0);
+  });
+  var grupo = function (esc0, tit) {
+    var xs = l.filter(function (m) { return m.escopo === esc0; }); if (!xs.length) return '';
+    return '<div class="card"><h3>' + tit + ' (' + xs.length + ')</h3>' + xs.map(function (m) {
+      var pode = m.donoId === E.usuario.id || E.usuario.papel === 'diretor';
+      return '<div class="md"><span class="ic">' + (ICONE[m.tipo] || '📎') + '</span><div class="tx"><b>' + esc(m.titulo) + '</b>' + (m.arquivo ? ' <span class="mut">· ' + esc(tam(m.arquivo.tamanho)) + '</span>' : '') + (m.texto ? '<p>' + esc(m.texto) + '</p>' : '') + '</div>' +
+        '<div class="bt">' + (m.arquivo ? '<button class="btn pri" data-menv="' + esc(m.id) + '">Enviar</button>' : '') + (m.texto ? '<button class="btn' + (m.arquivo ? '' : ' pri') + '" data-mins="' + esc(m.id) + '">' + (m.arquivo ? 'Texto' : 'Inserir') + '</button>' : '') +
+        (pode ? '<button class="x2" data-mdel="' + esc(m.id) + '" title="Apagar">apagar</button>' : '') + '</div></div>';
+    }).join('') + '</div>';
+  };
+  h += grupo('equipe', 'Da equipe (Diretoria)') + grupo('pessoal', 'Minhas') + (l.length ? '' : '<div class="card"><p class="mut" style="margin:0">Nada aqui ainda.</p></div>');
+  h += '<div class="card"><h3>Nova mídia</h3>' + (E.midiaNova ? '<label>Título<input id="mnT" placeholder="Ex.: Apresentação Nanolux, Vídeo da aplicação"></label>' +
+    '<label>Texto (mensagem rápida ou legenda)<textarea id="mnX" rows="3"></textarea></label><label>Arquivo (foto, vídeo, PDF, até 25 MB)<input id="mnF" type="file"></label>' +
+    (r.podeEquipe ? '<label>Para quem<select id="mnE"><option value="equipe">Toda a equipe</option><option value="pessoal">Só eu</option></select></label>' : '') +
+    '<div class="row"><button class="btn pri" id="mnOk">Salvar</button><button class="btn" id="mnX0">Cancelar</button></div><div class="err" id="mnE0"></div>'
+    : '<button class="btn" id="mnAbrir" style="width:100%">+ Adicionar mensagem rápida ou arquivo</button>') + '</div>';
+  return h;
+}
+function tam(b) { b = +b || 0; return b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+var cacheArq = {};
+function arquivoDe(m) {
+  if (cacheArq[m.id]) return Promise.resolve(cacheArq[m.id]);
+  return api('crmBaixarMidia', { id: m.id }).then(function (r) {
+    var bin = atob(r.base64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var f = new File([u8], r.nome, { type: r.mime }); cacheArq[m.id] = f; return f;
+  });
+}
+function lerArquivoB64(f) { return new Promise(function (ok, erro) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { erro(new Error('Não consegui ler o arquivo.')); }; r.readAsDataURL(f); }); }
+function ligarMidias() {
+  var b, mid = function (id) { return (E.midias.midias || []).filter(function (x) { return x.id === id; })[0]; };
+  if ((b = $('mdVoltar'))) b.onclick = function () { E.tela = ''; render(); };
+  raiz.querySelectorAll('[data-mf]').forEach(function (x) { x.onclick = function () { E.midiaFiltro = x.dataset.mf; render(); }; });
+  if ((b = $('mdQ'))) b.oninput = function () { E.midiaQ = this.value; var pos = this.selectionStart; render(); var q = $('mdQ'); q.focus(); q.setSelectionRange(pos, pos); };
+  if ((b = $('mnAbrir'))) b.onclick = function () { E.midiaNova = true; render(); };
+  if ((b = $('mnX0'))) b.onclick = function () { E.midiaNova = false; render(); };
+  if ((b = $('mnOk'))) b.onclick = function () {
+    var bt = this, f = $('mnF').files[0], req = { midia: { titulo: $('mnT').value, texto: $('mnX').value, escopo: $('mnE') ? $('mnE').value : 'pessoal' } };
+    if (f && f.size > 25 * 1048576) { $('mnE0').textContent = 'O arquivo passa de 25 MB.'; return; }
+    bt.disabled = true;
+    (f ? lerArquivoB64(f).then(function (b64) { req.base64 = b64; req.nomeArquivo = f.name; req.tipoArquivo = f.type; }) : Promise.resolve())
+      .then(function () { return api('crmSalvarMidia', req); })
+      .then(function (r) { E.midias = r; E.midiaNova = false; render(); })
+      .catch(function (e) { bt.disabled = false; $('mnE0').textContent = e.message; });
+  };
+  raiz.querySelectorAll('[data-mins]').forEach(function (x) { x.onclick = function () {
+    var m = mid(x.dataset.mins); if (!m) return;
+    if (!W.caixa()) { E.aviso = 'Abra uma conversa para inserir a mensagem.'; E.tela = ''; render(); return; }
+    W.inserirTexto(m.texto); E.rapidaAte = Date.now() + 10 * 60000; /* a próxima mensagem enviada conta como resposta rápida */
+  }; });
+  raiz.querySelectorAll('[data-menv]').forEach(function (x) { x.onclick = function () {
+    var m = mid(x.dataset.menv); if (!m) return;
+    x.disabled = true; x.textContent = '…';
+    arquivoDe(m).then(function (f) {
+      x.disabled = false; x.textContent = 'Enviar';
+      if (W.caixa() && W.colarArquivo(f)) { E.rapidaAte = Date.now() + 10 * 60000; return; }
+      var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+      E.aviso = 'Não consegui anexar direto. Baixei o arquivo: arraste-o para a conversa.'; E.tela = ''; render();
+    }).catch(function (e) { x.disabled = false; x.textContent = 'Enviar'; E.aviso = e.message; render(); });
+  }; });
+  raiz.querySelectorAll('[data-mdel]').forEach(function (x) { x.onclick = function () {
+    if (x.dataset.ok !== '1') { x.dataset.ok = '1'; x.textContent = 'confirmar?'; return; }
+    api('crmApagarMidia', { id: x.dataset.mdel }).then(function (r) { E.midias = r; render(); }).catch(function (e) { E.aviso = e.message; render(); });
+  }; });
+}
+
+/* ---------- calculadora de orçamento ---------- */
+function n2(v) { return parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0; }
+function n2s(v) { return String(v || '').indexOf(',') >= 0 ? n2(v) : parseFloat(v) || 0; }
+function m2Comodo(x) { var alt = String(x.altura || '').trim() ? n2s(x.altura) : 1; return Math.round(n2s(x.largura) * alt * Math.max(1, n2s(x.pecas) || 1) * 100) / 100; }
+function carregarCalcCfg() {
+  if (E.calcCfg) return calcular();
+  api('crmCalcConfig', {}).then(function (r) {
+    E.calcCfg = r; var k = E.calc; if (k && !k.produto && r.produtos.length) { k.produto = r.produtos[0].id; k.valorM2 = String(r.produtos[0].valor); }
+    if (E.tela === 'calc') render(); calcular();
+  }).catch(function (e) { E.calcRes = { erro: e.message }; if (E.tela === 'calc') render(); });
+}
+function telaCalc() {
+  var k = E.calc || (E.calc = novoCalc()), cfg = E.calcCfg, d = E.dados || {};
+  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">🧮 Orçamento' + (d.cliente && !d.restrito ? ' · ' + esc(d.cliente.nome) : '') + '</h3><button class="btn" id="ccVoltar">← Voltar</button></div>';
+  if (!cfg) return h + '<p class="mut">Carregando a tabela de preços…</p></div>';
+  h += '<label style="margin-top:8px">Produto<select id="ccP">' + cfg.produtos.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === k.produto ? ' selected' : '') + '>' + esc(p.nome) + '</option>'; }).join('') + '</select></label>' +
+    '<label>Valor do m² (R$)<input id="ccV" inputmode="decimal" value="' + esc(k.valorM2) + '"></label>' +
+    '<h3 style="margin-top:10px">Cômodos</h3><div class="cm cmh"><span>Cômodo</span><span>Larg. (m)</span><span>Alt. (m)</span><span>Peças</span><span style="text-align:right">m²</span><span></span></div>' +
+    k.comodos.map(function (x, i) {
+      return '<div class="cm" data-cm="' + i + '"><input data-k="nome" value="' + esc(x.nome) + '" placeholder="Sala, quarto…"><input data-k="largura" inputmode="decimal" value="' + esc(x.largura) + '"><input data-k="altura" inputmode="decimal" value="' + esc(x.altura) + '"><input data-k="pecas" inputmode="numeric" value="' + esc(x.pecas) + '">' +
+        '<span class="a" data-a="' + i + '">' + m2Comodo(x).toLocaleString('pt-BR') + '</span><button class="x2" data-cmx="' + i + '" title="Tirar">✕</button></div>';
+    }).join('') +
+    '<div class="row"><button class="btn" id="ccAdd">+ Cômodo</button><span class="mut">Já tem o m²? Ponha na largura e deixe a altura vazia.</span></div>' +
+    '<div class="row" style="margin-top:8px"><label style="flex:1;margin:0">Desconto<input id="ccD" inputmode="decimal" value="' + esc(k.desconto) + '"></label><label style="width:80px;margin:0">Tipo<select id="ccDT"><option value="valor"' + (k.descTipo === 'valor' ? ' selected' : '') + '>R$</option><option value="pct"' + (k.descTipo === 'pct' ? ' selected' : '') + '>%</option></select></label></div>' +
+    '<label style="margin-top:8px">Pagamento<select id="ccF">' + (cfg.formas || ['PIX']).map(function (f) { return '<option' + (f === k.forma ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+    '<div id="ccRes">' + resCalc() + '</div>' +
+    (d.cliente && !d.restrito ? '<button class="btn pri" id="ccCriar" style="width:100%;margin-top:10px">Criar orçamento no sistema</button><p class="mut" style="margin:6px 0 0">Abre a plataforma já com ' + esc(d.cliente.nome) + ', o telefone e estes cômodos.</p>' : '<p class="mut" style="margin:8px 0 0">Cadastre o cliente para criar o orçamento no sistema.</p>') + '</div>';
+  return h;
+}
+function resCalc() {
+  var r = E.calcRes; if (!r) return '';
+  if (r.erro) return '<p class="err">' + esc(r.erro) + '</p>';
+  var abaixo = r.precisaAutorizacao;
+  return '<div class="res' + (abaixo ? ' au' : '') + '"><div class="kv"><span>Área total</span><b>' + m2(r.area) + '</b><span>Total</span><b>' + brl(r.total) + '</b>' + (r.desconto ? '<span>Desconto</span><b>− ' + brl(r.desconto) + '</b>' : '') +
+    '<span>Valor final</span><b style="font-size:15px">' + brl(r.valorFinal) + '</b><span>m² efetivo</span><b class="' + (abaixo ? 'red' : '') + '">' + brl(r.m2Efetivo) + (r.refM2 ? ' <span class="mut">(mínimo ' + brl(r.refM2) + ')</span>' : '') + '</b></div>' +
+    (abaixo ? '<p class="red" style="margin:6px 0 0;font-weight:700">Abaixo do mínimo: precisa de autorização da Diretoria.</p>' : '') + '</div>';
+}
+var tCalc = null, seqCalc = 0;
+function calcular() {
+  clearTimeout(tCalc);
+  tCalc = setTimeout(function () {
+    var k = E.calc; if (!k || !k.produto) return;
+    var meu = ++seqCalc, req = { calc: { produto: k.produto, valorM2: n2s(k.valorM2), desconto: n2s(k.desconto), descTipo: k.descTipo, forma: k.forma, comodos: k.comodos.map(function (x) { return { nome: x.nome, m2: m2Comodo(x) }; }) } };
+    api('crmCalcular', req).then(function (r) { if (meu !== seqCalc) return; E.calcRes = r; var box = raiz.getElementById('ccRes'); if (box) box.innerHTML = resCalc(); })
+      .catch(function (e) { if (meu === seqCalc) { E.calcRes = { erro: e.message }; var box = raiz.getElementById('ccRes'); if (box) box.innerHTML = resCalc(); } });
+  }, 400);
+}
+function ligarCalc() {
+  var k = E.calc, b; if (!k) return;
+  if ((b = $('ccVoltar'))) b.onclick = function () { E.tela = ''; render(); };
+  if ((b = $('ccP'))) b.onchange = function () { k.produto = this.value; var p = (E.calcCfg.produtos || []).filter(function (x) { return x.id === k.produto; })[0]; if (p) { k.valorM2 = String(p.valor); $('ccV').value = k.valorM2; } calcular(); };
+  if ((b = $('ccV'))) b.oninput = function () { k.valorM2 = this.value; calcular(); };
+  if ((b = $('ccD'))) b.oninput = function () { k.desconto = this.value; calcular(); };
+  if ((b = $('ccDT'))) b.onchange = function () { k.descTipo = this.value; calcular(); };
+  if ((b = $('ccF'))) b.onchange = function () { k.forma = this.value; calcular(); };
+  raiz.querySelectorAll('[data-cm] input').forEach(function (inp) { inp.oninput = function () {
+    var i = +inp.closest('[data-cm]').dataset.cm, x = k.comodos[i]; x[inp.dataset.k] = inp.value;
+    var a = raiz.querySelector('[data-a="' + i + '"]'); if (a) a.textContent = m2Comodo(x).toLocaleString('pt-BR'); calcular();
+  }; });
+  raiz.querySelectorAll('[data-cmx]').forEach(function (x) { x.onclick = function () { k.comodos.splice(+x.dataset.cmx, 1); if (!k.comodos.length) k.comodos.push(novoCalc().comodos[0]); render(); calcular(); }; });
+  if ((b = $('ccAdd'))) b.onclick = function () { k.comodos.push({ nome: '', largura: '', altura: '', pecas: '1', m2: '' }); render(); var l = raiz.querySelectorAll('[data-cm] input[data-k="nome"]'); if (l.length) l[l.length - 1].focus(); };
+  if ((b = $('ccCriar'))) b.onclick = function () {
+    var calc = { produto: k.produto, valorM2: n2s(k.valorM2), desconto: n2s(k.desconto), descTipo: k.descTipo, forma: k.forma, comodos: k.comodos.map(function (x) { return { nome: x.nome || 'Cômodo', m2: m2Comodo(x) }; }).filter(function (x) { return x.m2 > 0; }) };
+    if (!calc.comodos.length) { var box = raiz.getElementById('ccRes'); if (box) box.innerHTML = '<p class="err">Preencha pelo menos um cômodo com as medidas.</p>'; return; }
+    abrirSite('#/proposta?cliente=' + encodeURIComponent(E.dados.cliente.id) + '&calc=' + encodeURIComponent(JSON.stringify(calc)));
+  };
+}
 })();

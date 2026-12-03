@@ -347,8 +347,23 @@ function navegar() {
   var q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (r === 'proposta' && (q.get('orc') || q.get('cliente')) && NX.proposta) {
     history.replaceState(null, '', '#/proposta');
-    if (q.get('orc')) return NX.proposta.abrir(q.get('orc'));
-    if ((S.clientes || []).some(function (c) { return c.id === q.get('cliente'); })) return NX.proposta.novoParaCliente(q.get('cliente'));
+    var orcId = q.get('orc'), cid = q.get('cliente'), calc = null;
+    try { calc = q.get('calc') ? JSON.parse(q.get('calc')) : null; } catch (e) { calc = null; }
+    var temOrc = function () { return (S.orcs || []).some(function (o) { return o.id === orcId; }); };
+    var temCli = function () { return (S.clientes || []).some(function (c) { return c.id === cid; }); };
+    if (orcId) {
+      if (temOrc()) return NX.proposta.abrir(orcId);
+      /* orçamento feito depois que o site abriu: recarrega e abre */
+      NX.recarregar().then(function () { if (temOrc()) NX.proposta.abrir(orcId); else { NX.toast('Orçamento não encontrado', true); NX.ir('proposta'); } }).catch(function (e) { NX.toast(e.message, true); });
+      return;
+    }
+    if (temCli()) return NX.proposta.novoParaCliente(cid, calc);
+    /* cliente cadastrado pela extensão depois do login: busca no CRM e já começa o orçamento com nome e telefone */
+    NX.api('crmBuscar', { clienteId: cid }).then(function (rb) {
+      if (rb.cliente && !rb.restrito) { NX.upsertCliente(rb.cliente); return NX.proposta.novoParaCliente(cid, calc); }
+      return NX.recarregar().then(function () { if (temCli()) NX.proposta.novoParaCliente(cid, calc); else { NX.toast('Cliente não encontrado', true); NX.ir('proposta'); } });
+    }).catch(function (e) { NX.toast(e.message, true); NX.ir('proposta'); });
+    return;
   }
   var view = NX.$('#view'); view.innerHTML = '';
   window.scrollTo(0, 0);

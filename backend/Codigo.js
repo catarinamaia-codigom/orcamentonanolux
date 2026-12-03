@@ -519,7 +519,9 @@ var NX_ABAS = {
   /* CRM SOMMAR */
   Negocios: ['id', 'clienteId', 'telefone', 'responsavel', 'fase', 'status', 'proximoPassoEm', 'atualizadoEm', 'json'],
   CrmEventos: ['id', 'em', 'tipo', 'clienteId', 'negocioId', 'por', 'texto', 'json'],
-  Toques: ['id', 'dia', 'clienteId', 'telefone', 'usuario', 'mensagens', 'atualizacoes', 'atualizadoEm', 'json']
+  Toques: ['id', 'dia', 'clienteId', 'telefone', 'usuario', 'mensagens', 'atualizacoes', 'atualizadoEm', 'json'],
+  Mensagens: ['id', 'clienteId', 'telefone', 'em', 'de', 'texto', 'json'],
+  Midias: ['id', 'escopo', 'donoId', 'tipo', 'titulo', 'atualizadoEm', 'json']
 };
 
 function doGet() {
@@ -585,6 +587,14 @@ function nxRotear(req) {
   if (a === 'crmParaBsc') return nxComTrava(function () { return nxCrmParaBsc(u, req); });
   if (a === 'crmMencaoVista') return nxComTrava(function () { return nxCrmMencaoVista(u, req); });
   if (a === 'crmMeuDia') return nxCrmMeuDia(u, req);
+  if (a === 'crmMensagens') return nxComTrava(function () { return nxCrmMensagens(u, req); });
+  if (a === 'crmConversa') return nxCrmConversa(u, req);
+  if (a === 'crmMidias') return nxCrmMidias(u);
+  if (a === 'crmSalvarMidia') return nxComTrava(function () { return nxCrmSalvarMidia(u, req); });
+  if (a === 'crmApagarMidia') return nxComTrava(function () { return nxCrmApagarMidia(u, req); });
+  if (a === 'crmBaixarMidia') return nxCrmBaixarMidia(u, req);
+  if (a === 'crmCalcConfig') return nxCrmCalcConfig(u);
+  if (a === 'crmCalcular') return nxCrmCalcular(u, req);
   if (a === 'crmMetas') return nxCrmMetas(u, req);
   if (a === 'crmSalvarMetas') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmSalvarMetas(u, req); }); }
   if (a === 'crmCriarNegocios') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmCriarNegocios(u); }); }
@@ -1491,8 +1501,13 @@ function nxCrmToquesResumo(cfg, clienteId, telefone, toques) {
   meus.sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)); });
   var rec = meus.filter(function (t) { return t.dia >= lim; });
   var msgs = rec.reduce(function (s, t) { return s + (t.mensagens || 0); }, 0), pouco = rec.reduce(function (s, t) { return s + (t.rapidas || 0) + (t.repetidas || 0); }, 0);
-  var ultimo = meus[0] || null;
-  return { total: meus.length, ultimoDia: ultimo ? ultimo.dia : '', ultimoPor: ultimo ? ultimo.usuario : '', ultimaConversaEm: ultimo ? (ultimo.ultimaMensagemEm || ultimo.atualizadoEm) : '',
+  var ultimo = meus[0] || null, diasT = {}, ligT = 0;
+  /* touch = cada dia em que houve conversa no WhatsApp + cada ligação registrada */
+  meus.forEach(function (t) { if (t.mensagens > 0 || t.conversa) diasT[t.dia] = true; ligT += t.ligacoes || 0; });
+  var mesIni = nxCrmDia().slice(0, 8) + '01', diasMes = {}, ligMes = 0;
+  meus.forEach(function (t) { if (t.dia >= mesIni) { if (t.mensagens > 0 || t.conversa) diasMes[t.dia] = true; ligMes += t.ligacoes || 0; } });
+  return { touches: Object.keys(diasT).length + ligT, touchesDias: Object.keys(diasT).length, touchesLigacoes: ligT, touchesMes: Object.keys(diasMes).length + ligMes,
+           total: meus.length, ultimoDia: ultimo ? ultimo.dia : '', ultimoPor: ultimo ? ultimo.usuario : '', ultimaConversaEm: ultimo ? (ultimo.ultimaMensagemEm || ultimo.atualizadoEm) : '',
            diasRecentes: rec.length, mensagensRecentes: msgs,
            poucoPersonalizada: msgs >= (cfg.alertaMinMensagens || 4) && pouco / msgs >= (cfg.alertaLimite || 0.6) };
 }
@@ -1504,6 +1519,7 @@ function nxCrmToque(u, cli, telefone, add, toques) {
   if (cli && !t.clienteId) t.clienteId = cli.id;
   add = add || {};
   t.atualizacoes += add.atualizacoes || 0;
+  t.ligacoes = (t.ligacoes || 0) + (add.ligacoes || 0);
   (add.msgs || []).forEach(function (m) {
     var id = String(m.id || '').slice(0, 120);
     if (id && t.ids.indexOf(id) >= 0) return;
@@ -1557,7 +1573,8 @@ function nxCrmMetricas(cfg, c, neg, evs, toques) {
   if (nota != null) partes.push([nota * 20, 30]);
   var peso = partes.reduce(function (s, p) { return s + p[1]; }, 0), qual = peso ? Math.round(partes.reduce(function (s, p) { return s + p[0] * p[1]; }, 0) / peso) : null;
   var hoje = nxCrmDia();
-  return { toques: diasToque, mensagens: msgs, rapidas: rap, repetidas: rep, personalizacao: pers,
+  var diasConversa = meus.filter(function (t) { return t.mensagens > 0 || t.conversa; }).map(function (t) { return t.dia; }).filter(function (d, i, l) { return l.indexOf(d) === i; }).length;
+  return { touches: diasConversa + lig.length, touchesDias: diasConversa, touchesLigacoes: lig.length, toques: diasToque, mensagens: msgs, rapidas: rap, repetidas: rep, personalizacao: pers,
            ligacoes: lig.length, ligacoesAtendidas: lig.filter(function (e) { return e.resultado === 'Atendeu'; }).length,
            comentarios: evs.filter(function (e) { return e.tipo === 'comentario'; }).length,
            atividadesFeitas: evs.filter(function (e) { return e.tipo === 'atividade'; }).length,
@@ -1579,7 +1596,7 @@ function nxCrmBuscar(u, req) {
     c = achados.filter(function (x) { return nxCrmVe(u, x, negs, orcsTodos); })[0] || achados[0] || null;
   }
   var base = { ok: true, config: nxCrmCfgPublica(cfg), usuario: nxPublico(u), assinaturas: (nxUsuario(u.id) || {}).assinaturas || [] };
-  if (!c) { base.cliente = null; base.toques = nxCrmToquesResumo(cfg, '', req.telefone); return base; }
+  if (!c) { base.cliente = null; base.toques = nxCrmToquesResumo(cfg, '', req.telefone); base.parecidos = nxCrmParecidos(u, clientes, negs, req.nome, req.telefone); return base; }
   if (!nxCrmVe(u, c, negs, orcsTodos)) {
     var n0 = nxCrmNegocioDe(c.id, negs);
     base.cliente = { id: c.id, nome: c.nome, outroResponsavel: (n0 && n0.responsavel) || c.vendedor || 'outra pessoa' };
@@ -1603,6 +1620,21 @@ function nxCrmBuscar(u, req) {
   return base;
 }
 
+/* possíveis duplicados: mesmo nome (sem acento, primeiro + último nome) ou mesmos 8 últimos dígitos */
+function nxCrmParecidos(u, clientes, negs, nome, telefone) {
+  var n = nxNormNome(nome || ''), partes = n.split(' ').filter(Boolean), chave = partes.length >= 2 ? partes[0] + ' ' + partes[partes.length - 1] : '';
+  var fim8 = nxDig(telefone).slice(-8);
+  return clientes.filter(function (c) {
+    var cn = nxNormNome(c.nome || ''), cp = cn.split(' ').filter(Boolean);
+    var mesmoNome = chave && cp.length >= 2 && cp[0] + ' ' + cp[cp.length - 1] === chave;
+    var mesmoFim = fim8.length === 8 && nxDig(c.telefone).slice(-8) === fim8;
+    return mesmoNome || mesmoFim;
+  }).slice(0, 5).map(function (c) {
+    var ng = nxCrmNegocioDe(c.id, negs), dono = (ng && ng.responsavelId) || c.vendedorId;
+    return { id: c.id, nome: c.nome, telefone: nxCrmVe(u, c, negs, null) ? c.telefone : String(c.telefone || '').replace(/\d(?=\d{4})/g, '•'), responsavel: (ng && ng.responsavel) || c.vendedor || '', meu: dono === u.id, fase: ng ? ng.fase : '' };
+  });
+}
+
 /* cadastro rápido pela extensão: nome + telefone (o telefone é a chave) */
 function nxCrmCadastrar(u, req) {
   var d = req.cliente || {}, nome = String(d.nome || '').trim(), tel = nxTelNorm(d.telefone);
@@ -1611,8 +1643,17 @@ function nxCrmCadastrar(u, req) {
   var cfg = nxCrmCfg(), clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; });
   var igual = clientes.filter(function (x) { return nxMesmoTelefone(x.telefone, tel); })[0];
   if (igual) {
-    if (!nxCrmVe(u, igual, null, null)) throw new Error('Este telefone já é de um cliente de ' + (igual.vendedor || 'outra pessoa') + '. Peça à Diretoria para transferir.');
+    if (!nxCrmVe(u, igual, null, null)) {
+      /* avisa a Diretoria: alguém tentou cadastrar um cliente que já é de outro vendedor */
+      nxCrmEvento(u, 'duplicidade', igual, nxCrmNegocioDe(igual.id, null), { texto: u.nome + ' tentou cadastrar este telefone, que já é de ' + (igual.vendedor || 'outra pessoa') + '.', mencoes: nxCrmEquipe().filter(function (x) { return x.papel === 'diretor' && x.id !== u.id; }).map(function (x) { return x.id; }), vistoPor: {} });
+      throw new Error('Este telefone já é de um cliente de ' + (igual.vendedor || 'outra pessoa') + '. A Diretoria foi avisada. Não atenda sem combinar com ela.');
+    }
     return nxCrmBuscar(u, { clienteId: igual.id });
+  }
+  var par = nxCrmParecidos(u, clientes, null, nome, tel).filter(function (x) { return !x.meu; });
+  if (par.length && !req.confirmarParecido) {
+    var e = new Error('Já existe cliente com nome parecido de outro vendedor: ' + par.map(function (x) { return x.nome + ' (' + (x.responsavel || '—') + ')'; }).join(', ') + '. Confira antes de cadastrar.');
+    throw e;
   }
   var agora = new Date().toISOString();
   var c = { id: Utilities.getUuid(), criadoEm: agora, atualizadoEm: agora, vendedorId: u.id, vendedor: u.nome, nome: nome.slice(0, 200), telefone: tel,
@@ -1621,6 +1662,7 @@ function nxCrmCadastrar(u, req) {
   var neg = { id: Utilities.getUuid(), clienteId: c.id, telefone: tel, responsavelId: u.id, responsavel: u.nome, fase: cfg.faseInicial, status: (cfg.status[cfg.faseInicial] || [''])[0], criadoEm: agora, atualizadoEm: agora };
   nxGravar('Negocios', neg);
   nxCrmEvento(u, 'cadastro', c, neg, { texto: 'Cliente cadastrado pela ' + (req.origemTela === 'site' ? 'página CRM' : 'extensão do WhatsApp'), fase: neg.fase, status: neg.status });
+  if (par.length) nxCrmEvento(u, 'duplicidade', c, neg, { texto: 'Cadastrado mesmo com nome parecido de outro vendedor: ' + par.map(function (x) { return x.nome + ' (' + (x.responsavel || '—') + ')'; }).join(', '), mencoes: nxCrmEquipe().filter(function (x) { return x.papel === 'diretor' && x.id !== u.id; }).map(function (x) { return x.id; }), vistoPor: {} });
   nxCrmToque(u, c, tel, { atualizacoes: 1 });
   return nxCrmBuscar(u, { clienteId: c.id });
 }
@@ -1652,7 +1694,7 @@ function nxCrmMudar(u, req) {
     if (pxe && !/^\d{4}-\d{2}-\d{2}$/.test(pxe)) throw new Error('Data da próxima atividade inválida.');
     if (px !== (neg.proximoPasso || '') || pxe !== (neg.proximoPassoEm || '') || pxt !== (neg.proximoTipo || '')) { neg.proximoPasso = px; neg.proximoPassoEm = pxe; neg.proximoTipo = pxt; mud.push('proximo'); }
   }
-  if (req.prioridade != null) { var pr = Math.max(0, Math.min(3, Math.round(+req.prioridade || 0))); if (pr !== (neg.prioridade || 0)) { neg.prioridade = pr; mud.push('prioridade'); } }
+  if (req.prioridade != null) { var pr = Math.max(0, Math.min(5, Math.round(+req.prioridade || 0))); if (pr !== (neg.prioridade || 0)) { neg.prioridade = pr; mud.push('prioridade'); } }
   if (req.passo && req.passo.item) {
     var fp = neg.fase || '', it = String(req.passo.item).slice(0, 160);
     neg.passos = neg.passos || {}; neg.passos[fp] = neg.passos[fp] || {};
@@ -1668,7 +1710,7 @@ function nxCrmMudar(u, req) {
   if (mud.indexOf('status') >= 0 || (mud.indexOf('fase') >= 0 && neg.status !== antes.status)) txt.push('Status: ' + (antes.status || '—') + ' → ' + (neg.status || '—'));
   if (mud.indexOf('proximo') >= 0) txt.push('Próxima atividade: ' + (neg.proximoTipo ? neg.proximoTipo + ' · ' : '') + (neg.proximoPasso || '—') + (neg.proximoPassoEm ? ' em ' + neg.proximoPassoEm.split('-').reverse().join('/') : ''));
   if (mud.indexOf('responsavel') >= 0) txt.push('Responsável: ' + neg.responsavel);
-  if (mud.indexOf('prioridade') >= 0) txt.push('Prioridade: ' + (neg.prioridade ? new Array(neg.prioridade + 1).join('★') : 'sem estrela'));
+  if (mud.indexOf('prioridade') >= 0) txt.push('Qualidade do lead: ' + (neg.prioridade ? new Array(neg.prioridade + 1).join('★') + ' (' + neg.prioridade + '/5)' : 'sem estrela'));
   if (mud.indexOf('passo') >= 0) txt.push((req.passo.feito ? 'Feito: ' : 'Desmarcado: ') + req.passo.item);
   var origem = req.origemTela || 'extensao';
   if (feita) nxCrmEvento(u, 'atividade', c, neg, { texto: (feita.tipo ? feita.tipo + ': ' : '') + feita.titulo, atividade: feita, origem: origem });
@@ -1754,8 +1796,8 @@ function nxCrmLigacao(u, req) {
   var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null);
   var res = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'].indexOf(req.resultado) >= 0 ? req.resultado : 'Atendeu';
   var min = Math.max(0, Math.min(600, Math.round(+req.minutos || 0)));
-  nxCrmEvento(u, 'ligacao', c, neg, { resultado: res, minutos: min, texto: res + (min ? ' · ' + min + ' min' : '') + (req.texto ? ' · ' + String(req.texto).trim().slice(0, 2000) : ''), origem: req.origemTela || 'extensao' });
-  nxCrmToque(u, c, c.telefone, { atualizacoes: 1 });
+  nxCrmEvento(u, 'ligacao', c, neg, { touch: true, resultado: res, minutos: min, texto: res + (min ? ' · ' + min + ' min' : '') + (req.texto ? ' · ' + String(req.texto).trim().slice(0, 2000) : ''), origem: req.origemTela || 'extensao' });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1, ligacoes: 1 });
   return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
 }
 function nxPastaCrm() {
@@ -1914,4 +1956,106 @@ function nxCrmSalvarMetas(u, req) {
   linha.valor = m; linha.atualizadoEm = new Date().toISOString();
   nxGravar('Config', linha);
   return nxCrmMetas(u, { periodo: req.periodo });
+}
+
+/* ---------- histórico da conversa (mensagens lidas da tela do WhatsApp pela extensão) ---------- */
+function nxCrmMensagens(u, req) {
+  var tel = nxTelNorm(req.telefone); if (nxDig(tel).length < 10) throw new Error('Telefone inválido.');
+  var cli = nxLer('Clientes').filter(function (c) { return !c.excluido && nxMesmoTelefone(c.telefone, tel); })[0] || null;
+  var ja = {}; nxLer('Mensagens').forEach(function (m) { ja[m.id] = true; });
+  var n = 0, diasEu = {};
+  (req.itens || []).slice(0, 400).forEach(function (m) {
+    var id = String(m.id || '').slice(0, 160); if (!id || ja[id]) return; ja[id] = true;
+    nxGravar('Mensagens', { id: id, clienteId: cli ? cli.id : '', telefone: tel, em: String(m.em || '').slice(0, 30), de: m.de === 'eu' ? 'eu' : 'cliente',
+      texto: String(m.texto || '').slice(0, 4000), autor: String(m.autor || '').slice(0, 80), tipo: String(m.tipo || 'texto').slice(0, 20), salvoPor: u.nome, salvoEm: new Date().toISOString() });
+    n++;
+    if (m.de === 'eu' && /^\d{4}-\d{2}-\d{2}/.test(String(m.em || ''))) diasEu[String(m.em).slice(0, 10)] = true;
+  });
+  /* dia em que conversamos (mensagem nossa) conta como touch, mesmo se lido depois no histórico */
+  var dias = Object.keys(diasEu);
+  if (dias.length) {
+    var toques = nxLer('Toques');
+    dias.forEach(function (dia) {
+      var doDia = toques.filter(function (t) { return t.dia === dia && ((cli && t.clienteId === cli.id) || (!t.clienteId && nxMesmoTelefone(t.telefone, tel))); });
+      if (doDia.some(function (t) { return t.mensagens > 0 || t.conversa; })) return;
+      var t = doDia.filter(function (x) { return x.usuarioId === u.id; })[0] || { id: Utilities.getUuid(), dia: dia, usuarioId: u.id, usuario: u.nome, clienteId: cli ? cli.id : '', telefone: tel, mensagens: 0, rapidas: 0, repetidas: 0, atualizacoes: 0, ids: [], hashes: [] };
+      t.conversa = true; t.atualizadoEm = new Date().toISOString();
+      nxGravar('Toques', t); toques.push(t);
+    });
+  }
+  return { ok: true, novas: n };
+}
+function nxCrmConversa(u, req) {
+  var c = nxCrmCliente(u, req.clienteId);
+  var l = nxLer('Mensagens').filter(function (m) { return m.clienteId === c.id || (!m.clienteId && nxMesmoTelefone(m.telefone, c.telefone)); });
+  l.sort(function (a, b) { return String(a.em).localeCompare(String(b.em)) || String(a.id).localeCompare(String(b.id)); });
+  var lim = Math.min(+req.limite || 500, 2000);
+  return { ok: true, total: l.length, mensagens: l.slice(-lim).map(function (m) { return { id: m.id, em: m.em, de: m.de, autor: m.autor, texto: m.texto, tipo: m.tipo }; }) };
+}
+
+/* ---------- mídias e mensagens rápidas (da equipe = Diretoria; pessoais = de cada um) ---------- */
+function nxPastaMidias() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_MIDIAS');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var pasta = DriveApp.createFolder('SOMMAR · Mídias do WhatsApp');
+  p.setProperty('NX_PASTA_MIDIAS', pasta.getId());
+  return pasta;
+}
+function nxCrmMidiaPublica(m) { return { id: m.id, escopo: m.escopo, donoId: m.donoId, dono: m.dono, tipo: m.tipo, titulo: m.titulo, texto: m.texto || '', atalho: m.atalho || '', arquivo: m.arquivo ? { nome: m.arquivo.nome, mime: m.arquivo.mime, tamanho: m.arquivo.tamanho } : null, usos: m.usos || 0, atualizadoEm: m.atualizadoEm }; }
+function nxCrmMidias(u) {
+  var l = nxLer('Midias').filter(function (m) { return !m.removida && (m.escopo === 'equipe' || m.donoId === u.id); });
+  l.sort(function (a, b) { return (a.escopo === b.escopo ? 0 : a.escopo === 'equipe' ? -1 : 1) || String(a.titulo).localeCompare(String(b.titulo)); });
+  return { ok: true, midias: l.map(nxCrmMidiaPublica), podeEquipe: u.papel === 'diretor' };
+}
+function nxCrmSalvarMidia(u, req) {
+  var d = req.midia || {}, todas = nxLer('Midias'), m = d.id ? todas.filter(function (x) { return x.id === d.id && !x.removida; })[0] : null, agora = new Date().toISOString();
+  if (d.id && !m) throw new Error('Mídia não encontrada.');
+  if (m && !(m.donoId === u.id || u.papel === 'diretor')) throw new Error('Só quem criou (ou a Diretoria) altera esta mídia.');
+  var escopo = d.escopo === 'equipe' ? 'equipe' : 'pessoal';
+  if (escopo === 'equipe' && u.papel !== 'diretor') throw new Error('Só a Diretoria cria mídias da equipe.');
+  if (!m) m = { id: Utilities.getUuid(), criadoEm: agora, donoId: u.id, dono: u.nome, usos: 0 };
+  m.escopo = escopo; m.titulo = nxTexto(d.titulo, 120); m.texto = nxTexto(d.texto, 4000); m.atalho = nxTexto(d.atalho, 30).replace(/\s+/g, '');
+  if (req.base64) {
+    var bytes = Utilities.base64Decode(req.base64); if (bytes.length > 25 * 1048576) throw new Error('O arquivo passa de 25 MB.');
+    var mime = nxTexto(req.tipoArquivo, 100) || 'application/octet-stream', nome = nxTexto(req.nomeArquivo, 120).replace(/[\\\/:*?"<>|]+/g, '-') || 'arquivo';
+    if (m.arquivo) { try { DriveApp.getFileById(m.arquivo.id).setTrashed(true); } catch (e) {} }
+    var arq = nxPastaMidias().createFile(Utilities.newBlob(bytes, mime, nome));
+    m.arquivo = { id: arq.getId(), nome: nome, mime: mime, tamanho: bytes.length };
+  }
+  m.tipo = !m.arquivo ? 'texto' : /^image\//.test(m.arquivo.mime) ? 'imagem' : /^video\//.test(m.arquivo.mime) ? 'video' : /pdf/.test(m.arquivo.mime) ? 'pdf' : /^audio\//.test(m.arquivo.mime) ? 'audio' : 'arquivo';
+  if (!m.titulo) m.titulo = m.arquivo ? m.arquivo.nome : m.texto.slice(0, 40);
+  if (!m.titulo) throw new Error('Escreva o texto ou escolha um arquivo.');
+  m.atualizadoEm = agora;
+  nxGravar('Midias', m);
+  return nxCrmMidias(u);
+}
+function nxCrmApagarMidia(u, req) {
+  var m = nxLer('Midias').filter(function (x) { return x.id === req.id && !x.removida; })[0];
+  if (!m) throw new Error('Mídia não encontrada.');
+  if (!(m.donoId === u.id || u.papel === 'diretor')) throw new Error('Só quem criou (ou a Diretoria) apaga esta mídia.');
+  m.removida = true; m.atualizadoEm = new Date().toISOString();
+  nxGravar('Midias', m);
+  return nxCrmMidias(u);
+}
+function nxCrmBaixarMidia(u, req) {
+  var m = nxLer('Midias').filter(function (x) { return x.id === req.id && !x.removida && (x.escopo === 'equipe' || x.donoId === u.id); })[0];
+  if (!m || !m.arquivo) throw new Error('Arquivo não encontrado.');
+  return { ok: true, nome: m.arquivo.nome, mime: m.arquivo.mime, base64: Utilities.base64Encode(DriveApp.getFileById(m.arquivo.id).getBlob().getBytes()) };
+}
+
+/* ---------- calculadora de orçamento (a mesma conta da proposta: NX_CALC.analise) ---------- */
+function nxCrmCalcConfig(u) {
+  var cfg = nxConfig(), perfil = NX_CALC.perfilDe(cfg, u), prods = NX_CALC.produtosDoPerfil(cfg, perfil) || cfg.produtos || {};
+  var lista = Object.keys(prods).filter(function (k) { return prods[k] && prods[k].contaArea && (!prods[k].tipos || prods[k].tipos.indexOf('final') >= 0); }).map(function (k) { return { id: k, nome: prods[k].rotulo || prods[k].nome, valor: NX_CALC.num(prods[k].valor), minimoM2: NX_CALC.num(prods[k].ref), unidade: prods[k].unidade || 'm²' }; });
+  return { ok: true, produtos: lista, categorias: (cfg.categorias || []).map(function (c) { return { id: c.id, nome: c.nome }; }), formas: NX_CALC.FORMAS };
+}
+function nxCrmCalcular(u, req) {
+  var cfg = nxConfig(), d = req.calc || {};
+  var itens = (d.comodos || []).slice(0, 60).map(function (c) {
+    var q = NX_CALC.num(c.m2) > 0 ? NX_CALC.num(c.m2) : NX_CALC.r2(NX_CALC.num(c.largura) * NX_CALC.num(c.altura) * Math.max(1, NX_CALC.num(c.pecas) || 1));
+    return { preset: d.produto, nome: '', area: String(c.nome || '').slice(0, 80), qtd: String(q), unidade: 'm²', valor: String(NX_CALC.num(d.valorM2)), contaArea: true };
+  }).filter(function (it) { return NX_CALC.num(it.qtd) > 0; });
+  var orc = { tipo: 'final', categoria: d.categoria || '', itens: itens, descValor: String(NX_CALC.num(d.desconto)), descTipo: d.descTipo === 'pct' ? 'pct' : 'valor', emissao: nxCrmDia(), simulacao: [{ forma: d.forma || 'PIX', pct: 100 }] };
+  var a = NX_CALC.analise(orc, cfg, null, u);
+  return { ok: true, itens: itens, area: a.area, total: a.total, desconto: a.desc, valorFinal: a.final, m2Efetivo: a.m2ef, refM2: a.ref, taxas: a.taxas, precisaAutorizacao: a.precisaAutorizacao, faixa: a.faixa || null };
 }
