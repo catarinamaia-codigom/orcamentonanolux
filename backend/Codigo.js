@@ -2094,7 +2094,8 @@ function nxCrmImportarAsana(u, req) {
   var resp = usuarios.filter(function (x) { return x.ativo && nxNormNome(x.nome).indexOf(alvo) >= 0; })[0];
   if (!resp) throw new Error('Não achei no CRM um usuário ativo com o nome "' + req.responsavel + '".');
   var limite = Math.max(1, Math.min(60, +req.limite || 25));
-  var token = PropertiesService.getScriptProperties().getProperty('ASANA_TOKEN');
+  /* com link da planilha (req.planilha) usa a planilha mesmo havendo token */
+  var token = req.planilha ? '' : PropertiesService.getScriptProperties().getProperty('ASANA_TOKEN');
   var lote = token ? nxAsanaLoteApi(token, fase, alvo, req.offset || '', limite) : nxAsanaLotePlanilha(req.planilha, fase, alvo, +req.offset || 0, limite);
   if (req.gids && req.gids.length) lote.tarefas = lote.tarefas.filter(function (t) { return req.gids.indexOf(t.gid) >= 0; });
   var clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; }), negs = nxLer('Negocios').filter(function (n) { return !n.excluido; });
