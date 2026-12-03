@@ -99,8 +99,13 @@ var S = NX.S = { token: null, user: null, cfg: C.mesclar({}), orcs: [], fats: []
 var API = (window.NX_CONFIG && window.NX_CONFIG.apiUrl || '').trim();
 try { if (!API && localStorage.getItem('nx-api')) API = localStorage.getItem('nx-api'); } catch (e) {}
 try { S.token = localStorage.getItem('nx-token'); } catch (e) {}
+/* "ver como": a Diretoria vê o sistema como outra pessoa (só leitura). Vale só nesta aba do navegador */
+NX.verComo = function () { try { return JSON.parse(sessionStorage.getItem('nx-vercomo') || 'null'); } catch (e) { return null; } };
+NX.entrarVerComo = function (u) { try { sessionStorage.setItem('nx-vercomo', JSON.stringify({ id: u.id, nome: u.nome })); } catch (e) {} location.reload(); };
+NX.sairVerComo = function () { try { sessionStorage.removeItem('nx-vercomo'); } catch (e) {} location.reload(); };
 NX.api = function (acao, dados) {
   var req = Object.assign({ acao: acao, token: S.token }, dados || {});
+  var vc = NX.verComo(); if (vc && acao !== 'login' && acao !== 'status') req.verComo = vc.id;
   var p = S.demo
     ? new Promise(function (res) { setTimeout(function () { res(window.NX_DEMO.chamar(req)); }, 120); })
     : fetch(API, { method: 'POST', body: JSON.stringify(req) }).then(function (r) { if (!r.ok) throw new Error('Servidor respondeu ' + r.status); return r.json(); });
@@ -165,6 +170,7 @@ window.addEventListener('beforeunload', function (e) {
   if (S.user && NX.rotaAtual() === 'proposta' && NX.proposta && NX.proposta.temAlteracoes && NX.proposta.temAlteracoes()) { e.preventDefault(); e.returnValue = ''; }
 });
 NX.sair = function (silencioso) {
+  try { sessionStorage.removeItem('nx-vercomo'); } catch (e) {}
   var mlb = document.getElementById('nxMelhoria'); if (mlb) mlb.parentNode.removeChild(mlb);
   S.token = null; S.user = null; S.orcs = []; S.fats = []; S.users = []; S.materiais = []; S.correcoes = []; S.simulacoes = []; S.gestores = []; S.clientes = []; S.notas = []; S.atividades = []; S.equipe = []; cascaMontada = false; if (NX.desmontarBarra) NX.desmontarBarra(); if (NX.proposta && NX.proposta.limpar) NX.proposta.limpar(); try { localStorage.removeItem('nx-token'); } catch (e) {}
   if (!silencioso) NX.telaLogin();

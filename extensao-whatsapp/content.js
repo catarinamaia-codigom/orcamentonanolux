@@ -97,7 +97,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.err{color:#b3261e;font-size:12px}.ok{color:#1b7438;font-size:12px}' +
   '.ev{border-left:3px solid #dfe8eb;padding-left:8px;margin-bottom:6px;font-size:12px}' +
   '.orc{border-top:1px solid #eef3f5;padding:6px 0;display:flex;justify-content:space-between;gap:6px;align-items:center}' +
-  '.card.atr{border-color:#e57373;border-left:4px solid #d32f2f}.red{color:#c62828}.tag.red{background:#fde3e3;color:#b3261e}' +
+  '.card.atr{border-color:#e57373;border-left:4px solid #d32f2f}.card.cor-verde{border-left:4px solid #3fa34d}.card.cor-amarelo{border-left:4px solid #e3a500}.card.cor-vermelho{border-color:#e57373;border-left:4px solid #d32f2f}.tag.ok{background:#e2f4df;color:#25692f}.red{color:#c62828}.tag.red{background:#fde3e3;color:#b3261e}' +
   '.estr{display:flex;flex:none}.st{all:unset;cursor:pointer;font-size:18px;color:#cfd8dc;padding:0 1px}.st.on{color:#f5a623}' +
   '.funil{display:flex;gap:3px;margin:2px 0 8px}.funil i{flex:1;height:6px;border-radius:3px;background:#e3eaed}.funil i.f{background:#9fd7e3}.funil i.a{background:linear-gradient(90deg,#14a8c2,#60c24b)}' +
   '.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #cfdbe0;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:#fff}.chip.on{background:#e6f6fa;border-color:#079dbb;color:#05728c}' +
@@ -126,7 +126,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.hl{background-color:#efeae2;background-image:radial-gradient(rgba(0,0,0,.04) 1px,transparent 1px);background-size:14px 14px}.bo{position:relative;border-radius:7.5px}.bo.eu{border-top-right-radius:0}.bo.ele{border-top-left-radius:0}.bo .tk{font-weight:400;color:#53bdeb;letter-spacing:-3px}' +
   '.oa{all:unset;position:absolute;top:-8px;right:6px;display:none;border:1px solid #9cc7f0;background:#fff;color:#1565c0;border-radius:9px;font-size:10px;padding:0 6px;cursor:pointer;line-height:15px}.bo:hover .oa{display:block}' +
   '.ot{all:unset;cursor:pointer;background:#dcebfb;color:#1565c0;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px;margin:-1px 0 3px}.ot.eu{align-self:flex-end}.ot.ele{align-self:flex-start}' +
-  '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
+  '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0;font-style:italic}.bo[data-obsclick]{cursor:pointer}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
   '.bo i.au{background:#fff3cd;color:#7a5200;border-radius:5px;padding:1px 5px;font-weight:600;align-self:flex-start}' +
   '.hh .row .btn{padding:3px 8px;font-size:11.5px}.bo.sel{outline:2px solid #079dbb}.bo input{width:auto;align-self:flex-start;margin:0 0 2px}' +
   '.ax{display:flex;justify-content:space-between;gap:6px;align-items:center;border-top:1px solid #eef3f5;padding:5px 0;font-size:12.5px}.ax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
@@ -142,7 +142,7 @@ function render() {
     (E.usuario ? '<button class="ib' + (E.historico ? ' on' : '') + '" id="hist" title="Histórico da conversa salvo no CRM">💬</button>' + (horizontal() ? '' : '<button class="ib' + (E.agAberto ? ' on' : '') + '" id="agB" title="Agenda do dia ou da semana, do outro lado da tela">📅</button>') : '') +
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
-    (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
+    (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + (E.usuario ? '<button class="ib" id="sairB" title="Sair (' + esc(E.usuario.nome) + ')">⏻</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
   var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa();
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
@@ -268,16 +268,20 @@ function telaCliente(d) {
   var fech = cfg.fasesFechadas || [], escada = fases.filter(function (f) { return fech.indexOf(f) < 0 || f === 'Fechado com sucesso'; }), pos = escada.indexOf(n.fase);
   var estr = ''; for (var i = 1; i <= 5; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5">★</button>';
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
-  var html = '<div class="card' + (si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
+  var dd = function (x) { return x === 0 ? 'hoje' : x === 1 ? '1 dia' : x + ' dias'; }, dt = function (x) { return esc(x.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(x)) + ')</span>'; };
+  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
     '<p class="mut" style="margin:2px 0 6px">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p>' +
-    '<span class="tch" title="Touch = cada dia com conversa + cada ligação registrada"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
-    (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : si.parado ? '<p class="tag al" style="margin:0 4px 6px 0">Parado</p>' : '') +
+    '<span class="tch" title="Touch = cada dia diferente em que falamos com o cliente + cada ligação registrada como feita"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesBase ? t.touchesBase + ' do Asana + ' : '') + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
+    (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : '') +
+    (si.diasSemRetorno ? '<p class="tag ' + (si.cor === 'vermelho' ? 'red' : si.cor === 'amarelo' ? 'al' : si.cor === 'verde' ? 'ok' : '') + '" style="margin:0 4px 6px 0" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + dd(si.diasSemRetorno) + '</p>' : '') +
+    (si.parado ? '<p class="tag al" style="margin:0 4px 6px 0" title="Dias desde a última vez que nós falamos com o cliente">Parado há ' + (si.diasSemContato == null ? 'muito tempo' : dd(si.diasSemContato)) + '</p>' : '') +
     (t.poucoPersonalizada ? '<p class="tag al" style="margin:0 0 6px">Conversa pouco personalizada</p>' : '') +
     '<div class="funil" title="' + esc(n.fase || 'sem fase') + '">' + escada.map(function (f, k) { return '<i class="' + (k < pos ? 'f' : k === pos ? 'a' : '') + '" data-funil="' + esc(f) + '" title="' + esc(f) + ' (clique para mudar)"></i>'; }).join('') + '</div>' +
     '<div class="kv"><span>Fase</span><b>' + esc(n.fase || 'sem fase') + '</b>' + (n.status ? '<span>Status</span><b>' + esc(n.status) + '</b>' : '') +
     '<span>Responsável</span><b>' + esc(n.responsavel || '—') + '</b>' +
     '<span>Touches no mês</span><b>' + (t.touchesMes || 0) + '</b>' +
-    '<span>Último contato</span><b>' + (si.ultimoContato ? esc(si.ultimoContato.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(si.ultimoContato)) + ')</span>' : 'nunca') + '</b>' +
+    '<span>Cliente falou</span><b>' + (si.ultimoCliente ? dt(si.ultimoCliente) : '<span class="mut">sem mensagem salva</span>') + '</b>' +
+    '<span>Nós falamos</span><b>' + (si.ultimoContato ? dt(si.ultimoContato) : 'nunca') + '</b>' +
     '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : 'nada agendado') + '</b>' +
     (v ? '<span>Orçamento</span><b>' + brl(v.valorFinal) + (v.area > 0 ? ' · ' + m2(v.area) : '') + (v.status === 'faturado' ? ' <span class="tag fat">faturado</span>' : '') + '</b>' +
       '<span>Cômodos</span><b>' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ') || '—') + '</b>' : '<span>Orçamento</span><b class="mut">nenhum ainda</b>') +
@@ -322,6 +326,10 @@ function $(id) { return raiz.getElementById(id); }
 function abrirSite(hash) { if (!E.siteUrl) { E.ajustes = true; render(); return; } window.open(E.siteUrl.replace(/#.*$/, '') + hash, '_blank', 'noopener'); }
 function ligar() {
   var b;
+  if ((b = $('sairB'))) b.onclick = function () {
+    if (this.dataset.ok !== '1') { this.dataset.ok = '1'; this.textContent = 'Sair?'; this.classList.add('on'); var bb = this; setTimeout(function () { if (bb.isConnected) { bb.dataset.ok = ''; bb.textContent = '⏻'; bb.classList.remove('on'); } }, 4000); return; }
+    gravar({ token: null, usuario: null }); E.usuario = null; E.dados = null; E.conv = null; E.ajustes = false; render();
+  };
   if ((b = $('pedAc'))) b.onclick = function () {
     var bt = this; bt.disabled = true; bt.textContent = 'Enviando…';
     api('crmPedirAcesso', { clienteId: E.dados.cliente.id, motivo: $('pedM').value }).then(function () { E.dados.pedidoAcesso = 'pendente'; render(); })
@@ -642,7 +650,7 @@ function bolhas(l, q) {
     var depois = (obs.length ? '<button class="ot ' + lado + '" data-obst="' + esc(m.id) + '">💬 ' + obs.length + ' obs. da gestão ' + (ab ? '▴' : '▾') + '</button>' : '') +
       (obs.length && ab ? '<div class="ob ' + lado + '">' + obs.map(function (o) { return '<div><b>' + esc(o.por || '') + '</b> <span>' + esc(String(o.em || '').slice(0, 10).split('-').reverse().join('/')) + '</span>' + (gestao ? '<button class="ox" data-obsx="' + esc(o.id) + '" title="Excluir">✕</button>' : '') + '<p>' + esc(o.texto || '').replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') +
       (E.obsNova === m.id ? '<div class="ob ' + lado + '"><textarea id="obsT" rows="2" placeholder="Observação para o vendedor"></textarea><div class="row" style="justify-content:flex-end;gap:4px"><button class="btn" data-obscancel>Cancelar</button><button class="btn pri" data-obssalvar="' + esc(m.id) + '">Salvar</button></div></div>' : '');
-    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i' + (m.tipo === 'audio' ? ' class="au"' : '') + '>' + esc(m.tipo === 'audio' ? (lado === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : (TIPOS[m.tipo] || m.tipo)) + '</i>' : '') +
+    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (gestao ? ' data-obsclick="' + esc(m.id) + '" title="Clique para comentar esta mensagem (gestão)"' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i' + (m.tipo === 'audio' ? ' class="au"' : '') + '>' + esc(m.tipo === 'audio' ? (lado === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : (TIPOS[m.tipo] || m.tipo)) + '</i>' : '') +
       '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + (lado === 'eu' ? ' <b class="tk">✓✓</b>' : '') + '</em>' + extra + '</div>' + depois;
   }).join('');
 }
@@ -670,6 +678,7 @@ function ligarObs() {
   var cid = E.dados && E.dados.cliente && E.dados.cliente.id;
   var manterTopo = function () { var hl = raiz.getElementById('histL'), top = hl ? hl.scrollTop : 0; E.convQ = E.convQ || ''; redesenharHist(); var h2 = raiz.getElementById('histL'); if (h2) h2.scrollTop = top; };
   raiz.querySelectorAll('[data-obst]').forEach(function (b) { b.onclick = function () { E.obsAberta[b.dataset.obst] = !E.obsAberta[b.dataset.obst]; manterTopo(); }; });
+  raiz.querySelectorAll('[data-obsclick]').forEach(function (b) { b.onclick = function (ev) { if (ev.target.closest('button') || String(window.getSelection && window.getSelection()) ) return; E.obsNova = E.obsNova === b.dataset.obsclick ? '' : b.dataset.obsclick; manterTopo(); var t = raiz.getElementById('obsT'); if (t) t.focus(); }; });
   raiz.querySelectorAll('[data-obsadd]').forEach(function (b) { b.onclick = function () { E.obsNova = E.obsNova === b.dataset.obsadd ? '' : b.dataset.obsadd; manterTopo(); var t = raiz.getElementById('obsT'); if (t) t.focus(); }; });
   var cc = raiz.querySelector('[data-obscancel]'); if (cc) cc.onclick = function () { E.obsNova = ''; manterTopo(); };
   var sv = raiz.querySelector('[data-obssalvar]');

@@ -62,7 +62,7 @@
   Sheet.prototype.getDataRange = function () { var self = this; return { getValues: function () { return JSON.parse(JSON.stringify(self.linhas())); } }; };
   Sheet.prototype.getRange = function (row, col, nr, nc) {
     var self = this;
-    return { setValues: function (vals) { for (var i = 0; i < nr; i++) { var r = self.linhas()[row - 1 + i] || []; for (var j = 0; j < nc; j++) r[col - 1 + j] = vals[i][j]; self.linhas()[row - 1 + i] = r; } persistir(); } };
+    return { getValues: function () { var out = []; for (var i = 0; i < nr; i++) { var r = self.linhas()[row - 1 + i] || []; out.push(JSON.parse(JSON.stringify(r.slice(col - 1, col - 1 + nc)))); } return out; }, setValues: function (vals) { for (var i = 0; i < nr; i++) { var r = self.linhas()[row - 1 + i] || []; for (var j = 0; j < nc; j++) r[col - 1 + j] = vals[i][j]; self.linhas()[row - 1 + i] = r; } persistir(); } };
   };
   g.SpreadsheetApp = {
     getActiveSpreadsheet: function () {
