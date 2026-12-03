@@ -203,7 +203,7 @@ function botaoMelhoria() {
         NX.$('#mlOk', m).onclick = function () {
           var t = NX.$('#mlT', m).value.trim(), bt = this; if (!t) return;
           bt.disabled = true;
-          NX.api('crmSugestao', { texto: t, tipo: tipo, onde: 'site: ' + pagina }).then(function () { fechar(); NX.toast('Obrigado! Enviado para a Diretoria.'); }).catch(function (e) { bt.disabled = false; NX.$('#mlE', m).textContent = e.message; });
+          NX.api('crmSugestao', { texto: t, tipo: tipo, onde: 'site: ' + pagina }).then(function (r) { if (r.correcao && S.correcoes) { S.correcoes.push(r.correcao); if (NX.badgeCorrecoes) NX.badgeCorrecoes(); } fechar(); NX.toast('Obrigado! Está nas Solicitações Sistema SOMMAR.'); }).catch(function (e) { bt.disabled = false; NX.$('#mlE', m).textContent = e.message; });
         };
       });
   };

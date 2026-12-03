@@ -25,11 +25,12 @@ function estrelas(n, editavel) {
   var h = ''; for (var i = 1; i <= 5; i++) h += '<span class="crm-star' + (i <= (n || 0) ? ' on' : '') + '"' + (editavel ? ' data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5"' : '') + '>★</span>';
   return '<span class="crm-stars">' + h + '</span>';
 }
-function touchTxt(t) {
+/* touch = mensagem enviada ou ligação tentada; no máximo 1 por dia */
+function touchTxt(t, curto) {
   t = t || {}; var n = t.touches || 0, p = [];
-  if (t.touchesBase) p.push(t.touchesBase + ' do Asana');
-  if (t.touchesBase || t.touchesLigacoes) { p.push((t.touchesDias || 0) + ' dia' + (t.touchesDias === 1 ? '' : 's') + ' de conversa'); if (t.touchesLigacoes) p.push(t.touchesLigacoes + ' lig.'); }
-  return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (p.length ? ' <span class="muted">(' + p.join(' + ') + ')</span>' : '');
+  if (t.touchesBase) p.push(t.touchesBase + ' do Asana + ' + (t.touchesDias || 0) + ' no CRM');
+  return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (!curto && p.length ? ' <span class="muted">(' + p.join('') + ')</span>' : '') +
+    (t.touchesFase != null ? ' <span class="muted">· <b>' + t.touchesFase + '</b> na fase</span>' : '');
 }
 /* 1ª resposta ainda pendente (lead novo do CRM; quem veio do Asana não tem esse registro) */
 function aguarda1a(c) { var r = c.resposta; return !!(r && !r.respondido && !r.fechado && !r.importado); }
@@ -290,7 +291,7 @@ function cartao(c) {
     '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : (n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + (n.asana.area > 0 ? ' · ' + f2(n.asana.area) + ' m²' : '') + ' <span class="muted">· Asana</span>' : '<span class="muted">sem orçamento</span>')) + '</span>' +
     '<span class="crm-ln muted" title="Última mensagem do cliente salva pela extensão">Cliente falou: ' + (s.ultimoCliente ? dataCurta(s.ultimoCliente) + ' (' + quando(s.ultimoCliente) + ')' : 'sem mensagem salva') + '</span>' +
     '<span class="crm-ln muted" title="Última mensagem nossa, ligação ou touch do Asana">Nós falamos: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
-    '<span class="crm-ln crm-touch" title="Touch = cada dia com conversa no WhatsApp + cada ligação">' + touchTxt(t) + '</span>' +
+    '<span class="crm-ln crm-touch" title="Touch = mensagem enviada ou ligação tentada, no máximo 1 por dia. Total e na fase atual.">' + touchTxt(t, true) + '</span>' +
     '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox : '<span class="muted">Nada agendado</span>') + '</span>' +
     (s.diasSemRetorno ? '<span class="tag crm-tag-ret ' + (s.cor || '') + '" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + diasTxt(s.diasSemRetorno) + '</span>' : '') +
     (s.parado ? '<span class="tag crm-tag-parado" title="Dias desde a última vez que nós falamos com o cliente' + (s.semContatoRegistrado ? ' (nenhum contato registrado: conta desde a entrada do lead)' : '') + '">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : diasTxt(s.diasSemContato)) + '</span>' : '') +
@@ -499,7 +500,7 @@ function ficha(clienteId, aba) {
     var q = m.qualidade, qc = q == null ? '' : q >= 75 ? 'ok' : q >= 50 ? 'amber' : 'red';
     return '<div class="tiles crm-met">' +
       t('Qualidade do atendimento', q == null ? '—' : q + '/100', m.qualidadeTexto, qc) +
-      t('Touches', m.touches || 0, (m.touchesDias || 0) + ' dias de conversa + ' + (m.touchesLigacoes || 0) + ' ligações', 'crm-touch-t') +
+      t('Touches', m.touches || 0, (m.touchesFase != null ? m.touchesFase + ' na fase atual · ' : '') + '1 por dia com mensagem enviada ou ligação' + (m.touchesBase ? ' (' + m.touchesBase + ' do Asana)' : ''), 'crm-touch-t') +
       t('Mensagens enviadas', m.mensagens || 0, (m.rapidas || 0) + ' rápidas · ' + (m.repetidas || 0) + ' repetidas') +
       t('Personalização', m.personalizacao == null ? '—' : m.personalizacao + '%', 'mensagens escritas para o cliente', m.personalizacao != null && m.personalizacao < 40 ? 'red' : '') +
       t('Ligações', m.ligacoes || 0, (m.ligacoesAtendidas || 0) + ' atendidas') +
