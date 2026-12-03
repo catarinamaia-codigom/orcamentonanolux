@@ -224,3 +224,43 @@
 @media (max-width:1000px){.crm-cal{grid-template-columns:1fr}.crm-cal-l{position:static}}
 .crm-ed{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.crm-ed-f{border:1px solid var(--line);border-radius:10px;padding:10px}.crm-ed-f h4{margin:0 0 6px;font-size:13px}
 .nx-melhoria{position:fixed;right:14px;bottom:14px;z-index:900;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer;font-size:16px;line-height:1;padding:0}.nx-melhoria:hover{transform:scale(1.08)}
+/* conversa salva com cara de WhatsApp + observações da gestão (azul, recolhidas) */
+.crm-conv{background-color:#efeae2;background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 1px);background-size:14px 14px}
+.crm-bolha{position:relative;border-radius:7.5px}
+.crm-bolha.eu{border-top-right-radius:0}.crm-bolha.ele{border-top-left-radius:0}
+.crm-bolha .crm-tk{font-weight:400;color:#53bdeb;letter-spacing:-3px;margin-left:2px}
+.crm-obs-add{position:absolute;top:-9px;right:6px;display:none;border:1px solid #9cc7f0;background:#fff;color:#1565c0;border-radius:10px;font-size:10.5px;padding:0 6px;cursor:pointer;line-height:16px}
+.crm-bolha:hover .crm-obs-add{display:block}
+.crm-obs-tag{border:0;background:#dcebfb;color:#1565c0;font-size:11px;font-weight:600;border-radius:9px;padding:1px 8px;cursor:pointer;margin:-1px 0 3px}
+.crm-obs-tag.eu{align-self:flex-end}.crm-obs-tag.ele{align-self:flex-start}
+.crm-obs{max-width:72%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:6px 9px;font-size:12.5px;color:#0b3d75;display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
+.crm-obs.eu{align-self:flex-end}.crm-obs.ele{align-self:flex-start}
+.crm-obs p{margin:2px 0 0;color:#17324d}.crm-obs b{color:#1565c0}
+.crm-obs textarea{width:100%;min-width:260px;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:5px}
+.crm-obs-x{border:0;background:none;color:#7a8fa6;cursor:pointer;float:right;font-size:11px}
+/* CRM com visual de vidro (clean, como o Código M) nas cores SOMMAR, quadro no estilo Asana */
+.crm-orbs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.crm-orbs i{position:absolute;width:42vw;height:42vw;max-width:620px;max-height:620px;border-radius:50%;filter:blur(120px);opacity:.22}
+.crm-orbs i:nth-child(1){top:-14vw;right:10vw;background:#14a8c2}
+.crm-orbs i:nth-child(2){top:36vh;right:-12vw;background:#60c24b;opacity:.18}
+.crm-orbs i:nth-child(3){bottom:-18vw;left:8vw;background:#079dbb;opacity:.15}
+.crm-glass{position:relative;z-index:1;--vidro:rgba(255,255,255,.58);--vidro-forte:rgba(255,255,255,.86);--vidro-borda:rgba(255,255,255,.85)}
+.crm-glass .card,.crm-glass .tile,.crm-glass .crm-col,.crm-glass .crm-cal-l{background:var(--vidro);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--vidro-borda);box-shadow:inset 0 1px 0 rgba(255,255,255,.92),0 24px 48px -32px rgba(5,60,80,.38);border-radius:16px}
+.crm-glass .btn.ghost,.crm-glass .seg{background:var(--vidro);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-color:var(--vidro-borda)}
+.crm-glass input,.crm-glass select{background:rgba(255,255,255,.7);border-color:rgba(5,60,80,.12)}
+.crm-glass .crm-board{gap:14px}
+.crm-glass .crm-col{flex-basis:272px;max-height:74vh}
+.crm-glass .crm-col header{border-bottom:0;padding:12px 14px 6px}
+.crm-glass .crm-col header b{font-size:13.5px;display:flex;align-items:center;gap:6px}
+.crm-qtd{font-style:normal;font-weight:600;font-size:11.5px;color:var(--muted);background:rgba(5,60,80,.07);border-radius:999px;padding:0 7px}
+.crm-glass .crm-cards{gap:8px;padding:6px 10px 12px}
+.crm-glass .crm-card{background:var(--vidro-forte);border:1px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 1px 2px rgba(5,60,80,.06),0 8px 18px -14px rgba(5,60,80,.35);padding:11px 12px;transition:transform .12s ease,box-shadow .12s ease}
+.crm-glass .crm-card:hover,.crm-glass .crm-card:focus-visible{transform:translateY(-1px);box-shadow:0 2px 4px rgba(5,60,80,.08),0 14px 26px -16px rgba(5,60,80,.45);border-color:rgba(7,157,187,.45)}
+.crm-glass .crm-card.atrasado{background:rgba(255,246,246,.9);border-color:rgba(229,115,115,.5);border-left:4px solid #d32f2f}
+.crm-glass .crm-card.parado{border-left:4px solid #f0a030}
+.crm-card-q{display:inline-flex;align-items:center;gap:6px}
+.crm-av{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em;flex:none}
+.crm-due{font-size:11.5px;color:var(--muted);font-weight:600}
+.crm-due.hoje{color:#2e7d43}.crm-due.atr{color:#c62828}
+.crm-glass .tiles .tile{border-radius:16px}
+.crm-glass .page-head h1{letter-spacing:-.01em}

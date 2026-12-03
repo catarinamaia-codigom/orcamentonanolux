@@ -48,7 +48,7 @@ var E = {
   msgVistas: {}, filaMsg: [], convDesde: 0, rapidaAte: 0,
   calc: null, calcCfg: null, calcRes: null, confirmarParecido: false,
   calcOrc: null, selMsg: null, procura: null, sugestoes: null, enviandoAnexo: false,
-  agAberto: false, agPeriodo: 'hoje', agTipo: '', agSoAtr: false, agDados: null
+  obsAberta: {}, obsNova: '', agAberto: false, agPeriodo: 'hoje', agTipo: '', agSoAtr: false, agDados: null
 };
 function versaoExt() { try { return chrome.runtime.getManifest().version; } catch (e) { return ''; } }
 var HIST = 340, AGW = 300;
@@ -123,6 +123,10 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.res{background:#f6fbf4;border:1px solid #cfe9c6;border-radius:10px;padding:9px 10px;margin-top:8px}.res .kv b{text-align:right}.res.au{background:#fff4f4;border-color:#f2b8b5}' +
   '.tch{display:inline-flex;align-items:baseline;gap:3px;background:#0f1a1e;color:#fff;border-radius:8px;padding:2px 8px;font-size:11.5px;font-weight:700;margin:0 0 6px}.tch b{font-size:14px;color:#8fe07a}' +
   '.funil i{cursor:pointer}.funil i:hover{outline:2px solid #079dbb;outline-offset:1px}' +
+  '.hl{background-color:#efeae2;background-image:radial-gradient(rgba(0,0,0,.04) 1px,transparent 1px);background-size:14px 14px}.bo{position:relative;border-radius:7.5px}.bo.eu{border-top-right-radius:0}.bo.ele{border-top-left-radius:0}.bo .tk{font-weight:400;color:#53bdeb;letter-spacing:-3px}' +
+  '.oa{all:unset;position:absolute;top:-8px;right:6px;display:none;border:1px solid #9cc7f0;background:#fff;color:#1565c0;border-radius:9px;font-size:10px;padding:0 6px;cursor:pointer;line-height:15px}.bo:hover .oa{display:block}' +
+  '.ot{all:unset;cursor:pointer;background:#dcebfb;color:#1565c0;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px;margin:-1px 0 3px}.ot.eu{align-self:flex-end}.ot.ele{align-self:flex-start}' +
+  '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
   '.hh .row .btn{padding:3px 8px;font-size:11.5px}.bo.sel{outline:2px solid #079dbb}.bo input{width:auto;align-self:flex-start;margin:0 0 2px}' +
   '.ax{display:flex;justify-content:space-between;gap:6px;align-items:center;border-top:1px solid #eef3f5;padding:5px 0;font-size:12.5px}.ax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.orc .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.orc .bt .btn{padding:4px 8px;font-size:11.5px}' +
@@ -625,9 +629,13 @@ function bolhas(l, q) {
   return xs.map(function (m) {
     var d = String(m.em || '').slice(0, 10), h = '';
     if (d !== dia) { dia = d; h = '<div class="bd">' + (d ? d.split('-').reverse().join('/') : 'sem data') + '</div>'; }
-    var sel = E.selMsg && E.selMsg[m.id];
-    return h + '<div class="bo ' + (m.de === 'eu' ? 'eu' : 'ele') + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
-      '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + '</em></div>';
+    var sel = E.selMsg && E.selMsg[m.id], lado = m.de === 'eu' ? 'eu' : 'ele', obs = m.obs || [], ab = E.obsAberta[m.id], gestao = E.usuario && E.usuario.papel === 'diretor' && !E.selMsg && m.clienteOk !== false;
+    var extra = (gestao ? '<button class="oa" data-obsadd="' + esc(m.id) + '" title="Observação da gestão nesta mensagem">＋ obs.</button>' : '');
+    var depois = (obs.length ? '<button class="ot ' + lado + '" data-obst="' + esc(m.id) + '">💬 ' + obs.length + ' obs. da gestão ' + (ab ? '▴' : '▾') + '</button>' : '') +
+      (obs.length && ab ? '<div class="ob ' + lado + '">' + obs.map(function (o) { return '<div><b>' + esc(o.por || '') + '</b> <span>' + esc(String(o.em || '').slice(0, 10).split('-').reverse().join('/')) + '</span>' + (gestao ? '<button class="ox" data-obsx="' + esc(o.id) + '" title="Excluir">✕</button>' : '') + '<p>' + esc(o.texto || '').replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') +
+      (E.obsNova === m.id ? '<div class="ob ' + lado + '"><textarea id="obsT" rows="2" placeholder="Observação para o vendedor"></textarea><div class="row" style="justify-content:flex-end;gap:4px"><button class="btn" data-obscancel>Cancelar</button><button class="btn pri" data-obssalvar="' + esc(m.id) + '">Salvar</button></div></div>' : '');
+    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
+      '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + (lado === 'eu' ? ' <b class="tk">✓✓</b>' : '') + '</em>' + extra + '</div>' + depois;
   }).join('');
 }
 function mensagensHist() {
@@ -650,7 +658,27 @@ function telaHist() {
   cab += linhaSalvo ? '<div style="font-size:11.5px">' + linhaSalvo + '</div>' : '';
   return cab + '<input id="histQ" placeholder="Procurar na conversa" value="' + esc(E.convQ) + '"><span class="mut" style="font-size:11px">' + esc(nota) + '</span></div><div class="hl" id="histL">' + (E.conv == null && d && d.cliente && !d.restrito ? '<p class="mut">Carregando…</p>' : bolhas(l, E.convQ)) + '</div>';
 }
+function ligarObs() {
+  var cid = E.dados && E.dados.cliente && E.dados.cliente.id;
+  var manterTopo = function () { var hl = raiz.getElementById('histL'), top = hl ? hl.scrollTop : 0; E.convQ = E.convQ || ''; redesenharHist(); var h2 = raiz.getElementById('histL'); if (h2) h2.scrollTop = top; };
+  raiz.querySelectorAll('[data-obst]').forEach(function (b) { b.onclick = function () { E.obsAberta[b.dataset.obst] = !E.obsAberta[b.dataset.obst]; manterTopo(); }; });
+  raiz.querySelectorAll('[data-obsadd]').forEach(function (b) { b.onclick = function () { E.obsNova = E.obsNova === b.dataset.obsadd ? '' : b.dataset.obsadd; manterTopo(); var t = raiz.getElementById('obsT'); if (t) t.focus(); }; });
+  var cc = raiz.querySelector('[data-obscancel]'); if (cc) cc.onclick = function () { E.obsNova = ''; manterTopo(); };
+  var sv = raiz.querySelector('[data-obssalvar]');
+  if (sv) sv.onclick = function () {
+    var t = raiz.getElementById('obsT').value.trim(), id = sv.dataset.obssalvar; if (!t || !cid) return; sv.disabled = true;
+    api('crmObsMsg', { clienteId: cid, msgId: id, texto: t }).then(function (r) {
+      (E.conv || []).forEach(function (m) { m.obs = r.obs[m.id] || []; }); E.obsNova = ''; E.obsAberta[id] = true; manterTopo();
+    }).catch(function (e) { sv.disabled = false; E.salvoInfo = { erro: e.message }; manterTopo(); });
+  };
+  raiz.querySelectorAll('[data-obsx]').forEach(function (b) { b.onclick = function () {
+    b.disabled = true;
+    api('crmExcluirEvento', { eventoId: b.dataset.obsx }).then(function () { (E.conv || []).forEach(function (m) { m.obs = (m.obs || []).filter(function (o) { return o.id !== b.dataset.obsx; }); }); manterTopo(); })
+      .catch(function (e) { b.disabled = false; E.salvoInfo = { erro: e.message }; manterTopo(); });
+  }; });
+}
 function ligarHist() {
+  ligarObs();
   var x = raiz.getElementById('histX'); if (x) x.onclick = function () { E.historico = false; gravar({ historico: false }); render(); };
   var q = raiz.getElementById('histQ'); if (q) q.oninput = function () { E.convQ = q.value; redesenharHist(); };
   var at = raiz.getElementById('histAt'); if (at) at.onclick = function () { at.textContent = '…'; E.convDesde = 0; E.salvoNovas = 0; colherMensagens(true); subirMensagens(true, true); };
