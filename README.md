@@ -108,6 +108,8 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes`, `Simulacoes`, `Negocios`, `CrmEventos`, `Toques`, `Mensagens` e `Midias` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
 Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implantações → editar → Nova versão** para a URL continuar a mesma. Se o Google pedir uma nova autorização (por exemplo, acesso ao Drive para os materiais em PDF), aceite.
 
+**Importar do Asana (CRM):** no Apps Script, em **Configurações do projeto → Propriedades do script**, crie `ASANA_TOKEN` com o token pessoal do Asana (o mesmo usado no painel SOMMAR Inteligência Comercial). Depois, na página CRM, a Diretoria usa **Importar do Asana**: escolhe o responsável e a fase, vê a prévia (não grava nada) e importa. O histórico entra com as datas e os autores do Asana, clientes com o mesmo telefone são juntados e rodar de novo não duplica. Sem o token, dá para usar a planilha do painel (abas `tarefas_snapshot_v2` e `stories_raw_v2`), mas ela não traz a descrição das tarefas.
+
 **Modo demonstração:** abra o site com `?demo=1` no fim do endereço. Ele usa o mesmo código do servidor, mas com uma planilha simulada salva só no navegador.
 
 **Extensão do WhatsApp (em cada computador que usa o WhatsApp SOMMAR):**
