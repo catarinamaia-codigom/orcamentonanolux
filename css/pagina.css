@@ -308,3 +308,12 @@
 .crm-cv i{position:absolute;left:0;bottom:0;height:3px;background:var(--grad)}
 .crm-col-v{font-size:14px!important;font-weight:700;color:var(--ink)!important}
 .crm-obs p{font-style:italic}.crm-bolha[data-obsclick]{cursor:pointer}
+
+/* importar histórico .txt do WhatsApp (aba Conversa) */
+.crm-imp{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;background:rgba(255,255,255,.7)}
+.crm-imp>summary{cursor:pointer;font-weight:600;font-size:13px;color:#0b5c6e}
+.crm-imp>p{margin:8px 0;font-size:12.5px}
+.crm-imp-p{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px}
+.crm-imp-p p{margin:0}
+.crm-imp-r{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.crm-ok{color:#25692f;font-weight:600}

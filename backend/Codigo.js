@@ -606,6 +606,7 @@ function nxRotear(req) {
   if (a === 'crmSugestoes') return nxCrmSugestoes(u, req);
   if (a === 'crmExcluirEvento') return nxComTrava(function () { return nxCrmExcluirEvento(u, req); });
   if (a === 'crmMensagens') return nxComTrava(function () { return nxCrmMensagens(u, req); });
+  if (a === 'crmImportarConversa') return nxComTrava(function () { return nxCrmImportarConversa(u, req); });
   if (a === 'crmConversa') return nxCrmConversa(u, req);
   if (a === 'crmKpi') return nxComTrava(function () { return nxCrmKpi(u, req); });
   if (a === 'crmPedirAcesso') return nxComTrava(function () { return nxCrmPedirAcesso(u, req); });
@@ -2197,17 +2198,34 @@ function nxCrmSalvarMetas(u, req) {
 }
 
 /* ---------- histórico da conversa (mensagens lidas da tela do WhatsApp pela extensão) ---------- */
-function nxCrmMensagens(u, req) {
-  var tel = nxTelNorm(req.telefone); if (nxDig(tel).length < 10) throw new Error('Telefone inválido.');
-  var cli = nxLer('Clientes').filter(function (c) { return !c.excluido && nxMesmoTelefone(c.telefone, tel); })[0] || null;
-  var ja = {}; nxLer('Mensagens').forEach(function (m) { ja[m.id] = true; });
-  var n = 0, diasEu = {}, primEu = '';
-  (req.itens || []).slice(0, 400).forEach(function (m) {
-    var id = String(m.id || '').slice(0, 160); if (!id || ja[id]) return; ja[id] = true;
-    nxGravar('Mensagens', { id: id, clienteId: cli ? cli.id : '', telefone: tel, em: String(m.em || '').slice(0, 30), de: m.de === 'eu' ? 'eu' : 'cliente',
-      texto: String(m.texto || '').slice(0, 4000), autor: String(m.autor || '').slice(0, 80), tipo: String(m.tipo || 'texto').slice(0, 20), salvoPor: u.nome, salvoEm: new Date().toISOString() });
+/* chave de conteúdo de uma mensagem: quem falou + minuto + começo do texto (sem a assinatura e sem *negrito*).
+   Serve para não duplicar o que veio do .txt exportado do WhatsApp quando a extensão salva a mesma conversa. */
+function nxCrmChaveMsg(m) {
+  var t = String(m.texto || '').replace(/[*_~‎‏]/g, '').replace(/^[^\n|]{1,40}\|\s*sommar\s*:?\s*/i, '');
+  t = nxNormNome(t).replace(/[^a-z0-9]/g, '').slice(0, 50);
+  return (m.de === 'eu' ? 'eu' : 'cli') + '|' + String(m.em || '').slice(0, 16) + '|' + (t || 'midia:' + (m.tipo || ''));
+}
+/* grava mensagens de uma conversa (extensão ou importação). Pula id repetido e, entre origens diferentes, conteúdo repetido. */
+function nxCrmGravarMensagens(u, cli, tel, itens, origem, porAutor) {
+  var ja = {}, chaves = {};
+  nxLer('Mensagens').forEach(function (m) {
+    ja[m.id] = true;
+    if ((cli && m.clienteId === cli.id) || nxMesmoTelefone(m.telefone, tel)) chaves[nxCrmChaveMsg(m)] = m.origem || 'extensao';
+  });
+  var n = 0, rep = 0, diasEu = {}, primEu = '';
+  (itens || []).slice(0, 400).forEach(function (m) {
+    var id = String(m.id || '').slice(0, 160); if (!id || ja[id]) { rep++; return; } ja[id] = true;
+    var o = { id: id, clienteId: cli ? cli.id : '', telefone: tel, em: String(m.em || '').slice(0, 30), de: m.de === 'eu' ? 'eu' : 'cliente',
+      texto: String(m.texto || '').slice(0, 4000), autor: String(m.autor || '').slice(0, 80), tipo: String(m.tipo || 'texto').slice(0, 20), origem: origem, salvoPor: u.nome, salvoEm: new Date().toISOString() };
+    var k = nxCrmChaveMsg(o);
+    if (chaves[k] && chaves[k] !== origem) { rep++; return; }
+    chaves[k] = chaves[k] || origem;
+    nxGravar('Mensagens', o);
     n++;
-    if (m.de === 'eu' && /^\d{4}-\d{2}-\d{2}/.test(String(m.em || ''))) { diasEu[String(m.em).slice(0, 10)] = true; if (!primEu || String(m.em) < primEu) primEu = String(m.em); }
+    if (o.de === 'eu' && /^\d{4}-\d{2}-\d{2}/.test(o.em)) {
+      var d = o.em.slice(0, 10); if (!diasEu[d]) diasEu[d] = o.autor;
+      if (!primEu || o.em < primEu) primEu = o.em;
+    }
   });
   /* a mensagem nossa mais antiga lida no histórico pode ser a primeira resposta ao lead */
   if (cli && primEu) { var pe = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(primEu); if (pe) nxCrmPrimeiraResposta(u, cli, new Date(+pe[1], +pe[2] - 1, +pe[3], +pe[4], +pe[5]).toISOString(), 'mensagem'); }
@@ -2218,12 +2236,40 @@ function nxCrmMensagens(u, req) {
     dias.forEach(function (dia) {
       var doDia = toques.filter(function (t) { return t.dia === dia && ((cli && t.clienteId === cli.id) || (!t.clienteId && nxMesmoTelefone(t.telefone, tel))); });
       if (doDia.some(function (t) { return t.mensagens > 0 || t.conversa; })) return;
-      var t = doDia.filter(function (x) { return x.usuarioId === u.id; })[0] || { id: Utilities.getUuid(), dia: dia, usuarioId: u.id, usuario: u.nome, clienteId: cli ? cli.id : '', telefone: tel, mensagens: 0, rapidas: 0, repetidas: 0, atualizacoes: 0, ids: [], hashes: [] };
-      t.conversa = true; t.atualizadoEm = new Date().toISOString();
+      var quem = (porAutor && porAutor(diasEu[dia])) || u;
+      var t = doDia.filter(function (x) { return x.usuarioId === quem.id; })[0] || { id: Utilities.getUuid(), dia: dia, usuarioId: quem.id, usuario: quem.nome, clienteId: cli ? cli.id : '', telefone: tel, mensagens: 0, rapidas: 0, repetidas: 0, atualizacoes: 0, ids: [], hashes: [] };
+      t.conversa = true; t.atualizadoEm = new Date().toISOString(); if (origem === 'importacao') t.importado = true;
       nxGravar('Toques', t); toques.push(t);
     });
   }
-  return { ok: true, novas: n };
+  return { novas: n, repetidas: rep, primeira: primEu };
+}
+function nxCrmMensagens(u, req) {
+  var tel = nxTelNorm(req.telefone); if (nxDig(tel).length < 10) throw new Error('Telefone inválido.');
+  var cli = nxLer('Clientes').filter(function (c) { return !c.excluido && nxMesmoTelefone(c.telefone, tel); })[0] || null;
+  var r = nxCrmGravarMensagens(u, cli, tel, req.itens, 'extensao');
+  return { ok: true, novas: r.novas };
+}
+/* histórico exportado do WhatsApp (.txt): o site já separou as mensagens; aqui grava no cliente.
+   Depois a extensão continua salvando só o que é novo (o que já veio do .txt é reconhecido e não duplica). */
+function nxCrmImportarConversa(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), tel = nxTelNorm(c.telefone);
+  var itens = (req.itens || []).filter(function (m) { return /^imp_/.test(String(m.id || '')) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(m.em || '')); });
+  if (!itens.length) throw new Error('Nenhuma mensagem válida no arquivo.');
+  var us = nxLer('Usuarios').filter(function (x) { return x.ativo; }), neg = nxCrmNegocioDe(c.id, null);
+  var resp = neg && us.filter(function (x) { return x.id === neg.responsavelId; })[0];
+  var porAutor = function (autor) {
+    var p = nxNormNome(String(autor || '').split(/[\s|]/)[0]);
+    return (p && us.filter(function (x) { return nxNormNome(String(x.nome).split(' ')[0]) === p; })[0]) || resp || u;
+  };
+  var r = nxCrmGravarMensagens(u, c, tel, itens, 'importacao', porAutor);
+  if (req.ultimoLote) {
+    var ems = (req.periodo || {});
+    nxCrmEvento(u, 'importacao', c, neg, { texto: 'Histórico do WhatsApp importado (' + (req.total || itens.length) + ' mensagens' + (ems.de ? ', de ' + String(ems.de).slice(0, 10).split('-').reverse().join('/') + ' a ' + String(ems.ate || '').slice(0, 10).split('-').reverse().join('/') : '') + '). A extensão continua daqui para frente.', origem: 'site' });
+    var cc = nxLer('Clientes').filter(function (x) { return x.id === c.id; })[0];
+    if (cc) { cc.conversaImportada = { em: new Date().toISOString(), por: u.nome, ate: String(ems.ate || '').slice(0, 19), total: req.total || itens.length }; nxGravar('Clientes', cc); }
+  }
+  return { ok: true, novas: r.novas, repetidas: r.repetidas };
 }
 function nxCrmConversa(u, req) {
   var c = nxCrmCliente(u, req.clienteId);
