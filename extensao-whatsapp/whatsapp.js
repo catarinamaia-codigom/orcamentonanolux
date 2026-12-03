@@ -214,7 +214,7 @@ function quandoDe(pp) {
   return { em: m[5] + '-' + p2(mm) + '-' + p2(dd) + 'T' + p2(+m[1]) + ':' + m[2], autor: (m[6] || '').trim() };
 }
 function tipoMidia(el) {
-  if (el.querySelector('[data-icon*="audio"], [data-icon*="ptt"], [data-icon="mic"], audio')) return 'audio';
+  if (el.querySelector('[data-icon*="audio"], [data-icon*="ptt"], [data-icon*="voice"], [data-icon="mic"], audio, [aria-label*="mensagem de voz" i], [aria-label*="voice message" i], [aria-label*="áudio" i], [aria-label*="audio" i]')) return 'audio';
   if (el.querySelector('[data-icon*="video"], video, [data-icon="media-play"]')) return 'video';
   if (el.querySelector('[data-icon*="doc"], [data-icon*="pdf"], [title$=".pdf"], [title*=".pdf"]')) return (el.textContent || '').toLowerCase().indexOf('.pdf') >= 0 ? 'pdf' : 'documento';
   if (el.querySelector('[data-icon*="sticker"]')) return 'figurinha';
@@ -228,7 +228,13 @@ W.lerMensagens = function () {
   /* cada mensagem: o elemento com data-id; se o WhatsApp não usar data-id, o bloco com data-pre-plain-text */
   var els = Array.prototype.slice.call(main.querySelectorAll('[data-id]')).filter(function (el) { return el.querySelector('[data-pre-plain-text], .selectable-text, img, [data-icon]'); });
   var semId = !els.length;
-  if (semId) els = Array.prototype.slice.call(main.querySelectorAll('[data-pre-plain-text]'));
+  if (semId) {
+    /* sem data-id: blocos com data-pre-plain-text e, para áudio (que não tem esse atributo), a bolha inteira */
+    els = Array.prototype.slice.call(main.querySelectorAll('[data-pre-plain-text], .message-in, .message-out')).filter(function (el) {
+      if (el.hasAttribute('data-pre-plain-text')) return true;
+      return !el.querySelector('[data-pre-plain-text]') && tipoMidia(el) === 'audio';
+    });
+  }
   els.forEach(function (el) {
     var id = semId ? '' : el.getAttribute('data-id'), p = id ? partesId(id) : null;
     if (p && p.grupo) return;
@@ -239,6 +245,12 @@ W.lerMensagens = function () {
     if (!texto && tipo === 'texto') return; /* avisos do sistema, mensagens apagadas etc. */
     /* quem enviou: pelo id; sem id, pela classe da bolha (message-out = nossa) */
     var enviada = p ? p.enviada : !!(el.closest('.message-out') || (id && /^true_/.test(id)));
+    if (!q && tipo === 'audio') {
+      /* áudio sem data-pre-plain-text: usa a hora que aparece na bolha (a última hh:mm) e o dia da mensagem anterior */
+      var hs = Array.prototype.slice.call(el.querySelectorAll('span, div')).filter(function (x) { return !x.children.length && /^\s*\d{1,2}:\d{2}\s*$/.test(x.textContent || ''); }), hh = hs.length ? hs[hs.length - 1].textContent.trim() : '';
+      if (hh && ultimo) q = { em: ultimo.slice(0, 11) + ('0' + hh).slice(-5), autor: '' };
+      if (!id) id = 'pp_' + hashCurto('audio|' + (q ? q.em : ultimo) + '|' + (enviada ? 1 : 0) + '|' + String(el.textContent || '').trim());
+    }
     if (!id) id = 'pp_' + hashCurto(pp + '|' + texto + '|' + tipo);
     if (vistos[id]) return; vistos[id] = true;
     if (q) ultimo = q.em;
