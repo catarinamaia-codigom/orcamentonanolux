@@ -780,6 +780,7 @@ function nxCarregar(u) {
   var fats = nxLer('Faturamentos').filter(function (f) { return !f.excluido && (dir || f.vendedorId === u.id); });
   var usuarios = dir ? nxLer('Usuarios').map(nxPublico) : [nxPublico(u)];
   var materiais = nxLer('Materiais').filter(function (m) { return !m.removido && (dir || m.ativo !== false); }).sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); });
+  if (dir) nxCrmMigrarSugestoes();
   var correcoes = nxLer('Correcoes').filter(function (c) { return dir || c.porId === u.id; });
   var simulacoes = nxLer('Simulacoes').filter(function (x) { return !x.removida && (dir || x.vendedorId === u.id); });
   var gestores = nxLer('Usuarios').filter(function (x) { return x.ativo && x.papel === 'diretor'; }).map(function (x) { return { id: x.id, nome: x.nome }; });
@@ -1328,6 +1329,7 @@ function nxBaixarAnexo(u, req) {
 /* consulta leve para a barra de alertas (a cada minuto) */
 function nxNovidades(u) {
   var dir = u.papel === 'diretor';
+  if (dir) nxCrmMigrarSugestoes();
   var correcoes = nxLer('Correcoes').filter(function (c) { return dir || c.porId === u.id; });
   var fats = nxLer('Faturamentos').filter(function (f) { return !f.excluido && (dir || f.vendedorId === u.id); }).map(function (f) { return { id: f.id, nf: f.nf || null }; });
   var notas = !dir && nxPodeNotas(u) ? nxLer('Faturamentos').filter(function (f) { return !f.excluido && f.nf; }).map(function (f) { return nxNotaResumo(f); }) : [];
@@ -1618,22 +1620,27 @@ function nxCrmToquesResumo(cfg, clienteId, telefone, toques, neg) {
   meus.sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)); });
   var rec = meus.filter(function (t) { return t.dia >= lim; });
   var msgs = rec.reduce(function (s, t) { return s + (t.mensagens || 0); }, 0), pouco = rec.reduce(function (s, t) { return s + (t.rapidas || 0) + (t.repetidas || 0); }, 0);
-  var ultimo = meus[0] || null, diasT = {}, ligT = 0, base = nxCrmTouchBase(neg), nos = '';
-  /* touch = cada dia diferente em que nós falamos com o cliente no WhatsApp + cada ligação registrada como feita */
+  var ultimo = meus[0] || null, base = nxCrmTouchBase(neg), nos = '';
+  /* touch = atividade de contato: mensagem enviada ou ligação tentada (atendida ou não). Conta no máximo 1 por dia. */
+  var diasT = {}, diasLig = {}, diasMes = {}, diasFase = {}, ligT = 0;
+  var mesIni = nxCrmDia().slice(0, 8) + '01', faseIni = neg && (neg.faseDesde || neg.criadoEm) ? nxCrmDia(new Date(neg.faseDesde || neg.criadoEm)) : '';
   meus.forEach(function (t) {
-    var falou = t.mensagens > 0 || t.conversa || t.ligacoes > 0;
-    if (falou && t.dia > nos) nos = t.dia;
+    if (!nxCrmFalou(t)) return;
+    if (t.dia > nos) nos = t.dia;
+    if (t.dia >= mesIni) diasMes[t.dia] = true;
+    if (faseIni && t.dia >= faseIni) diasFase[t.dia] = true;
     if (!nxCrmDepoisDaBase(t, base)) return;
-    if (t.mensagens > 0 || t.conversa) diasT[t.dia] = true; ligT += t.ligacoes || 0;
+    diasT[t.dia] = true; if (t.ligacoes > 0) { diasLig[t.dia] = true; ligT += t.ligacoes; }
   });
-  var mesIni = nxCrmDia().slice(0, 8) + '01', diasMes = {}, ligMes = 0;
-  meus.forEach(function (t) { if (t.dia >= mesIni) { if (t.mensagens > 0 || t.conversa) diasMes[t.dia] = true; ligMes += t.ligacoes || 0; } });
-  var nBase = base ? base.n : 0;
-  return { touches: nBase + Object.keys(diasT).length + ligT, touchesBase: nBase, touchesBaseEm: base ? base.em : '', touchesDias: Object.keys(diasT).length, touchesLigacoes: ligT, touchesMes: Object.keys(diasMes).length + ligMes,
+  var nBase = base ? base.n : 0, nDias = Object.keys(diasT).length;
+  return { touches: nBase + nDias, touchesBase: nBase, touchesBaseEm: base ? base.em : '', touchesDias: nDias, touchesComLigacao: Object.keys(diasLig).length, touchesLigacoes: ligT,
+           touchesMes: Object.keys(diasMes).length, touchesFase: faseIni ? Object.keys(diasFase).length : null, faseDesde: faseIni,
            total: meus.length, ultimoDia: ultimo ? ultimo.dia : '', ultimoNosDia: nos, ultimoPor: ultimo ? ultimo.usuario : '', ultimaConversaEm: ultimo ? (ultimo.ultimaMensagemEm || ultimo.atualizadoEm) : '',
            diasRecentes: rec.length, mensagensRecentes: msgs,
            poucoPersonalizada: msgs >= (cfg.alertaMinMensagens || 4) && pouco / msgs >= (cfg.alertaLimite || 0.6) };
 }
+/* o dia conta como touch quando houve mensagem nossa enviada ou ligação tentada */
+function nxCrmFalou(t) { return t.mensagens > 0 || !!t.conversa || t.ligacoes > 0; }
 /* registra (ou soma) o toque do dia para o cliente e a pessoa */
 function nxCrmToque(u, cli, telefone, add, toques) {
   var dia = nxCrmDia(), todos = toques || nxLer('Toques');
@@ -1744,10 +1751,14 @@ function nxCrmMetricas(cfg, c, neg, evs, toques) {
   if (nota != null) partes.push([nota * 20, 30]);
   var peso = partes.reduce(function (s, p) { return s + p[1]; }, 0), qual = peso ? Math.round(partes.reduce(function (s, p) { return s + p[0] * p[1]; }, 0) / peso) : null;
   var hoje = nxCrmDia();
-  var tb = nxCrmTouchBase(neg), depois = meus.filter(function (t) { return nxCrmDepoisDaBase(t, tb); });
-  var diasConversa = depois.filter(function (t) { return t.mensagens > 0 || t.conversa; }).map(function (t) { return t.dia; }).filter(function (d, i, l) { return l.indexOf(d) === i; }).length;
-  var ligTouch = depois.reduce(function (s, t) { return s + (t.ligacoes || 0); }, 0);
-  return { touches: (tb ? tb.n : 0) + diasConversa + ligTouch, touchesBase: tb ? tb.n : 0, touchesDias: diasConversa, touchesLigacoes: ligTouch, toques: diasToque, mensagens: msgs, rapidas: rap, repetidas: rep, personalizacao: pers,
+  var tb = nxCrmTouchBase(neg), faseIni = neg && (neg.faseDesde || neg.criadoEm) ? nxCrmDia(new Date(neg.faseDesde || neg.criadoEm)) : '', dT = {}, dF = {}, ligTouch = 0;
+  meus.forEach(function (t) {
+    if (!nxCrmFalou(t)) return;
+    if (faseIni && t.dia >= faseIni) dF[t.dia] = true;
+    if (nxCrmDepoisDaBase(t, tb)) { dT[t.dia] = true; ligTouch += t.ligacoes || 0; }
+  });
+  var diasConversa = Object.keys(dT).length;
+  return { touches: (tb ? tb.n : 0) + diasConversa, touchesBase: tb ? tb.n : 0, touchesDias: diasConversa, touchesLigacoes: ligTouch, touchesFase: faseIni ? Object.keys(dF).length : null, toques: diasToque, mensagens: msgs, rapidas: rap, repetidas: rep, personalizacao: pers,
            ligacoes: lig.length, ligacoesAtendidas: lig.filter(function (e) { return e.resultado === 'Atendeu'; }).length,
            comentarios: evs.filter(function (e) { return e.tipo === 'comentario'; }).length,
            atividadesFeitas: evs.filter(function (e) { return e.tipo === 'atividade'; }).length,
@@ -2094,9 +2105,10 @@ function nxCrmMencaoVista(u, req) {
 function nxCrmNovidades(u) {
   try {
     var cfg = nxCrmCfg(), cli = {}, mencoes = [];
-    nxLer('Clientes').forEach(function (c) { cli[c.id] = c.nome; });
+    var tels = {};
+    nxLer('Clientes').forEach(function (c) { cli[c.id] = c.nome; tels[c.id] = c.telefone || ''; });
     nxLer('CrmEventos').forEach(function (e) {
-      if ((e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]) mencoes.push({ id: e.id, clienteId: e.clienteId, cliente: cli[e.clienteId] || '', por: e.por, tipo: e.tipo, texto: String(e.texto || '').slice(0, 120), em: e.em });
+      if ((e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]) mencoes.push({ id: e.id, clienteId: e.clienteId, cliente: cli[e.clienteId] || '', telefone: tels[e.clienteId] || '', por: e.por, tipo: e.tipo, texto: String(e.texto || '').slice(0, 160), em: e.em });
     });
     var toques = nxLer('Toques'), ult = {}, ixA = nxCrmIndiceContatos(nxLer('CrmEventos'), null);
     nxLer('Negocios').forEach(function (n) { if (!n.excluido && n.responsavelId === u.id && (!ult[n.clienteId] || String(n.atualizadoEm) > String(ult[n.clienteId].atualizadoEm))) ult[n.clienteId] = n; });
@@ -2165,7 +2177,7 @@ function nxCrmMeuDia(u, req) {
       agenda.push({ clienteId: cid, nome: c.nome, telefone: c.telefone, tipo: n.proximoTipo || '', titulo: n.proximoPasso || '', em: n.proximoPassoEm, atrasado: n.proximoPassoEm < p.hoje, prioridade: n.prioridade || 0, fase: n.fase || '' });
   });
   agenda.sort(function (a, b) { return (a.atrasado === b.atrasado ? 0 : a.atrasado ? -1 : 1) || (b.prioridade - a.prioridade) || String(a.em).localeCompare(String(b.em)); });
-  return { ok: true, periodos: p, meta: meta, limites: { automaticas: m.automaticasLimite, automaticasAtencao: m.automaticasAtencao },
+  return { ok: true, alertas: req && req.periodo ? null : nxCrmNovidades(u), periodos: p, meta: meta, limites: { automaticas: m.automaticasLimite, automaticasAtencao: m.automaticasAtencao },
            hoje: nxCrmNumeros(u.id, p.hoje, toques, evs, fats), semana: nxCrmNumeros(u.id, p.semana, toques, evs, fats), mes: nxCrmNumeros(u.id, p.mes, toques, evs, fats),
            esperado: { semanaDias: dSem, mesDias: dMes, mesDiasPassados: nxCrmDiasUteis(p.mes, p.hoje) },
            agenda: agenda.slice(0, req && req.periodo === 'semana' ? 150 : 60), atrasados: atrasados,
@@ -2458,21 +2470,46 @@ function nxCrmProcurar(u, req) {
 }
 
 /* ---------- sugestões de melhoria (botão 💡 da extensão) ---------- */
+/* melhorias e dúvidas do botão 💡 (extensão e site) ficam centralizadas nas Solicitações Sistema SOMMAR (aba Correcoes) */
 function nxCrmSugestao(u, req) {
   var txt = nxTexto(req.texto, 3000); if (!txt) throw new Error('Escreva a sugestão.');
-  var s = { id: Utilities.getUuid(), em: new Date().toISOString(), porId: u.id, por: u.nome, status: 'nova', tipo: req.tipo === 'duvida' ? 'duvida' : 'sugestao', texto: txt, onde: nxTexto(req.onde, 120) || 'extensao', versao: nxTexto(req.versao, 20) };
-  nxGravar('Sugestoes', s);
-  return { ok: true, sugestao: s };
+  var duvida = req.tipo === 'duvida', onde = nxTexto(req.onde, 120) || 'extensao';
+  var c = { id: Utilities.getUuid(), em: new Date().toISOString(), por: u.nome, porId: u.id, status: 'aberta', prioridade: 'normal',
+            pagina: (/^site/i.test(onde) ? onde.replace(/^site:\s*/i, '') : 'Extensão WhatsApp' + (req.versao ? ' ' + nxTexto(req.versao, 20) : '')),
+            texto: (duvida ? 'Dúvida: ' : 'Melhoria: ') + txt, tipo: duvida ? 'duvida' : 'melhoria', origem: /^site/i.test(onde) ? 'site' : 'extensao' };
+  nxGravar('Correcoes', c);
+  return { ok: true, sugestao: nxCrmSugDeCorrecao(c), correcao: c };
+}
+/* as sugestões antigas (aba Sugestoes) passam uma vez para as Solicitações */
+function nxCrmMigrarSugestoes() {
+  try {
+    nxLer('Sugestoes').forEach(function (x) {
+      if (x.migrada) return;
+      var c = { id: Utilities.getUuid(), em: x.em, por: x.por, porId: x.porId, status: x.status === 'feita' ? 'resolvida' : 'aberta', prioridade: 'normal',
+                pagina: /^site/i.test(x.onde || '') ? String(x.onde).replace(/^site:\s*/i, '') : 'Extensão WhatsApp' + (x.versao ? ' ' + x.versao : ''),
+                texto: (x.tipo === 'duvida' ? 'Dúvida: ' : 'Melhoria: ') + x.texto, tipo: x.tipo === 'duvida' ? 'duvida' : 'melhoria', origem: 'sugestao' };
+      nxGravar('Correcoes', c); x.migrada = c.id; nxGravar('Sugestoes', x);
+    });
+  } catch (e) {}
+}
+function nxCrmSugDeCorrecao(c) {
+  return { id: c.id, em: c.em, por: c.por, porId: c.porId, texto: String(c.texto || '').replace(/^(Melhoria|Dúvida): /, ''), tipo: c.tipo === 'duvida' ? 'duvida' : 'sugestao', onde: c.pagina || '',
+           status: c.status === 'resolvida' ? 'feita' : c.vistaDir ? 'vista' : 'nova', resposta: c.resposta || '' };
 }
 function nxCrmSugestoes(u, req) {
-  var l = nxLer('Sugestoes');
+  nxCrmMigrarSugestoes();
+  var l = nxLer('Correcoes');
   if (u.papel === 'diretor' && req.id && req.status) {
-    var s = l.filter(function (x) { return x.id === req.id; })[0];
-    if (s) { s.status = req.status === 'feita' ? 'feita' : req.status === 'nova' ? 'nova' : 'vista'; nxGravar('Sugestoes', s); }
+    var c = l.filter(function (x) { return x.id === req.id; })[0];
+    if (c) {
+      c.status = req.status === 'feita' ? 'resolvida' : 'aberta'; c.vistaDir = req.status !== 'nova';
+      c.resolvidoEm = c.status === 'resolvida' ? new Date().toISOString() : ''; c.resolvidoPor = c.status === 'resolvida' ? u.nome : '';
+      nxGravar('Correcoes', c);
+    }
   }
   if (u.papel !== 'diretor') l = l.filter(function (x) { return x.porId === u.id; });
   l.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
-  return { ok: true, sugestoes: l.slice(0, 100), podeMarcar: u.papel === 'diretor' };
+  return { ok: true, sugestoes: l.slice(0, 100).map(nxCrmSugDeCorrecao), podeMarcar: u.papel === 'diretor' };
 }
 
 /* ---------- só a Diretoria exclui um registro da linha do tempo do CRM ---------- */
