@@ -2111,9 +2111,12 @@ function nxCrmImportarAsana(u, req) {
     if (c) {
       item.acao = c.asanaGid === t.gid ? 'atualizar' : 'mesclar';
       item.clienteId = c.id; item.clienteExistente = c.nome;
-      if (c.asanaGid && c.asanaGid !== t.gid) item.avisos.push('Este telefone também está em outra tarefa do Asana (' + c.nome + '). Os históricos foram juntados.');
+      if (c.asanaGid && c.asanaGid !== t.gid) item.avisos.push('Este telefone também está em outra tarefa do Asana (' + c.nome + '). Mesmo cliente, negócio separado.');
       if (nxNormNome(c.nome) !== nxNormNome(r.cliente.nome)) item.avisos.push('No CRM o nome é "' + c.nome + '".');
-      neg = negs.concat(novosNeg).filter(function (n) { return n.clienteId === c.id; }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); })[0] || null;
+      /* cada tarefa do Asana vira um negócio; só junta com negócio criado no próprio CRM */
+      var doCli = negs.concat(novosNeg).filter(function (n) { return n.clienteId === c.id; });
+      neg = doCli.filter(function (n) { return n.asana && n.asana.gid === t.gid; })[0]
+         || doCli.filter(function (n) { return n.origemCriacao !== 'asana' && !(n.asana && n.asana.gid); }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); })[0] || null;
       if (neg && neg.origemCriacao !== 'asana' && neg.fase !== fase) item.avisos.push('Já tinha negócio no CRM em "' + (neg.fase || 'sem fase') + '" com ' + (neg.responsavel || '—') + '. Fase mantida; confira.');
       if (neg && neg.responsavelId && neg.responsavelId !== resp.id && neg.origemCriacao !== 'asana') item.avisos.push('Responsável no CRM: ' + (neg.responsavel || '—') + '.');
       if (!neg) criarNeg = true;
