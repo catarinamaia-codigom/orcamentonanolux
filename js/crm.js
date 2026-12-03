@@ -39,7 +39,7 @@ NX.paginas.crm = function (view) {
   var dir = NX.eDiretor();
   var q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('ver') && VER[q.get('ver')] != null) F.ver = q.get('ver');
-  view.innerHTML = '<div class="page"><div class="page-head"><div><h1>CRM SOMMAR</h1><div class="sub">Funil por fase, próxima atividade, atrasados e parados. Tudo o que é feito pela extensão do WhatsApp aparece aqui.</div></div>' +
+  view.innerHTML = '<div class="crm-orbs" aria-hidden="true"><i></i><i></i><i></i></div><div class="page crm-glass"><div class="page-head"><div><h1>CRM SOMMAR</h1><div class="sub">Funil por fase, próxima atividade, atrasados e parados. Tudo o que é feito pela extensão do WhatsApp aparece aqui.</div></div>' +
     '<div class="actions"><div class="seg" id="crmModo"><button type="button" data-modo="kanban">▦ Kanban</button><button type="button" data-modo="calendario">📅 Calendário</button></div><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
     '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="grid" style="grid-template-columns:2fr ' + (dir ? '1fr ' : '') + '1fr"><label class="f">Buscar<input type="search" id="crmQ" placeholder="Nome ou telefone" value="' + esc(F.q) + '"></label>' +
       (dir ? '<label class="f">Responsável<select id="crmResp"><option value="">Todos</option></select></label>' : '') +
@@ -80,7 +80,7 @@ NX.paginas.crm = function (view) {
       $('#crmResp').value = F.resp; $('#crmResp').onchange = function () { F.resp = this.value; quadro(); };
     }
     quadro();
-    if (q.get('cliente')) { history.replaceState(null, '', '#/crm'); ficha(q.get('cliente')); }
+    if (q.get('cliente')) { history.replaceState(null, '', '#/crm'); ficha(q.get('cliente'), q.get('aba') || ''); }
     else if (q.get('ver')) history.replaceState(null, '', '#/crm');
   }).catch(function (e) { $('#crmBoard').innerHTML = '<p class="err" style="padding:18px">' + esc(e.message) + '</p>'; });
 };
@@ -156,7 +156,7 @@ function quadro() {
     var cs = lista.filter(function (c) { return c.negocio.fase === fase; }).sort(ordem);
     var soma = cs.reduce(function (s, c) { return s + ((c.orcamento && +c.orcamento.valorFinal) || 0); }, 0);
     var atr = cs.filter(function (c) { return c.situacao && c.situacao.atrasado; }).length;
-    return '<section class="crm-col"><header><b>' + esc(fase) + '</b><span>' + cs.length + (soma ? ' · ' + brl(soma) : '') + (atr ? ' · <em class="crm-red">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</em>' : '') + '</span></header><div class="crm-cards">' +
+    return '<section class="crm-col"><header><b>' + esc(fase) + ' <i class="crm-qtd">' + cs.length + '</i></b><span>' + [soma ? brl(soma) : '', atr ? '<em class="crm-red">' + atr + ' atrasado' + (atr > 1 ? 's' : '') + '</em>' : ''].filter(Boolean).join(' · ') + '</span></header><div class="crm-cards">' +
       (cs.length ? cs.slice(0, 200).map(cartao).join('') + (cs.length > 200 ? '<p class="muted" style="font-size:12px;margin:6px">+' + (cs.length - 200) + ' (use a busca)</p>' : '') : '<p class="muted" style="font-size:12px;margin:6px">Nenhum cliente</p>') + '</div></section>';
   }).join('');
 }
@@ -230,6 +230,13 @@ function importarAsana() {
   });
 }
 
+/* bolinha com as iniciais do responsável (como no Asana) */
+function avatar(nome) {
+  nome = String(nome || '').trim(); if (!nome) return '';
+  var p = nome.replace(/([a-z])([A-Z])/g, '$1 $2').split(/\s+/), ini = (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : (p[0][1] || ''))).toUpperCase();
+  var h = 0; for (var i = 0; i < nome.length; i++) h = (h * 31 + nome.charCodeAt(i)) % 360;
+  return '<span class="crm-av" title="' + esc(nome) + '" style="background:hsl(' + h + ',55%,48%)">' + esc(ini) + '</span>';
+}
 function cartao(c) {
   var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
   var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
@@ -245,7 +252,7 @@ function cartao(c) {
     (c.mencionado ? '<span class="tag crm-tag-men">@ você foi marcado(a)</span>' : '') +
     (c.resposta && !c.resposta.respondido && !c.resposta.fechado ? '<span class="tag crm-tag-atr" title="Desde o cadastro do lead">Sem resposta há ' + fmtMin(c.resposta.minutos) + ' (' + fmtMin(c.resposta.minutosUteis) + ' úteis)</span>' : '') +
     (s.atrasado ? '<button type="button" class="btn tiny ghost crm-hoje" data-acao="hoje" data-id="' + esc(c.cliente.id) + '">→ Jogar para hoje</button>' : '') +
-    '<div class="crm-card-f"><span class="muted">' + (NX.eDiretor() && n.responsavel ? esc(n.responsavel) : '') + '</span>' + (wa ? '<a class="crm-wa" href="' + wa + '" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp">' + WA + '</a>' : '') + '</div></div>';
+    '<div class="crm-card-f"><span class="crm-card-q">' + avatar(n.responsavel) + (n.proximoPassoEm ? '<span class="crm-due' + (s.atrasado ? ' atr' : n.proximoPassoEm === hojeISO() ? ' hoje' : '') + '" title="Próxima atividade">' + (n.proximoPassoEm === hojeISO() ? 'Hoje' : dataCurta(n.proximoPassoEm)) + '</span>' : '') + '</span>' + (wa ? '<a class="crm-wa" href="' + wa + '" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp">' + WA + '</a>' : '') + '</div></div>';
 }
 
 function novoCliente() {
@@ -516,7 +523,11 @@ function ficha(clienteId, aba) {
       trava(this, chamar('crmMudar', { proximoPasso: t || tipo, proximoPassoEm: d, proximoTipo: tipo }, 'Próxima atividade agendada'));
     };
     var fe = $('#fFeita', m); if (fe) fe.onclick = function () { trava(this, chamar('crmMudar', { concluirProxima: true }, 'Atividade feita. Agende a próxima.')); };
-    if (A === 'conversa') { var cq = $('#cvQ', m); if (cq) cq.oninput = function () { CONV.q = cq.value; $('#cvL', m).innerHTML = bolhas(CONV.mensagens, CONV.q); }; var cl = $('#cvL', m); if (cl && !CONV.q) cl.scrollTop = cl.scrollHeight; }
+    if (A === 'conversa') {
+      var cl = $('#cvL', m), redes = function () { var top = cl.scrollTop; cl.innerHTML = bolhas(CONV.mensagens, CONV.q); cl.scrollTop = top; ligarObs(cl, r.cliente.id, CONV.mensagens, redes); };
+      var cq = $('#cvQ', m); if (cq) cq.oninput = function () { CONV.q = cq.value; redes(); };
+      if (cl) { ligarObs(cl, r.cliente.id, CONV.mensagens, redes); if (!CONV.q) cl.scrollTop = cl.scrollHeight; }
+    }
     $$('[data-passo]', m).forEach(function (cb) { cb.onchange = function () { cb.disabled = true; chamar('crmMudar', { passo: { item: cb.dataset.passo, feito: cb.checked } }).catch(function (e) { cb.disabled = false; erro(e); }); }; });
     $$('[data-agendar]', m).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); $('#fPx', m).value = b.dataset.agendar; if (!$('#fPxD', m).value) $('#fPxD', m).value = somarDias(1); $('#fPx', m).focus(); }; });
     var lg = $('#lgOk', m); if (lg) lg.onclick = function () { trava(this, chamar('crmLigacao', { resultado: $('#lgR', m).value, minutos: $('#lgM', m).value, texto: $('#lgT', m).value }, 'Ligação registrada')); };
@@ -597,8 +608,32 @@ function bolhas(l, q) {
     var d = String(m.em || '').slice(0, 10), h = '';
     if (d !== dia) { dia = d; h = '<div class="crm-conv-dia">' + (d ? NX.dataBR(d) : 'sem data') + '</div>'; }
     var tipo = m.tipo && m.tipo !== 'texto' ? '<span class="crm-conv-tipo">' + esc({ imagem: '📷 Foto', video: '🎬 Vídeo', audio: '🎤 Áudio', pdf: '📄 PDF', documento: '📄 Documento', figurinha: 'Figurinha' }[m.tipo] || m.tipo) + '</span>' : '';
-    return h + '<div class="crm-bolha ' + (m.de === 'eu' ? 'eu' : 'ele') + '">' + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + tipo + '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + String(m.em || '').slice(11, 16) + '</em></div>';
+    var lado = m.de === 'eu' ? 'eu' : 'ele', obs = m.obs || [], ab = OBS.aberta[m.id], dir = NX.eDiretor();
+    return h + '<div class="crm-bolha ' + lado + '">' + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + tipo + '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + String(m.em || '').slice(11, 16) + (m.de === 'eu' ? ' <b class="crm-tk">✓✓</b>' : '') + '</em>' +
+      (dir ? '<button type="button" class="crm-obs-add" data-obsadd="' + esc(m.id) + '" title="Observação da gestão nesta mensagem">＋ obs.</button>' : '') + '</div>' +
+      (obs.length ? '<button type="button" class="crm-obs-tag ' + lado + '" data-obst="' + esc(m.id) + '">💬 ' + obs.length + ' obs. da gestão ' + (ab ? '▴' : '▾') + '</button>' : '') +
+      (obs.length && ab ? '<div class="crm-obs ' + lado + '">' + obs.map(function (o) { return '<div><b>' + esc(o.por || '') + '</b> · ' + NX.dataBR(String(o.em || '').slice(0, 10)) + (dir ? '<button type="button" class="crm-obs-x" data-obsx="' + esc(o.id) + '" title="Excluir">✕</button>' : '') + '<p>' + esc(o.texto || '').replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') +
+      (OBS.nova === m.id ? '<div class="crm-obs ' + lado + ' nova"><textarea id="obsT" rows="2" placeholder="Observação para o vendedor (fica recolhida embaixo da mensagem)"></textarea><div class="inline" style="gap:6px;justify-content:flex-end"><button type="button" class="btn tiny ghost" data-obscancel>Cancelar</button><button type="button" class="btn tiny primary" data-obssalvar="' + esc(m.id) + '">Salvar</button></div></div>' : '');
   }).join('');
+}
+var OBS = { aberta: {}, nova: '' };
+/* liga os botões das observações da gestão numa lista de bolhas; ao mudar, chama redesenhar() */
+function ligarObs(box, clienteId, mensagens, redesenhar) {
+  $$('[data-obst]', box).forEach(function (b) { b.onclick = function () { var id = b.dataset.obst; OBS.aberta[id] = !OBS.aberta[id]; redesenhar(); }; });
+  $$('[data-obsadd]', box).forEach(function (b) { b.onclick = function () { OBS.nova = OBS.nova === b.dataset.obsadd ? '' : b.dataset.obsadd; redesenhar(); var t = $('#obsT', box); if (t) t.focus(); }; });
+  var cc = $('[data-obscancel]', box); if (cc) cc.onclick = function () { OBS.nova = ''; redesenhar(); };
+  var sv = $('[data-obssalvar]', box);
+  if (sv) sv.onclick = function () {
+    var t = $('#obsT', box).value.trim(), id = sv.dataset.obssalvar; if (!t) return; sv.disabled = true;
+    NX.api('crmObsMsg', { clienteId: clienteId, msgId: id, texto: t }).then(function (r) {
+      mensagens.forEach(function (m) { m.obs = r.obs[m.id] || []; }); OBS.nova = ''; OBS.aberta[id] = true; redesenhar(); NX.toast('Observação salva. O vendedor recebe um alerta.');
+    }).catch(function (e) { sv.disabled = false; NX.toast(e.message, true); });
+  };
+  $$('[data-obsx]', box).forEach(function (b) { b.onclick = function () {
+    b.disabled = true;
+    NX.api('crmExcluirEvento', { eventoId: b.dataset.obsx }).then(function () { mensagens.forEach(function (m) { m.obs = (m.obs || []).filter(function (o) { return o.id !== b.dataset.obsx; }); }); redesenhar(); })
+      .catch(function (e) { b.disabled = false; NX.toast(e.message, true); });
+  }; });
 }
 NX.crmBolhas = bolhas;
 /* ================= calendário: atividades por dia + lista do dia ao lado ================= */

@@ -596,6 +596,7 @@ function nxRotear(req) {
   if (a === 'crmExcluirEvento') return nxComTrava(function () { return nxCrmExcluirEvento(u, req); });
   if (a === 'crmMensagens') return nxComTrava(function () { return nxCrmMensagens(u, req); });
   if (a === 'crmConversa') return nxCrmConversa(u, req);
+  if (a === 'crmObsMsg') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmObsMsg(u, req); }); }
   if (a === 'crmMidias') return nxCrmMidias(u);
   if (a === 'crmSalvarMidia') return nxComTrava(function () { return nxCrmSalvarMidia(u, req); });
   if (a === 'crmApagarMidia') return nxComTrava(function () { return nxCrmApagarMidia(u, req); });
@@ -2074,8 +2075,28 @@ function nxCrmConversa(u, req) {
   var c = nxCrmCliente(u, req.clienteId);
   var l = nxLer('Mensagens').filter(function (m) { return m.clienteId === c.id || (!m.clienteId && nxMesmoTelefone(m.telefone, c.telefone)); });
   l.sort(function (a, b) { return String(a.em).localeCompare(String(b.em)) || String(a.id).localeCompare(String(b.id)); });
-  var lim = Math.min(+req.limite || 500, 2000);
-  return { ok: true, total: l.length, mensagens: l.slice(-lim).map(function (m) { return { id: m.id, em: m.em, de: m.de, autor: m.autor, texto: m.texto, tipo: m.tipo }; }) };
+  var lim = Math.min(+req.limite || 500, 2000), obs = nxCrmObsDe(c.id);
+  return { ok: true, total: l.length, mensagens: l.slice(-lim).map(function (m) { return { id: m.id, em: m.em, de: m.de, autor: m.autor, texto: m.texto, tipo: m.tipo, obs: obs[m.id] || [] }; }) };
+}
+/* observações da gestão em mensagens da conversa (ficam na linha do tempo como 'obsMsg') */
+function nxCrmObsDe(clienteId) {
+  var o = {};
+  nxLer('CrmEventos').forEach(function (e) {
+    if (e.tipo !== 'obsMsg' || e.excluido || e.clienteId !== clienteId || !e.msgId) return;
+    (o[e.msgId] = o[e.msgId] || []).push({ id: e.id, por: e.por, em: e.em, texto: e.obs || e.texto });
+  });
+  Object.keys(o).forEach(function (k) { o[k].sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); }); });
+  return o;
+}
+function nxCrmObsMsg(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), neg = nxCrmNegocioDe(c.id, null);
+  var txt = nxTexto(req.texto, 2000); if (!txt) throw new Error('Escreva a observação.');
+  var id = String(req.msgId || '').slice(0, 160); if (!id) throw new Error('Escolha a mensagem.');
+  var m = nxLer('Mensagens').filter(function (x) { return x.id === id; })[0];
+  var trecho = String((m && m.texto) || req.trecho || '').slice(0, 300);
+  var mencoes = neg && neg.responsavelId && neg.responsavelId !== u.id ? [neg.responsavelId] : [];
+  nxCrmEvento(u, 'obsMsg', c, neg, { msgId: id, obs: txt, trecho: trecho, mencoes: mencoes, vistoPor: {}, texto: 'Observação da gestão na conversa: "' + trecho.slice(0, 80) + (trecho.length > 80 ? '…' : '') + '" → ' + txt });
+  return { ok: true, obs: nxCrmObsDe(c.id) };
 }
 
 /* ---------- mídias e mensagens rápidas (da equipe = Diretoria; pessoais = de cada um) ---------- */
