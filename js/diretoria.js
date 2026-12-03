@@ -34,7 +34,6 @@ NX.paginas.diretoria = function (view) {
           '<div class="full inline" style="justify-content:flex-end"><button class="btn ghost small" id="uLimpar" type="button">Limpar</button><button class="btn dark small" id="uSalvar" type="button">Salvar acesso</button></div>' +
           '<div class="err full" id="uErr"></div></div></div>', true) +
       dobra('crmcfg', 'CRM: status e passos de cada fase', 'horário comercial e tipos de atividade', '<div id="dCrmCfg"><p class="muted">Carregando…</p></div>') +
-      dobra('sugestoes', 'Sugestões de melhoria e dúvidas', '<span id="dSugN"></span>', '<div id="dSug"><p class="muted">Carregando…</p></div>') +
       dobra('textos', 'Textos padrão da proposta', 'projeto para cliente final',
         '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Preenchem cada orçamento novo de cliente final. O vendedor ainda pode ajustar em “Mais opções” e usar “restaurar padrão”. Os textos de kit e de estoque ficam em Tabelas e comissões → Tipos de orçamento.</p><div class="grid">' +
         '<label class="f full">Texto de apresentação (quadro cinza da pág. 1)<textarea id="tIntro" rows="6"></textarea></label>' +
@@ -131,7 +130,6 @@ NX.paginas.diretoria = function (view) {
   $('#uCpf').addEventListener('input', function () { var d = NX.digitos(this.value).slice(0, 11); this.value = d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); });
   $('#dUsers').addEventListener('click', function (e) { var b = e.target.closest('[data-uedit]'); if (!b) return; var u = S.users.filter(function (x) { return x.id === b.dataset.uedit; })[0]; if (u) editarU(u); });
   if (NX.crmEditor) NX.crmEditor($('#dCrmCfg'));
-  if (NX.sugestoesDir) NX.sugestoesDir($('#dSug'), $('#dSugN'));
 };
 function modoEnvio() {
   var t = $('#mTipo').value, link = t === 'link';

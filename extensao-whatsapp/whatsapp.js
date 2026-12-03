@@ -75,12 +75,15 @@ W.caixa = function () { return document.querySelector(SEL.caixa); };
 W.botaoEnviar = function () { var b = document.querySelector(SEL.enviar); return b ? (b.closest('button') || b) : null; };
 W.textoCaixa = function () { var c = W.caixa(); return c ? (c.innerText || '').replace(/​/g, '').trim() : ''; };
 /* coloca um texto no começo da caixa de mensagem (a assinatura) */
-W.prefixar = function (txt) {
+/* põe a assinatura no começo; com quebra, a mensagem continua na linha de baixo (como Shift+Enter) */
+W.prefixar = function (txt, quebra) {
   var c = W.caixa(); if (!c) return false;
   c.focus();
   var sel = window.getSelection(), r = document.createRange();
   r.selectNodeContents(c); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
-  return document.execCommand('insertText', false, txt);
+  var ok = document.execCommand('insertText', false, txt);
+  if (ok && quebra && !document.execCommand('insertLineBreak')) document.execCommand('insertText', false, '\n');
+  return ok;
 };
 W.textoMensagem = function (el) {
   var t = el.querySelector(SEL.textoMensagem);

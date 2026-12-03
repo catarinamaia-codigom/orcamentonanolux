@@ -93,6 +93,15 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.btn{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;border-radius:8px;padding:7px 12px;font-weight:700;font-size:12.5px;background:#fff;border:1px solid #cfdbe0}.btn:hover{border-color:#079dbb}' +
   '.btn.pri{background:linear-gradient(90deg,#14a8c2,#60c24b);color:#fff;border:0}.btn[disabled]{opacity:.5;pointer-events:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
   '.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px}.kv span{color:#64757d}' +
+  '.al{display:flex;align-items:center;gap:8px;background:#102a31;color:#d7eef3;padding:5px 10px;font-size:12px;border-bottom:1px solid #0b1f24;overflow:hidden}.al.gest{background:#0d3a66;color:#e3efff}.al.vazio{color:#8fb1b9}' +
+  '.al .sino{all:unset;cursor:pointer;display:inline-flex;gap:3px;align-items:center;font-size:13px}.al .sino b{background:#d32f2f;color:#fff;border-radius:999px;padding:0 6px;font-size:11px}.al .mut2{opacity:.8}' +
+  '.al .rol{flex:1;overflow:hidden;white-space:nowrap;cursor:pointer;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}.al .rol span{display:inline-block;padding-left:100%;animation:rolar linear infinite}.al .rol:hover span{animation-play-state:paused}' +
+  '@keyframes rolar{from{transform:translateX(0)}to{transform:translateX(-100%)}}' +
+  '.alL{background:#fff;border-bottom:1px solid #dfe8eb;max-height:240px;overflow-y:auto}.alI{display:flex;gap:8px;padding:8px 10px;border-top:1px solid #eef3f5;font-size:12px}.alI.gest{border-left:3px solid #1c5bb0;background:#f4f8fe}.alI .tx{flex:1;min-width:0}.alI .tx span{display:block;color:#64757d;font-style:italic}' +
+  '.alI .bt{display:flex;flex-direction:column;gap:3px}.alI .b{all:unset;cursor:pointer;border:1px solid #cfdbe0;border-radius:6px;padding:2px 6px;font-size:11px;text-align:center;background:#fff}.alI .b:hover{border-color:#079dbb}' +
+  '.btn.mini{padding:4px 9px;font-size:11.5px}.btn.crm{background:#0f1a1e;color:#fff;border-color:#0f1a1e;white-space:nowrap}.btn.crm:hover{background:#05728c}' +
+  '.asn.on{border-color:#9fd8a8}.sw{all:unset;cursor:pointer;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:#fde3e3;color:#b3261e}.sw.on{background:#e2f4df;color:#25692f}' +
+  '.asprev{margin-top:8px;padding:6px 8px;border-radius:8px;background:#d9fdd3;font-size:12px;font-weight:700}.asprev span{font-weight:400;color:#54656f}' +
   '.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#e3eefc;color:#1c5bb0}.tag.al{background:#fff1e0;color:#9a4b00}.tag.fat{background:#ece7fb;color:#5435a6}' +
   '.err{color:#b3261e;font-size:12px}.ok{color:#1b7438;font-size:12px}' +
   '.ev{border-left:3px solid #dfe8eb;padding-left:8px;margin-bottom:6px;font-size:12px}' +
@@ -146,7 +155,7 @@ function render() {
   var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa();
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
-  raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraDia() : '') +
+  raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraAlertas() + barraDia() : '') +
     '<div class="cols' + (E.lado === 'esquerda' ? ' inv' : '') + '">' + hist + '<div class="c">' + corpo + '</div></div></div>';
   var rol2 = raiz.querySelector('.cols > .c'); if (rol2 && E.tela === E._telaAnterior) rol2.scrollTop = topoRol; E._telaAnterior = E.tela;
   var hl = raiz.getElementById('histL'); if (hl && !E.convQ) hl.scrollTop = hl.scrollHeight;
@@ -162,12 +171,42 @@ function render() {
   var bag = raiz.getElementById('agB'); if (bag) bag.onclick = function () { E.agAberto = !E.agAberto; gravar({ agAberto: E.agAberto }); render(); if (E.agAberto) carregarAgenda(); };
   renderAgenda();
   var bs = raiz.getElementById('sugB'); if (bs) bs.onclick = function () { E.tela = E.tela === 'sug' ? '' : 'sug'; E.ajustes = false; render(); if (E.tela === 'sug') carregarSug(); };
-  ligar();
+  ligar(); ligarAlertas();
   if (E.historico) ligarHist();
   if (E.tela === 'midias') ligarMidias();
   if (E.tela === 'calc') ligarCalc();
   if (E.tela === 'sug') ligarSug();
   if (E.ajustes) ligarDiag();
+}
+
+/* ---------- barra de alertas: o que a gestão comentou, análises, marcações e atrasados, com texto que roda ---------- */
+var ROT_AL = { analise: 'Análise da gestão na sua conversa', obsMsg: 'A gestão comentou uma mensagem', comentario: 'Você foi marcado(a) num comentário', pedidoAcesso: 'Pedido de acesso a cliente', acesso: 'Acesso liberado', kpi: 'Análise estratégica', importacao: 'Histórico importado' };
+function listaAlertas() {
+  var a = (E.meuDia && E.meuDia.alertas) || {}, l = [];
+  (a.mencoes || []).slice().reverse().forEach(function (x) { l.push({ id: x.id, clienteId: x.clienteId, tel: x.telefone, gestao: /analise|obsMsg/.test(x.tipo), t: (ROT_AL[x.tipo] || 'Novidade no CRM') + (x.cliente ? ': ' + x.cliente : ''), s: (x.por ? x.por + ' · ' : '') + String(x.texto || '').replace(/\s+/g, ' ') }); });
+  if (a.atrasados) l.push({ id: 'atr', t: a.atrasados + (a.atrasados === 1 ? ' cliente atrasado' : ' clientes atrasados'), s: 'a próxima atividade já passou da data' });
+  if (a.parados) l.push({ id: 'par', t: a.parados + (a.parados === 1 ? ' cliente parado' : ' clientes parados'), s: 'sem nada agendado e sem contato recente' });
+  return l;
+}
+function barraAlertas() {
+  var l = listaAlertas(), ng = l.filter(function (x) { return x.gestao; }).length;
+  if (!l.length) return '<div class="al vazio"><span class="sino">🔔</span><span class="mut2">Sem alertas novos</span></div>';
+  var txt = l.map(function (x) { return (x.gestao ? '💬 ' : '• ') + x.t + (x.s ? ' — ' + x.s : ''); }).join('     ·     ');
+  var dur = Math.max(14, Math.round(txt.length / 7));
+  return '<div class="al' + (ng ? ' gest' : '') + '"><button class="sino" id="alB" title="Ver os alertas">🔔<b>' + l.length + '</b></button>' +
+    '<div class="rol" id="alR" title="Clique para ver os alertas"><span style="animation-duration:' + dur + 's">' + esc(txt) + '</span></div></div>' +
+    (E.alAberto ? '<div class="alL">' + l.map(function (x) {
+      return '<div class="alI' + (x.gestao ? ' gest' : '') + '"><div class="tx"><b>' + esc(x.t) + '</b>' + (x.s ? '<span>' + esc(x.s) + '</span>' : '') + '</div>' +
+        (x.clienteId ? '<div class="bt">' + (x.tel ? '<button class="b" data-alwa="' + esc(x.tel) + '" data-alc="' + esc(x.clienteId) + '">Conversa</button>' : '') + '<button class="b" data-alcrm="' + esc(x.clienteId) + '">CRM</button><button class="b" data-alok="' + esc(x.clienteId) + '" title="Marcar como visto">✓</button></div>' : '') + '</div>';
+    }).join('') + '</div>' : '');
+}
+function ligarAlertas() {
+  var tog = function () { E.alAberto = !E.alAberto; render(); };
+  var b; if ((b = $('alB'))) b.onclick = tog; if ((b = $('alR'))) b.onclick = tog;
+  var visto = function (cid) { api('crmMencaoVista', { clienteId: cid }).then(carregarDia).catch(function () {}); };
+  raiz.querySelectorAll('[data-alwa]').forEach(function (x) { x.onclick = function () { visto(x.dataset.alc); abrirConversa(x.dataset.alwa); }; });
+  raiz.querySelectorAll('[data-alcrm]').forEach(function (x) { x.onclick = function () { visto(x.dataset.alcrm); abrirSite('#/crm?cliente=' + encodeURIComponent(x.dataset.alcrm) + '&aba=conversa'); }; });
+  raiz.querySelectorAll('[data-alok]').forEach(function (x) { x.onclick = function () { x.disabled = true; visto(x.dataset.alok); }; });
 }
 
 /* ---------- barra de cima: meu dia, metas e agendados de hoje ---------- */
@@ -248,7 +287,7 @@ function telaConversa0() {
   if (d.restrito) return '<div class="dup forte"><b>⚠ Já é cliente de ' + esc(d.cliente.outroResponsavel) + '</b>' + esc(d.cliente.nome) + ' já está no CRM com outra pessoa. Não atenda nem faça orçamento sem combinar com ' + esc(d.cliente.outroResponsavel) + ' ou com a Diretoria.' +
     (d.pedidoAcesso === 'pendente' ? '<p class="mut" style="margin:8px 0 0">✓ Pedido de acesso enviado. Quando a Diretoria liberar, o cliente e o histórico aparecem aqui e no CRM.</p>'
       : '<div style="margin-top:8px"><input id="pedM" placeholder="Motivo (opcional): ex. o cliente me procurou direto"><button class="btn pri" id="pedAc" style="width:100%;margin-top:6px">Pedir acesso à Diretoria</button><div class="err" id="pedE"></div></div>') + '</div>' + cardAssinatura();
-  return telaCliente(d) + cardAssinatura();
+  return telaCliente(d);
 }
 function telaCadastro(c, tel) {
   var cfg = (E.dados && E.dados.config) || {};
@@ -270,8 +309,8 @@ function telaCliente(d) {
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
   var dd = function (x) { return x === 0 ? 'hoje' : x === 1 ? '1 dia' : x + ' dias'; }, dt = function (x) { return esc(x.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(x)) + ')</span>'; };
   var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
-    '<p class="mut" style="margin:2px 0 6px">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p>' +
-    '<span class="tch" title="Touch = cada dia diferente em que falamos com o cliente + cada ligação registrada como feita"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesBase ? t.touchesBase + ' do Asana + ' : '') + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
+    '<div class="row" style="justify-content:space-between;margin:2px 0 6px;flex-wrap:nowrap"><p class="mut" style="margin:0">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p><button class="btn mini crm" id="abrirCrm" title="Abrir a ficha deste cliente no CRM SOMMAR">↗ Abrir no CRM</button></div>' +
+    '<span class="tch" title="Touch = mensagem enviada ou ligação tentada (atendida ou não), no máximo 1 por dia"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">' + (t.touchesFase != null ? '&nbsp;· ' + t.touchesFase + ' na fase atual' : '') + (t.touchesBase ? ' · ' + t.touchesBase + ' do Asana' : '') + '</span></span>' +
     (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : '') +
     (si.diasSemRetorno ? '<p class="tag ' + (si.cor === 'vermelho' ? 'red' : si.cor === 'amarelo' ? 'al' : si.cor === 'verde' ? 'ok' : '') + '" style="margin:0 4px 6px 0" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + dd(si.diasSemRetorno) + '</p>' : '') +
     (si.parado ? '<p class="tag al" style="margin:0 4px 6px 0" title="Dias desde a última vez que nós falamos com o cliente">Parado há ' + (si.diasSemContato == null ? 'muito tempo' : dd(si.diasSemContato)) + '</p>' : '') +
@@ -294,6 +333,7 @@ function telaCliente(d) {
     '<button class="btn pri" id="pxOk" style="width:100%;margin-top:8px">Agendar</button><div class="err" id="pxE"></div>' +
     (cfg.mostrarPassos && ((cfg.passos || {})[n.fase] || []).length ? '<h3 style="margin-top:12px">Passos de ' + esc(n.fase) + '</h3>' + cfg.passos[n.fase].map(function (p) { var ok = ((n.passos || {})[n.fase] || {})[p]; return '<label class="ck' + (ok ? ' ok' : '') + '"><input type="checkbox" data-passo="' + esc(p) + '"' + (ok ? ' checked' : '') + '> <span>' + esc(p) + '</span></label>'; }).join('') : '') +
     '</div>';
+  html += cardAssinatura();
   html += '<div class="card"><h3>Funil</h3><label>Fase<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
     '<label>Status do lead<select id="fSt">' + sts.map(function (s) { return '<option' + (s === n.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
     '<label id="fMotW" hidden><span id="fMotL">Motivo</span><select id="fMot"></select></label>' +
@@ -316,9 +356,29 @@ function telaCliente(d) {
   return html;
 }
 function cardAssinatura() {
-  return '<div class="card"><h3>Assinatura</h3><p class="mut" style="margin-top:0">Vai no começo de cada mensagem, para o cliente saber quem fala. Troque rápido na barra acima da caixa de mensagem.</p>' +
-    '<label>Minha assinatura<input id="asN" value="' + esc(E.assinatura) + '" placeholder="Ex.: Nathalie | SOMMAR"></label><div class="row"><button class="btn" id="asOk">Usar esta</button>' +
-    '<label style="flex-direction:row;align-items:center;margin:0;gap:6px"><input type="checkbox" id="asLig" style="width:auto"' + (E.assinaturaLigada ? ' checked' : '') + '> assinar mensagens</label></div></div>';
+  var lig = E.assinaturaLigada && !!E.assinatura, lista = E.assinaturas.slice(0, 4);
+  return '<div class="card asn' + (lig ? ' on' : '') + '"><div class="row" style="justify-content:space-between"><h3 style="margin:0">✍ Assinatura</h3>' +
+    '<button class="sw' + (lig ? ' on' : '') + '" id="asSw" title="Ligar ou desligar a assinatura">' + (lig ? '✓ Ligada' : '✕ Desligada') + '</button></div>' +
+    (lista.length ? '<div class="chips" style="margin-top:8px">' + lista.map(function (x, i) {
+      var on = lig && x === E.assinatura;
+      return '<span class="chip' + (on ? ' on' : '') + '" data-asu="' + i + '" title="Usar esta assinatura">' + (on ? '✓ ' : '') + esc(x) + ' <button class="x2" data-asx="' + i + '" title="Tirar da lista">✕</button></span>';
+    }).join('') + '</div>' : '') +
+    '<div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="asN" placeholder="Nova: ex. Nathalie | SOMMAR" style="flex:1"><button class="btn" id="asOk">Usar</button></div>' +
+    (E.assinatura ? '<div class="asprev" title="Como a mensagem sai">*' + esc(E.assinatura) + ':*<br><span>sua mensagem começa na linha de baixo…</span></div>' : '') + '</div>';
+}
+function ligarAssinatura() {
+  var b;
+  if ((b = $('asOk'))) b.onclick = function () { E.assinaturaLigada = true; gravar({ assinaturaLigada: true }); usarAssinatura($('asN').value); };
+  if ((b = $('asN'))) b.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); $('asOk').click(); } };
+  if ((b = $('asSw'))) b.onclick = function () { if (!E.assinatura) { E.aviso = 'Escreva a sua assinatura primeiro.'; render(); return; } E.assinaturaLigada = !E.assinaturaLigada; gravar({ assinaturaLigada: E.assinaturaLigada }); render(); };
+  var lista = E.assinaturas.slice(0, 4);
+  raiz.querySelectorAll('[data-asu]').forEach(function (el) { el.onclick = function (ev) { if (ev.target.dataset.asx != null) return; E.assinaturaLigada = true; gravar({ assinaturaLigada: true }); usarAssinatura(lista[+el.dataset.asu]); }; });
+  raiz.querySelectorAll('[data-asx]').forEach(function (el) { el.onclick = function (ev) {
+    ev.stopPropagation(); var x = lista[+el.dataset.asx];
+    E.assinaturas = E.assinaturas.filter(function (y) { return y !== x; });
+    if (E.assinatura === x) E.assinatura = E.assinaturas[0] || '';
+    gravar({ assinatura: E.assinatura, assinaturas: E.assinaturas }); sincronizarAssinaturas(); render();
+  }; });
 }
 
 /* ---------- ações ---------- */
@@ -404,8 +464,8 @@ function ligar() {
   if ((b = $('abrirCalc'))) b.onclick = function () { E.tela = 'calc'; if (!E.calc || E.calcOrc) { E.calc = novoCalc(); E.calcOrc = null; E.calcRes = null; } render(); carregarCalcCfg(); };
   if ((b = $('verHist'))) b.onclick = function () { E.historico = true; gravar({ historico: true }); render(); colherMensagens(); subirMensagens(true); };
   if ((b = $('verCrm'))) b.onclick = function () { abrirSite('#/crm?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
-  if ((b = $('asOk'))) b.onclick = function () { usarAssinatura($('asN').value); };
-  if ((b = $('asLig'))) b.onchange = function () { E.assinaturaLigada = this.checked; gravar({ assinaturaLigada: E.assinaturaLigada }); barraAssinatura(true); };
+  if ((b = $('abrirCrm'))) b.onclick = function () { abrirSite('#/crm?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
+  ligarAssinatura();
 }
 
 function hojeMais(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -485,37 +545,12 @@ function usarAssinatura(s) {
   gravar({ assinatura: s, assinaturas: E.assinaturas }); sincronizarAssinaturas(); barraAssinatura(true); render();
 }
 function sincronizarAssinaturas() { if (E.usuario) api('crmAssinaturas', { assinaturas: E.assinaturas }).catch(function () {}); }
-var barra = null;
-function barraAssinatura(redesenhar) {
-  var rod = W.rodape(); if (!rod) return;
-  if (!barra || !barra.isConnected) {
-    barra = document.createElement('div'); barra.id = 'sommar-assinatura';
-    barra.attachShadow({ mode: 'open' });
-    rod.parentNode.insertBefore(barra, rod); redesenhar = true;
-  }
-  if (!redesenhar) return;
-  var ult = E.assinaturas.slice(0, 2);
-  barra.shadowRoot.innerHTML = '<style>:host{all:initial}.b{display:flex;gap:6px;align-items:center;padding:4px 12px;background:#f0f2f5;border-top:1px solid #e9edef;font:12px system-ui,Segoe UI,Arial,sans-serif;color:#54656f;flex-wrap:wrap}' +
-    '.ch{display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdbe0;border-radius:999px;padding:2px 4px 2px 8px;background:#fff;cursor:pointer}.ch.on{border-color:#079dbb;background:#e6f6fa;color:#05728c;font-weight:700}' +
-    '.x{all:unset;cursor:pointer;padding:0 4px;color:#8696a0;font-size:13px}.x:hover{color:#b3261e}.lig{all:unset;cursor:pointer;text-decoration:underline}</style>' +
-    '<div class="b"><span>Assinatura:</span>' + (ult.length ? ult.map(function (s, i) {
-      var on = E.assinaturaLigada && s === E.assinatura;
-      return '<span class="ch' + (on ? ' on' : '') + '" data-i="' + i + '" title="Usar esta assinatura">' + (on ? '✓ ' : '') + esc(s) + '<button class="x" data-x="' + i + '" title="Tirar da lista">✕</button></span>';
-    }).join('') : '<span>nenhuma ainda, escreva a sua no painel SOMMAR</span>') +
-    '<button class="lig" id="lig">' + (E.assinaturaLigada ? 'não assinar' : 'assinar') + '</button></div>';
-  var sr = barra.shadowRoot;
-  sr.querySelectorAll('[data-i]').forEach(function (el) { el.onclick = function (ev) { if (ev.target.dataset.x != null) return; E.assinaturaLigada = true; gravar({ assinaturaLigada: true }); usarAssinatura(ult[+el.dataset.i]); }; });
-  sr.querySelectorAll('[data-x]').forEach(function (el) { el.onclick = function (ev) {
-    ev.stopPropagation(); var s = ult[+el.dataset.x];
-    E.assinaturas = E.assinaturas.filter(function (x) { return x !== s; });
-    if (E.assinatura === s) E.assinatura = E.assinaturas[0] || '';
-    gravar({ assinatura: E.assinatura, assinaturas: E.assinaturas }); sincronizarAssinaturas(); barraAssinatura(true); render();
-  }; });
-  sr.getElementById('lig').onclick = function () { E.assinaturaLigada = !E.assinaturaLigada; gravar({ assinaturaLigada: E.assinaturaLigada }); barraAssinatura(true); render(); };
-}
+/* a assinatura agora fica no painel; tira a barra antiga de cima da caixa de mensagem, se ainda existir */
+function barraAssinatura() { var v = document.getElementById('sommar-assinatura'); if (v) v.remove(); }
 /* no envio (Enter ou botão), põe a assinatura no começo e envia de novo */
 var reenviando = false;
-function prefixo() { return '*' + E.assinatura + ':* '; }
+/* assinatura em uma linha só; a mensagem começa sempre na linha de baixo */
+function prefixo() { return '*' + E.assinatura + ':*'; }
 function precisaAssinar() {
   if (reenviando || !E.assinaturaLigada || !E.assinatura) return false;
   var t = W.textoCaixa(); return !!t && t.indexOf(prefixo().trim()) !== 0;
@@ -525,14 +560,14 @@ document.addEventListener('keydown', function (ev) {
   var cx = W.caixa(); if (!cx || !cx.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo());
+  W.prefixar(prefixo(), true);
   setTimeout(function () { reenviando = true; var b = W.botaoEnviar(); if (b) b.click(); reenviando = false; }, 60);
 }, true);
 document.addEventListener('click', function (ev) {
   var b = W.botaoEnviar(); if (!b || !b.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo());
+  W.prefixar(prefixo(), true);
   setTimeout(function () { reenviando = true; var b2 = W.botaoEnviar(); if (b2) b2.click(); reenviando = false; }, 60);
 }, true);
 
@@ -736,7 +771,11 @@ function telaMidias() {
       var pode = m.donoId === E.usuario.id || E.usuario.papel === 'diretor';
       return '<div class="md"><span class="ic">' + (ICONE[m.tipo] || '📎') + '</span><div class="tx"><b>' + esc(m.titulo) + '</b>' + (m.arquivo ? ' <span class="mut">· ' + esc(tam(m.arquivo.tamanho)) + '</span>' : '') + (m.texto ? '<p>' + esc(m.texto) + '</p>' : '') + '</div>' +
         '<div class="bt">' + (m.arquivo ? '<button class="btn pri" data-menv="' + esc(m.id) + '">Enviar</button>' : '') + (m.texto ? '<button class="btn' + (m.arquivo ? '' : ' pri') + '" data-mins="' + esc(m.id) + '">' + (m.arquivo ? 'Texto' : 'Inserir') + '</button>' : '') +
-        (pode ? '<button class="x2" data-mdel="' + esc(m.id) + '" title="Apagar">apagar</button>' : '') + '</div></div>';
+        (pode ? '<button class="x2" data-medit="' + esc(m.id) + '" title="Editar título, texto ou arquivo">✎ editar</button><button class="x2" data-mdel="' + esc(m.id) + '" title="Apagar">🗑 apagar</button>' : '') + '</div></div>' +
+        (E.midiaEdit === m.id ? '<div class="card" style="margin:4px 0 8px;background:#f6fbfc"><label>Título<input id="meT" value="' + esc(m.titulo) + '"></label><label>Texto (mensagem rápida ou legenda)<textarea id="meX" rows="4">' + esc(m.texto || '') + '</textarea></label>' +
+          '<label>' + (m.arquivo ? 'Trocar o arquivo (opcional)' : 'Anexar um arquivo (opcional)') + '<input id="meF" type="file"></label>' +
+          (r.podeEquipe ? '<label>Para quem<select id="meE"><option value="equipe"' + (m.escopo === 'equipe' ? ' selected' : '') + '>Toda a equipe</option><option value="pessoal"' + (m.escopo !== 'equipe' ? ' selected' : '') + '>Só eu</option></select></label>' : '') +
+          '<div class="row"><button class="btn pri" id="meOk" data-id="' + esc(m.id) + '">Salvar</button><button class="btn" id="meX0">Cancelar</button></div><div class="err" id="meE0"></div></div>' : '');
     }).join('') + '</div>';
   };
   h += grupo('equipe', 'Da equipe (Diretoria)') + grupo('pessoal', 'Minhas') + (l.length ? '' : '<div class="card"><p class="mut" style="margin:0">Nada aqui ainda.</p></div>');
@@ -788,6 +827,18 @@ function ligarMidias() {
       E.aviso = 'Não consegui anexar direto. Baixei o arquivo: arraste-o para a conversa.'; E.tela = ''; render();
     }).catch(function (e) { x.disabled = false; x.textContent = 'Enviar'; E.aviso = e.message; render(); });
   }; });
+  raiz.querySelectorAll('[data-medit]').forEach(function (x) { x.onclick = function () { E.midiaEdit = E.midiaEdit === x.dataset.medit ? '' : x.dataset.medit; render(); }; });
+  if ((b = $('meX0'))) b.onclick = function () { E.midiaEdit = ''; render(); };
+  if ((b = $('meOk'))) b.onclick = function () {
+    var bt = this, m = mid(bt.dataset.id), f = $('meF').files[0]; if (!m) return;
+    var req = { midia: { id: m.id, titulo: $('meT').value, texto: $('meX').value, atalho: m.atalho || '', escopo: $('meE') ? $('meE').value : m.escopo } };
+    if (f && f.size > 25 * 1048576) { $('meE0').textContent = 'O arquivo passa de 25 MB.'; return; }
+    bt.disabled = true;
+    (f ? lerArquivoB64(f).then(function (b64) { req.base64 = b64; req.nomeArquivo = f.name; req.tipoArquivo = f.type; }) : Promise.resolve())
+      .then(function () { return api('crmSalvarMidia', req); })
+      .then(function (r) { delete cacheArq[m.id]; E.midias = r; E.midiaEdit = ''; render(); })
+      .catch(function (e) { bt.disabled = false; $('meE0').textContent = e.message; });
+  };
   raiz.querySelectorAll('[data-mdel]').forEach(function (x) { x.onclick = function () {
     if (x.dataset.ok !== '1') { x.dataset.ok = '1'; x.textContent = 'confirmar?'; return; }
     api('crmApagarMidia', { id: x.dataset.mdel }).then(function (r) { E.midias = r; render(); }).catch(function (e) { E.aviso = e.message; render(); });
@@ -930,11 +981,12 @@ function carregarSug() { api('crmSugestoes', {}).then(function (r) { E.sugestoes
 function telaSug() {
   var r = E.sugestoes;
   return '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">💡 Sugestões de melhoria</h3><button class="btn" id="sgVoltar">← Voltar</button></div>' +
-    '<p class="mut">Viu algo que pode melhorar na extensão ou no CRM? Escreva aqui. A Diretoria recebe tudo.</p>' +
+    '<p class="mut">Viu algo que pode melhorar na extensão ou no CRM? Escreva aqui. Vai para as <b>Solicitações Sistema SOMMAR</b> no HUB, junto com os pedidos do site, e a Diretoria responde por lá.</p>' +
     '<textarea id="sgT" rows="4" placeholder="Ex.: queria um botão para…"></textarea><div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn pri" id="sgOk">Enviar sugestão</button></div><div class="err" id="sgE"></div></div>' +
     '<div class="card"><h3>' + (r && r.podeMarcar ? 'Todas as sugestões' : 'Minhas sugestões') + '</h3>' + (!r ? '<p class="mut">Carregando…</p>' : (r.sugestoes || []).length ? r.sugestoes.map(function (x) {
-      return '<div class="sg"><div class="mut">' + esc(quando(x.em)) + ' · ' + esc(x.por) + ' · <b>' + esc({ nova: 'nova', vista: 'vista', feita: 'feita ✓' }[x.status] || x.status) + '</b>' +
-        (r.podeMarcar ? ' · <button class="lnk" data-sgst="' + esc(x.id) + '|vista">vista</button> <button class="lnk" data-sgst="' + esc(x.id) + '|feita">feita</button>' : '') + '</div>' + esc(x.texto) + '</div>';
+      return '<div class="sg"><div class="mut">' + esc(quando(x.em)) + ' · ' + esc(x.por) + (x.onde ? ' · ' + esc(x.onde) : '') + ' · <b>' + esc({ nova: 'aberta', vista: 'vista', feita: 'resolvida ✓' }[x.status] || x.status) + '</b>' +
+        (r.podeMarcar ? ' · <button class="lnk" data-sgst="' + esc(x.id) + '|vista">vista</button> <button class="lnk" data-sgst="' + esc(x.id) + '|feita">resolvida</button>' : '') + '</div>' + esc(x.texto) +
+        (x.resposta ? '<div class="mut" style="margin-top:4px"><b>Resposta:</b> ' + esc(x.resposta) + '</div>' : '') + '</div>';
     }).join('') : '<p class="mut" style="margin:0">Nenhuma ainda.</p>') + '</div>';
 }
 function ligarSug() {
@@ -943,7 +995,7 @@ function ligarSug() {
   if ((b = $('sgOk'))) b.onclick = function () {
     var bt = this, t = $('sgT').value.trim(); if (!t) return;
     bt.disabled = true;
-    api('crmSugestao', { texto: t, onde: 'extensao', versao: versaoExt() }).then(function () { E.aviso = 'Obrigado! Sugestão enviada.'; carregarSug(); E.tela = ''; render(); }).catch(function (e) { bt.disabled = false; $('sgE').textContent = e.message; });
+    api('crmSugestao', { texto: t, onde: 'extensao', versao: versaoExt() }).then(function () { E.aviso = 'Obrigado! Está nas Solicitações Sistema SOMMAR do HUB.'; carregarSug(); E.tela = ''; render(); }).catch(function (e) { bt.disabled = false; $('sgE').textContent = e.message; });
   };
   raiz.querySelectorAll('[data-sgst]').forEach(function (x) { x.onclick = function () { var p = x.dataset.sgst.split('|'); api('crmSugestoes', { id: p[0], status: p[1] }).then(function (r) { E.sugestoes = r; render(); }).catch(function () {}); }; });
 }
