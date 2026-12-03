@@ -27,6 +27,28 @@ function partesId(id) {
 }
 W.partesId = partesId;
 
+/* quem enviou a mensagem (true = nós). O WhatsApp muda o HTML com frequência, então usamos vários sinais:
+   1) o data-id "true_…/false_…"; 2) a classe da bolha (message-out / message-in);
+   3) os ícones: tique de envio (msg-check, msg-dblcheck, msg-time) e a "ponta" da bolha (tail-out / tail-in);
+   4) a posição: bolha encostada à direita da conversa = nossa. */
+var ICONE_NOSSO = '[data-icon="tail-out"], [data-icon^="msg-check"], [data-icon^="msg-dblcheck"], [data-icon="msg-time"], [data-icon*="status-check"], [data-icon*="status-dblcheck"], [data-icon*="status-time"]';
+function linhaDe(el) { return el.closest('[role="row"]') || el.closest('[data-id]') || el.closest('.message-in, .message-out') || el; }
+function lado(el, id) {
+  var p = id ? partesId(id) : null; if (p) return { enviada: p.enviada, como: 'id' };
+  if (el.closest('.message-out') || el.querySelector('.message-out')) return { enviada: true, como: 'classe' };
+  if (el.closest('.message-in') || el.querySelector('.message-in')) return { enviada: false, como: 'classe' };
+  var ln = linhaDe(el);
+  if (ln.querySelector(ICONE_NOSSO)) return { enviada: true, como: 'icone' };
+  if (ln.querySelector('[data-icon="tail-in"]')) return { enviada: false, como: 'icone' };
+  var main = document.querySelector(SEL.conversa), bolha = el.querySelector('[data-pre-plain-text]') || el;
+  if (main && bolha.getBoundingClientRect) {
+    var a = main.getBoundingClientRect(), b = bolha.getBoundingClientRect();
+    if (b.width > 0 && b.width < a.width * 0.9) return { enviada: (b.left - a.left) > (a.right - b.right), como: 'posicao' };
+  }
+  return { enviada: false, como: 'nenhum' };
+}
+W.lado = lado;
+
 /* conversa aberta: nome do título e o telefone (do título, das mensagens ou do autor das mensagens) */
 var IGNORAR_TITULO = /^(clique|click|toque|tap|online|digitando|typing|visto por|last seen|dados do contato|contact info|business account|conta comercial)/i;
 function tituloConversa() {
@@ -67,7 +89,11 @@ W.conversa = function () {
 W.diagnostico = function () {
   var main = document.querySelector(SEL.conversa), ms = document.querySelectorAll(SEL.mensagem), ult = ms.length ? ms[ms.length - 1] : null;
   var pp = ult && ult.querySelector('[data-pre-plain-text]');
-  return { conversaAberta: !!main, titulo: tituloConversa(), mensagens: ms.length, ultimoId: ult ? ult.getAttribute('data-id') : '', autor: pp ? pp.getAttribute('data-pre-plain-text') : '', caixa: !!W.caixa(), conversa: W.conversa() };
+  var lidas = [], como = {}; try { lidas = W.lerMensagens(); } catch (e) {}
+  lidas.forEach(function (m) { como[m.como + ':' + m.de] = (como[m.como + ':' + m.de] || 0) + 1; });
+  var idFmt = ult ? String(ult.getAttribute('data-id') || '').replace(/\d/g, '9').slice(0, 60) : '';
+  return { conversaAberta: !!main, titulo: tituloConversa(), mensagens: ms.length, formatoId: idFmt, autor: pp ? pp.getAttribute('data-pre-plain-text') : '', caixa: !!W.caixa(), conversa: W.conversa(),
+           lado: como, classesOut: document.querySelectorAll('#main .message-out').length, classesIn: document.querySelectorAll('#main .message-in').length, icones: document.querySelectorAll('#main ' + ICONE_NOSSO.split(', ').join(', #main ')).length, linhas: document.querySelectorAll('#main [role="row"]').length };
 };
 
 W.rodape = function () { return document.querySelector(SEL.rodape); };
@@ -76,14 +102,45 @@ W.botaoEnviar = function () { var b = document.querySelector(SEL.enviar); return
 W.textoCaixa = function () { var c = W.caixa(); return c ? (c.innerText || '').replace(/​/g, '').trim() : ''; };
 /* coloca um texto no começo da caixa de mensagem (a assinatura) */
 /* põe a assinatura no começo; com quebra, a mensagem continua na linha de baixo (como Shift+Enter) */
+function noComeco(c) { var sel = window.getSelection(), r = document.createRange(); r.selectNodeContents(c); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+/* põe o cursor logo depois dos primeiros n caracteres do texto da caixa */
+function cursorDepois(c, n) {
+  var w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), no, falta = n;
+  while ((no = w.nextNode())) { var l = no.textContent.replace(/\u200b/g, '').length; if (falta <= l) { var r = document.createRange(); r.setStart(no, Math.min(falta, no.textContent.length)); r.collapse(true); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); return true; } falta -= l; }
+  return false;
+}
+function caixaTexto(c) { return (c.innerText || '').replace(/\u200b/g, ''); }
+var espere = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+/* a assinatura já está na primeira linha, sozinha? */
+W.assinaturaOk = function (txt) { var c = W.caixa(); if (!c) return false; var t = caixaTexto(c); return t.indexOf(txt) === 0 && /^\r?\n/.test(t.slice(txt.length)); };
 W.prefixar = function (txt, quebra) {
-  var c = W.caixa(); if (!c) return false;
-  c.focus();
-  var sel = window.getSelection(), r = document.createRange();
-  r.selectNodeContents(c); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
-  var ok = document.execCommand('insertText', false, txt);
-  if (ok && quebra && !document.execCommand('insertLineBreak')) document.execCommand('insertText', false, '\n');
-  return ok;
+  var c = W.caixa(); if (!c) return Promise.resolve(false);
+  var antes = caixaTexto(c), ja = antes.indexOf(txt) === 0;
+  c.focus(); noComeco(c);
+  /* 1) colar "assinatura + quebra": o editor do WhatsApp transforma a quebra em linha nova */
+  if (!ja) try {
+    var dt = new DataTransfer(); dt.setData('text/plain', txt + (quebra ? '\n' : ''));
+    c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  } catch (e) {}
+  return espere(40).then(function () {
+    var t = caixaTexto(c);
+    if (t.indexOf(txt) !== 0) {
+      /* a colagem não entrou: volta ao texto original e escreve a assinatura */
+      if (t !== antes) { document.execCommand('selectAll'); document.execCommand('insertText', false, antes.trim()); }
+      noComeco(c); document.execCommand('insertText', false, txt);
+    }
+    if (!quebra || W.assinaturaOk(txt)) return true;
+    /* 2) falta a quebra: Shift+Enter logo depois da assinatura */
+    cursorDepois(c, txt.length);
+    var k = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: true, bubbles: true, cancelable: true };
+    c.dispatchEvent(new KeyboardEvent('keydown', k)); c.dispatchEvent(new KeyboardEvent('keypress', k)); c.dispatchEvent(new KeyboardEvent('keyup', k));
+    return espere(40).then(function () {
+      if (W.assinaturaOk(txt)) return true;
+      cursorDepois(c, txt.length);
+      if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph');
+      return espere(40).then(function () { return W.assinaturaOk(txt); });
+    });
+  });
 };
 W.textoMensagem = function (el) {
   var t = el.querySelector(SEL.textoMensagem);
@@ -92,30 +149,38 @@ W.textoMensagem = function (el) {
 
 /* a mensagem é de agora? Usa a hora de "[21:05, 02/12/2026] Nome:"; sem ela, só vale se estiver entre as últimas da conversa */
 function recente(el) {
-  var pp = el.querySelector('[data-pre-plain-text]'), m = pp && /\[(\d{1,2}):(\d{2}),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]/.exec(pp.getAttribute('data-pre-plain-text'));
+  var pp = el.hasAttribute('data-pre-plain-text') ? el : el.querySelector('[data-pre-plain-text]'), m = pp && /\[(\d{1,2}):(\d{2}),\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\]/.exec(pp.getAttribute('data-pre-plain-text'));
   if (m) {
     var perto = function (d) { return Math.abs(Date.now() - d) < 10 * 60000; };
     /* dia/mês (português) ou mês/dia (WhatsApp em inglês) */
     return perto(new Date(+m[5], +m[4] - 1, +m[3], +m[1], +m[2])) || perto(new Date(+m[5], +m[3] - 1, +m[4], +m[1], +m[2]));
   }
-  var todas = document.querySelectorAll(SEL.mensagem);
-  for (var i = todas.length - 1; i >= 0 && i >= todas.length - 5; i--) if (todas[i] === el) return true;
+  var todas = blocosMensagem();
+  for (var i = todas.length - 1; i >= 0 && i >= todas.length - 5; i--) if (todas[i].el === el) return true;
   return false;
 }
 W.recente = recente;
 
 /* avisa cada mensagem ENVIADA que aparecer na conversa depois que a extensão começou a olhar */
+/* blocos de mensagem da conversa aberta, com uma chave estável para cada um */
+function blocosMensagem() {
+  var main = document.querySelector(SEL.conversa); if (!main) return [];
+  var els = Array.prototype.slice.call(main.querySelectorAll('[data-id]')).filter(function (el) { return el.querySelector('[data-pre-plain-text], .selectable-text, img, [data-icon]') && !(el.parentElement && el.parentElement.closest('[data-id]')); });
+  if (els.length) return els.map(function (el) { return { el: el, id: el.getAttribute('data-id') }; });
+  return Array.prototype.slice.call(main.querySelectorAll('[data-pre-plain-text]')).map(function (el) { return { el: el, id: 'pp_' + hashCurto(el.getAttribute('data-pre-plain-text') + '|' + W.textoMensagem(el)) }; });
+}
 W.observarEnvios = function (cb) {
   var vistos = new Set(), pronto = false;
-  var marcar = function () { document.querySelectorAll(SEL.mensagem).forEach(function (el) { vistos.add(el.getAttribute('data-id')); }); };
+  var marcar = function () { blocosMensagem().forEach(function (b) { vistos.add(b.id); }); };
   var olhar = function () {
-    document.querySelectorAll(SEL.mensagem).forEach(function (el) {
-      var id = el.getAttribute('data-id'); if (!id || vistos.has(id)) return;
+    blocosMensagem().forEach(function (b) {
+      var el = b.el, id = b.id; if (!id || vistos.has(id)) return;
       vistos.add(id);
       if (!pronto) return;
-      var p = partesId(id); if (!p || !p.enviada || p.grupo) return;
+      var p = partesId(id); if (p && p.grupo) return;
+      if (!lado(el, id).enviada) return;
       if (!recente(el)) return; /* mensagem antiga carregada ao rolar a conversa para cima */
-      cb({ id: id, numero: p.numero, texto: W.textoMensagem(el), em: new Date().toISOString() });
+      cb({ id: id, numero: p ? p.numero : '', texto: W.textoMensagem(el), em: new Date().toISOString() });
     });
   };
   /* ao trocar de conversa, as mensagens antigas que aparecem não são envios novos */
@@ -247,7 +312,7 @@ W.lerMensagens = function () {
     var texto = W.textoMensagem(el), tipo = tipoMidia(el);
     if (!texto && tipo === 'texto') return; /* avisos do sistema, mensagens apagadas etc. */
     /* quem enviou: pelo id; sem id, pela classe da bolha (message-out = nossa) */
-    var enviada = p ? p.enviada : !!(el.closest('.message-out') || (id && /^true_/.test(id)));
+    var ld = lado(el, id), enviada = ld.enviada;
     if (!q && tipo === 'audio') {
       /* áudio sem data-pre-plain-text: usa a hora que aparece na bolha (a última hh:mm) e o dia da mensagem anterior */
       var hs = Array.prototype.slice.call(el.querySelectorAll('span, div')).filter(function (x) { return !x.children.length && /^\s*\d{1,2}:\d{2}\s*$/.test(x.textContent || ''); }), hh = hs.length ? hs[hs.length - 1].textContent.trim() : '';
@@ -257,7 +322,7 @@ W.lerMensagens = function () {
     if (!id) id = 'pp_' + hashCurto(pp + '|' + texto + '|' + tipo);
     if (vistos[id]) return; vistos[id] = true;
     if (q) ultimo = q.em;
-    out.push({ id: id, de: enviada ? 'eu' : 'cliente', numero: p ? p.numero : '', em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
+    out.push({ id: id, de: enviada ? 'eu' : 'cliente', como: ld.como, numero: p ? p.numero : '', em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
   });
   return out;
 };

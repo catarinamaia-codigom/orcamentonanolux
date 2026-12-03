@@ -324,12 +324,12 @@ function novoCliente() {
 }
 
 /* ================= ficha do cliente (abas) ================= */
-var ABAS = [['resumo', 'Resumo'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
+var ABAS = [['resumo', 'Resumo'], ['contato', 'Contato'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
 var TIPO_EV = { importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
-  var R = null, CONV = null, A = aba || 'resumo', M = null, fecharM = null;
+  var R = null, CONV = null, CONDS = null, A = aba || 'resumo', M = null, fecharM = null;
   var buscar = function () { return NX.api('crmBuscar', { clienteId: clienteId, eventos: 200 }).then(function (r) { R = r; return r; }); };
   var chamar = function (acao, dados, msg) {
     dados.clienteId = clienteId; dados.origemTela = 'site'; dados.eventos = 200;
@@ -364,10 +364,10 @@ function ficha(clienteId, aba) {
         info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + ' <span class="muted">· no Asana</span>' : '<span class="muted">nenhum</span>') +
       '</div>' +
       '<div class="crm-abas">' + ABAS.map(function (a) {
-        var k = a[0] === 'anexos' ? (r.anexos || []).length : a[0] === 'gestao' ? (r.analises || []).length : 0;
+        var k = a[0] === 'anexos' ? (r.anexos || []).length : a[0] === 'gestao' ? (r.analises || []).length : a[0] === 'conversa' ? ((r.gestao || {}).obs || 0) : 0;
         return '<button type="button" class="' + (A === a[0] ? 'on' : '') + '" data-aba="' + a[0] + '">' + a[1] + (k ? ' <span class="crm-n">' + k + '</span>' : '') + '</button>';
       }).join('') + '</div>' +
-      '<div class="modal-b crm-aba">' + ({ resumo: abaResumo, conversa: abaConversa, atividades: abaAtividades, linha: abaLinha, anexos: abaAnexos, metricas: abaMetricas, gestao: abaGestao })[A](r) + '<div class="err" id="fErr"></div></div>';
+      '<div class="modal-b crm-aba">' + ({ resumo: abaResumo, contato: abaContato, conversa: abaConversa, atividades: abaAtividades, linha: abaLinha, anexos: abaAnexos, metricas: abaMetricas, gestao: abaGestao })[A](r) + '<div class="err" id="fErr"></div></div>';
     ligar(cont);
   }
   function info(k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; }
@@ -379,9 +379,28 @@ function ficha(clienteId, aba) {
   }
 
   /* ---------- Resumo: fase, status, comentário com @, pedidos rápidos e orçamentos ---------- */
+  function avisosGestao(r) {
+    var g = r.gestao || {}, h = '';
+    if (g.obs) h += '<button type="button" class="crm-gav obs" data-irpara="conversa">💬 <b>' + g.obs + ' comentário' + (g.obs === 1 ? '' : 's') + ' da gestão na conversa</b><span>' + (g.ultimaObs ? 'último ' + quando(g.ultimaObs) + ' · ' : '') + 'ver na aba Conversa →</span></button>';
+    if (g.analises) h += '<button type="button" class="crm-gav an" data-irpara="gestao">📝 <b>' + g.analises + ' análise' + (g.analises === 1 ? '' : 's') + ' da gestão</b><span>' + (g.ultimaAnalise ? 'última ' + quando(g.ultimaAnalise) + ' · ' : '') + 'ver na aba Análise da gestão →</span></button>';
+    return h ? '<div class="crm-gavs">' + h + '</div>' : '';
+  }
+  function comentariosResumo(r) {
+    var me = S.user ? S.user.id : '', l = r.comentarios || [];
+    if (!l.length) return '<p class="muted" style="font-size:12.5px">Nenhum comentário ainda.</p>';
+    var pend = l.filter(function (e) { return e.porId !== me && !(e.lidoPor || {})[me]; }).length;
+    return (pend ? '<p class="crm-lerpend">👉 ' + pend + ' comentário' + (pend === 1 ? '' : 's') + ' para você ler. Clique no ✓ para dizer que leu.</p>' : '') +
+      '<div class="crm-coms">' + l.map(function (e) {
+        var lido = e.lidoPor || {}, meu = e.porId === me, li = !!lido[me], quem = Object.keys(lido).filter(function (k) { return k !== e.porId; }).map(function (k) { return lido[k].nome; });
+        var txt = esc(e.texto || '').replace(/(^|\s)@([A-Za-zÀ-ÿ][\wÀ-ÿ.]*(?:\s[A-ZÀ-Ý][\wÀ-ÿ]*)?)/g, '$1<b class="men">@$2</b>');
+        return '<div class="crm-com' + (!meu && !li ? ' pend' : '') + '"><div class="crm-com-h"><b>' + esc(e.por || '') + '</b><span class="muted">' + quandoHora(e.em) + '</span>' +
+          (meu ? '' : '<button type="button" class="crm-li' + (li ? ' on' : '') + '" data-lido="' + esc(e.id) + '"' + (li ? ' disabled title="Você já leu"' : ' title="Clique para dizer que leu"') + '>' + (li ? '✓ Lido' : '✓ Li') + '</button>') + '</div>' +
+          '<div class="crm-com-t">' + txt + '</div>' + (quem.length ? '<div class="crm-com-l">✓ lido por ' + esc(quem.join(', ')) + '</div>' : (meu ? '<div class="crm-com-l muted">ainda ninguém confirmou a leitura</div>' : '')) + '</div>';
+      }).join('') + '</div>';
+  }
   function abaResumo(r) {
-    var n = r.negocio || {}, cfg = r.config, t = r.toques || {};
-    return (t.poucoPersonalizada ? '<p class="tag alerta" style="margin:0 0 10px">Conversa pouco personalizada: nos últimos 14 dias, a maior parte das mensagens foi resposta rápida ou texto repetido.</p>' : '') +
+    var n = r.negocio || {}, cfg = r.config, t = r.toques || {}, c = r.cliente || {};
+    return avisosGestao(r) + (t.poucoPersonalizada ? '<p class="tag alerta" style="margin:0 0 10px">Conversa pouco personalizada: nos últimos 14 dias, a maior parte das mensagens foi resposta rápida ou texto repetido.</p>' : '') +
       '<div class="crm-2col"><div>' +
       '<h3>Fase e status</h3><div class="grid"><label class="f">Fase do funil<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + cfg.fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f">Status do lead<select id="fSt">' + stOpts(cfg, n.fase || cfg.fases[1], n.status) + '</select></label>' +
@@ -389,7 +408,10 @@ function ficha(clienteId, aba) {
       '<p class="muted" style="font-size:12px;margin:6px 0 0" id="fAuto">Cada mudança de fase ou status é salva na hora e entra na linha do tempo.</p>' +
       '<h3>Comentário</h3><div class="ac-wrap"><textarea id="fCom" rows="3" style="width:100%" placeholder="O que aconteceu, o que foi combinado… Use @ para marcar alguém."></textarea><div class="ac-list" id="fComSug" hidden></div></div>' +
       '<div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="fComOk" type="button">Comentar</button></div>' +
+      '<h3>Comentários trocados</h3>' + comentariosResumo(r) +
       '</div><div>' +
+      '<h3>Descrição do cliente</h3><textarea id="fDesc" class="crm-desc" rows="5" placeholder="Anotações gerais sobre o cliente: perfil, o que ele quer, combinados… Salva sozinho.">' + esc(c.descricao || '') + '</textarea>' +
+      '<p class="muted crm-desc-st" id="fDescSt">' + (c.descricaoEm ? 'Salvo ' + quandoHora(c.descricaoEm) + (c.descricaoPor ? ' por ' + esc(c.descricaoPor) : '') : 'Escreva e clique fora: salva na hora.') + '</p>' +
       '<h3>Pedir para alguém</h3><p class="muted" style="margin:0 0 8px;font-size:12.5px">Vira uma atividade no BSC, com o cliente junto.</p><div class="crm-pedidos">' +
         '<button class="btn small ghost" type="button" data-pedido="orcamento">Solicitar orçamento</button><button class="btn small ghost" type="button" data-pedido="aprovacao">Solicitar aprovação</button>' +
         '<button class="btn small ghost" type="button" data-pedido="nf">Solicitar nota fiscal</button><button class="btn small ghost" type="button" data-pedido="outra">Outra atividade</button></div>' +
@@ -398,6 +420,34 @@ function ficha(clienteId, aba) {
       }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhum orçamento ainda.</p>') +
       (NX.pode('proposta') ? '<div class="inline" style="margin-top:8px"><button class="btn small ghost" id="fNovoOrc" type="button">+ Novo orçamento</button></div>' : '') +
       dadosAsana(n.asana) +
+      '</div></div>';
+  }
+  /* ---------- Contato: nome, telefone, endereço e condomínio (cadastrado ou não) ---------- */
+  function abaContato(r) {
+    var c = r.cliente || {}, cd = r.condominio, wa = linkWhats(c.telefone), mapa = [c.endereco, c.bairro, c.cidade].filter(Boolean).join(', ');
+    var CS = (CONDS && CONDS.lista) || [];
+    if (!CONDS) { CONDS = { carregando: true }; NX.api('condominios', {}).then(function (x) { CONDS = { lista: x.condominios || [] }; if (A === 'contato') desenhar(); }).catch(function () { CONDS = { lista: [] }; }); }
+    var nomeCond = cd ? cd.nome : (c.condominio || ''), achado = !cd && nomeCond ? CS.filter(function (x) { return NX.norm(x.nome) === NX.norm(nomeCond); })[0] : null;
+    return '<div class="crm-2col"><div>' +
+      '<h3>Contato</h3><div class="crm-ct">' +
+        '<div><span>Nome</span><b>' + esc(c.nome) + '</b></div>' +
+        '<div><span>Telefone</span><b>' + (c.telefone ? '<a href="tel:+' + esc(NX.digitos(c.telefone)) + '">' + esc(c.telefone) + '</a>' + (wa ? ' · <a href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : '') : '—') + '</b></div>' +
+        '<div><span>E-mail</span><b>' + (c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '—') + '</b></div>' +
+        '<div><span>Endereço</span><b>' + (mapa ? '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapa) + '" target="_blank" rel="noopener">' + esc(mapa) + '</a>' : '—') + '</b></div>' +
+        '<div><span>Condomínio</span><b>' + (cd ? '<a href="#/condominios?id=' + esc(cd.id) + '" data-fechar>🏢 ' + esc(cd.nome) + '</a> <span class="tag valido">cadastrado</span>' + (c.final ? ' <span class="muted">· final ' + esc(c.final) + '</span>' : '') + (c.apto ? ' <span class="muted">· apto ' + esc(c.apto) + '</span>' : '')
+          : nomeCond ? esc(nomeCond) + ' <span class="tag alerta">não cadastrado</span>' + (achado ? ' <span class="muted">(existe "' + esc(achado.nome) + '": escolha abaixo)</span>' : '') : '—') + '</b></div>' +
+      '</div>' +
+      (cd && cd.finais && cd.finais.length ? '<p class="muted" style="font-size:12.5px">Finais cadastrados neste condomínio: ' + esc(cd.finais.join(', ')) + '</p>' : '') +
+      '</div><div>' +
+      '<h3>Editar</h3><div class="grid">' +
+        '<label class="f full">Nome<input type="text" id="ctN" value="' + esc(c.nome || '') + '"></label>' +
+        '<label class="f">Telefone<input type="tel" id="ctT" value="' + esc(c.telefone || '') + '"></label><label class="f">E-mail<input type="text" inputmode="email" id="ctE" value="' + esc(c.email || '') + '"></label>' +
+        '<label class="f full">Endereço<input type="text" id="ctEnd" value="' + esc(c.endereco || '') + '" placeholder="Rua, número"></label>' +
+        '<label class="f">Bairro<input type="text" id="ctB" value="' + esc(c.bairro || '') + '"></label><label class="f">Cidade<input type="text" id="ctC" value="' + esc(c.cidade || '') + '"></label>' +
+        '<label class="f full">Condomínio<select id="ctCd"><option value="">' + (CONDS && CONDS.carregando ? 'Carregando…' : '— não ligado / não cadastrado —') + '</option>' + CS.map(function (x) { return '<option value="' + esc(x.id) + '"' + (cd && cd.id === x.id ? ' selected' : '') + '>' + esc(x.nome) + (x.bairro ? ' · ' + esc(x.bairro) : '') + '</option>'; }).join('') + '</select></label>' +
+        '<label class="f full" id="ctCnW"' + (cd ? ' hidden' : '') + '>Nome do condomínio (se ainda não estiver cadastrado)<input type="text" id="ctCn" value="' + esc(cd ? '' : (c.condominio || '')) + '"></label>' +
+        '<label class="f">Final do apartamento<input type="text" id="ctF" value="' + esc(c.final || '') + '" placeholder="Ex.: 01, 02"></label><label class="f">Apartamento<input type="text" id="ctA" value="' + esc(c.apto || '') + '" placeholder="Ex.: 1201"></label>' +
+      '</div><div class="inline" style="justify-content:space-between;margin-top:8px;flex-wrap:wrap;gap:8px"><a class="btn small ghost" href="#/condominios?novo=' + encodeURIComponent(c.condominio || '') + '" data-fechar>+ Cadastrar condomínio</a><button class="btn small primary" id="ctOk" type="button">Salvar contato</button></div>' +
       '</div></div>';
   }
   /* o que veio do Asana na importação: valores, campos personalizados e a descrição da tarefa */
@@ -419,7 +469,7 @@ function ficha(clienteId, aba) {
     var n = r.negocio || {}, cfg = r.config, s = r.situacao || {};
     var tipos = cfg.tiposAtividade || [];
     return '<div class="crm-2col"><div>' +
-      '<h3>Próxima atividade</h3>' + (n.proximoPasso || n.proximoPassoEm ? '<div class="crm-prox' + (s.atrasado ? ' atrasado' : '') + '"><div><b>' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '(sem título)') + '</b><div class="muted">' + (n.proximoPassoEm ? NX.dataBR(n.proximoPassoEm) + (s.atrasado ? ' · atrasada' : '') : 'sem data') + '</div></div><button class="btn small primary" id="fFeita" type="button">✓ Marcar como feita</button></div>' : '<p class="crm-red" style="margin:0 0 8px">Nada agendado. Cliente sem próxima atividade fica parado.</p>') +
+      '<h3>Próxima atividade</h3>' + (n.proximoPasso || n.proximoPassoEm ? '<div class="crm-prox' + (s.atrasado ? ' atrasado' : '') + '"><div><b>' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '(sem título)') + '</b><div class="muted">' + (n.proximoPassoEm ? NX.dataBR(n.proximoPassoEm) + (s.atrasado ? ' · atrasada' : '') : 'sem data') + '</div></div><button class="btn small primary" id="fFeita" type="button">✓ Feita</button><button class="btn small ghost crm-nao" id="fNao" type="button" title="A atividade não aconteceu (ex.: cliente não atendeu a visita)">✕ Não realizada</button></div>' : '<p class="crm-red" style="margin:0 0 8px">Nada agendado. Cliente sem próxima atividade fica parado.</p>') +
       '<div class="crm-tags" id="fTipos">' + tipos.map(function (t) { return '<button type="button" class="crm-chip' + (t === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
       '<div class="grid" style="margin-top:8px"><label class="f full">O que fazer<input type="text" id="fPx" value="' + esc(n.proximoPasso || '') + '" placeholder="Ex.: ligar para combinar a medição"></label>' +
       '<label class="f">Data<input type="date" id="fPxD" value="' + esc(n.proximoPassoEm || '') + '"></label><div class="f"><span>&nbsp;</span><div class="crm-tags">' +
@@ -469,7 +519,8 @@ function ficha(clienteId, aba) {
     return '<div class="crm-tl crm-tl-full">' + ((r.eventos || []).map(evento).join('') || '<p class="muted">Nada registrado ainda.</p>') + '</div>';
   }
   function evento(e) {
-    var tipo = TIPO_EV[e.tipo] != null ? TIPO_EV[e.tipo] : e.tipo;
+    var tipo = e.tipo === 'atividade' && e.naoRealizada ? '✕ Atividade não realizada' : TIPO_EV[e.tipo] != null ? TIPO_EV[e.tipo] : e.tipo;
+    if (e.naoRealizada) e = Object.assign({}, e, { texto: String(e.texto || '').replace(/^Não realizada · /, '') });
     var txt = esc(e.texto || '').replace(/(^|\s)@([A-Za-zÀ-ÿ][\wÀ-ÿ.]*(?:\s[A-ZÀ-Ý][\wÀ-ÿ]*)?)/g, '$1<b class="men">@$2</b>');
     return '<div class="crm-ev crm-ev-' + esc(e.tipo) + '"><span class="muted">' + quandoHora(e.em) + ' · ' + esc(e.por || '') + '</span><div>' + (tipo ? '<b>' + esc(tipo) + ':</b> ' : '') + txt + '</div>' +
       (e.tipo === 'pedidoAcesso' ? (e.resolvido ? '<div class="muted" style="font-size:12px">' + (e.resolvido === 'liberado' ? '✓ Liberado' : '✕ Negado') + ' por ' + esc(e.resolvidoPor || '') + '</div>' : NX.eDiretor() ? '<div class="inline" style="gap:6px;margin-top:4px"><button type="button" class="btn tiny primary" data-lib="' + esc(e.id) + '">Liberar acesso</button><button type="button" class="btn tiny ghost" data-neg="' + esc(e.id) + '">Negar</button></div>' : '<div class="muted" style="font-size:12px">Aguardando a Diretoria</div>') : '') +
@@ -608,6 +659,31 @@ function ficha(clienteId, aba) {
       trava(this, chamar('crmMudar', { proximoPasso: t || tipo, proximoPassoEm: d, proximoTipo: tipo }, 'Próxima atividade agendada'));
     };
     var fe = $('#fFeita', m); if (fe) fe.onclick = function () { trava(this, chamar('crmMudar', { concluirProxima: true }, 'Atividade feita. Agende a próxima.')); };
+    var fn = $('#fNao', m); if (fn) fn.onclick = function () {
+      if (fn.dataset.ok !== '1') { fn.dataset.ok = '1'; fn.insertAdjacentHTML('afterend', '<input type="text" id="fNaoM" class="crm-nao-m" placeholder="Por quê? (opcional)">'); fn.textContent = 'Confirmar: não realizada'; var mi = $('#fNaoM', m); if (mi) mi.focus(); return; }
+      var mo = $('#fNaoM', m); trava(this, chamar('crmMudar', { naoRealizada: true, motivo: mo ? mo.value : '' }, 'Marcada como não realizada. Agende a próxima.'));
+    };
+    /* avisos da gestão levam para a aba certa */
+    $$('[data-irpara]', m).forEach(function (b) { b.onclick = function () { A = b.dataset.irpara; desenhar(); }; });
+    /* ✓ li o comentário */
+    $$('[data-lido]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLido', { eventoId: b.dataset.lido }, 'Leitura confirmada')); }; });
+    /* descrição do cliente: salva sozinha */
+    var dsc = $('#fDesc', m);
+    if (dsc) {
+      var orig = dsc.value, salvarDesc = function () {
+        if (dsc.value === orig) return; var v = dsc.value; orig = v; $('#fDescSt', m).textContent = 'Salvando…';
+        NX.api('crmDescricao', { clienteId: clienteId, texto: v }).then(function (x) { R.cliente.descricao = v; R.cliente.descricaoEm = x.descricaoEm; R.cliente.descricaoPor = x.descricaoPor; var st = $('#fDescSt', m); if (st) st.textContent = '✓ Salvo ' + quandoHora(x.descricaoEm); })
+          .catch(function (e) { orig = ''; var st = $('#fDescSt', m); if (st) st.textContent = e.message; });
+      };
+      var tmr = null; dsc.oninput = function () { clearTimeout(tmr); tmr = setTimeout(salvarDesc, 1500); }; dsc.onblur = salvarDesc;
+    }
+    /* contato */
+    var cdS = $('#ctCd', m); if (cdS) cdS.onchange = function () { $('#ctCnW', m).hidden = !!cdS.value; };
+    var cto = $('#ctOk', m);
+    if (cto) cto.onclick = function () {
+      var g = function (id) { return $(id, m).value; };
+      trava(this, chamar('crmSalvarContato', { contato: { nome: g('#ctN'), telefone: g('#ctT'), email: g('#ctE'), endereco: g('#ctEnd'), bairro: g('#ctB'), cidade: g('#ctC'), condominioId: g('#ctCd'), condominio: g('#ctCn'), final: g('#ctF'), apto: g('#ctA') } }, 'Contato salvo').then(function () { CONDS = null; if (NX.condominiosAtualizar) NX.condominiosAtualizar(); }));
+    };
     if (A === 'conversa') {
       var cl = $('#cvL', m), redes = function () { var top = cl.scrollTop; cl.innerHTML = bolhas(CONV.mensagens, CONV.q); cl.scrollTop = top; ligarObs(cl, r.cliente.id, CONV.mensagens, redes); };
       var cq = $('#cvQ', m); if (cq) cq.oninput = function () { CONV.q = cq.value; redes(); };

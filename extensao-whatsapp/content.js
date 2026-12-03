@@ -110,7 +110,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.estr{display:flex;flex:none}.st{all:unset;cursor:pointer;font-size:18px;color:#cfd8dc;padding:0 1px}.st.on{color:#f5a623}' +
   '.funil{display:flex;gap:3px;margin:2px 0 8px}.funil i{flex:1;height:6px;border-radius:3px;background:#e3eaed}.funil i.f{background:#9fd7e3}.funil i.a{background:linear-gradient(90deg,#14a8c2,#60c24b)}' +
   '.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #cfdbe0;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:#fff}.chip.on{background:#e6f6fa;border-color:#079dbb;color:#05728c}' +
-  '.prox{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#eef8fb;border:1px solid #c6e8f0;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-weight:600;font-size:12.5px}.prox.atr{background:#fff4f4;border-color:#f2b8b5;color:#b3261e}' +
+  '.prox{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#eef8fb;border:1px solid #c6e8f0;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-weight:600;font-size:12.5px}.px-bts{display:flex;gap:4px;flex-shrink:0}.px-bts .btn{white-space:nowrap}.prox.atr{background:#fff4f4;border-color:#f2b8b5;color:#b3261e}' +
   '.ck{flex-direction:row;align-items:center;gap:6px;font-weight:500;margin:0 0 4px}.ck input{width:auto}.ck.ok span{text-decoration:line-through;color:#64757d}' +
   '.lnk{all:unset;cursor:pointer;color:#5435a6;font-weight:700;font-size:12px}' +
   '.p.h{height:100%;border-left:0;border-top:1px solid #dfe8eb}.p.h .c{flex-direction:row;overflow-x:auto;overflow-y:hidden;align-items:stretch}.p.h .card{min-width:300px;max-width:340px;overflow-y:auto;flex:none}' +
@@ -326,7 +326,7 @@ function telaCliente(d) {
       '<span>Cômodos</span><b>' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ') || '—') + '</b>' : '<span>Orçamento</span><b class="mut">nenhum ainda</b>') +
     '</div></div>';
   /* próxima atividade, com tags, datas rápidas e os passos da fase */
-  html += '<div class="card"><h3>Próxima atividade</h3>' + (prox ? '<div class="prox' + (si.atrasado ? ' atr' : '') + '"><span>' + prox + '</span><button class="btn" id="pxFeita">✓ Feita</button></div>' : '') +
+  html += '<div class="card"><h3>Próxima atividade</h3>' + (prox ? '<div class="prox' + (si.atrasado ? ' atr' : '') + '"><span>' + prox + '</span><span class="px-bts"><button class="btn" id="pxFeita">✓ Feita</button><button class="btn ghost" id="pxNao" title="A atividade não aconteceu">✕ Não realizada</button></span></div>' : '') +
     '<div class="chips" id="pxTipos">' + (cfg.tiposAtividade || []).map(function (x) { return '<button class="chip' + (x === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
     '<label style="margin-top:6px">O que fazer<input id="fPx" value="' + esc(n.proximoPasso || '') + '"></label>' +
     '<div class="row"><input id="fPxD" type="date" value="' + esc(n.proximoPassoEm || '') + '" style="flex:1;width:auto">' + [['Hoje', 0], ['Amanhã', 1], ['+2d', 2], ['+7d', 7]].map(function (x) { return '<button class="chip" data-dias="' + x[1] + '">' + x[0] + '</button>'; }).join('') + '</div>' +
@@ -348,8 +348,10 @@ function telaCliente(d) {
       '<div class="bt">' + (o.calc && o.status !== 'faturado' ? '<button class="btn pri" data-orced="' + esc(o.id) + '" title="Mexer nos cômodos e valores e salvar uma nova versão">Editar</button>' : '') +
       '<button class="btn" data-orc="' + esc(o.id) + '" title="Abrir no sistema">Abrir</button><button class="btn" data-orcpdf="' + esc(o.id) + '" title="Abre no sistema e baixa o PDF">PDF</button></div></div>';
   }).join('') || '<p class="mut" style="margin:0 0 6px">Nenhum orçamento ainda.</p>') +
-    '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verHist">💬 Salvar / ver conversa</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
-    '</div>' + cardAnexos(d);
+    '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button></div>' +
+    '</div>' + cardAnexos(d) +
+    /* atalhos que não são do orçamento ficam juntos, logo abaixo dos anexos */
+    '<div class="card"><h3>Atalhos</h3><div class="row"><button class="btn" id="verHist">💬 Salvar / ver conversa</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div></div>';
   html += '<div class="card"><h3>Linha do tempo</h3>' + ((d.eventos || []).slice(0, 8).map(function (e) {
     return '<div class="ev"><div class="mut">' + esc(quando(e.em)) + ' · ' + esc(e.por || '') + '</div>' + esc(e.texto || '') + '</div>';
   }).join('') || '<p class="mut" style="margin:0">Nada registrado ainda.</p>') + '</div>';
@@ -489,6 +491,7 @@ function ligarCliente() {
     mudar({ proximoPasso: t || tipo, proximoPassoEm: dt, proximoTipo: tipo }, this);
   };
   if ((b = $('pxFeita'))) b.onclick = function () { mudar({ concluirProxima: true }, this); };
+  if ((b = $('pxNao'))) b.onclick = function () { var mo = prompt('Por que não foi realizada? (opcional)'); if (mo === null) return; mudar({ naoRealizada: true, motivo: mo }, this); };
   if ((b = $('liOk'))) b.onclick = function () {
     var bt = this; bt.disabled = true;
     api('crmLigacao', { clienteId: cid, resultado: $('liR').value }).then(function (r) { E.dados = r; render(); }).catch(function (e) { bt.disabled = false; $('liE').textContent = e.message; });
@@ -551,24 +554,29 @@ function barraAssinatura() { var v = document.getElementById('sommar-assinatura'
 var reenviando = false;
 /* assinatura em uma linha só; a mensagem começa sempre na linha de baixo */
 function prefixo() { return '*' + E.assinatura + ':*'; }
+/* põe a assinatura (linha própria, em negrito) e envia; se o WhatsApp não aceitar a quebra, avisa em vez de mandar torto */
+function assinarEEnviar() {
+  W.prefixar(prefixo(), true).then(function (ok) {
+    if (!ok) { E.aviso = 'Não consegui pôr a assinatura numa linha só. Confira a mensagem e envie de novo (Shift+Enter depois da assinatura).'; render(); return; }
+    setTimeout(function () { reenviando = true; var b = W.botaoEnviar(); if (b) b.click(); reenviando = false; }, 40);
+  });
+}
 function precisaAssinar() {
   if (reenviando || !E.assinaturaLigada || !E.assinatura) return false;
-  var t = W.textoCaixa(); return !!t && t.indexOf(prefixo().trim()) !== 0;
+  var t = W.textoCaixa(); return !!t && (t.indexOf(prefixo().trim()) !== 0 || !W.assinaturaOk(prefixo()));
 }
 document.addEventListener('keydown', function (ev) {
   if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
   var cx = W.caixa(); if (!cx || !cx.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo(), true);
-  setTimeout(function () { reenviando = true; var b = W.botaoEnviar(); if (b) b.click(); reenviando = false; }, 60);
+  assinarEEnviar();
 }, true);
 document.addEventListener('click', function (ev) {
   var b = W.botaoEnviar(); if (!b || !b.contains(ev.target)) return;
   if (!precisaAssinar()) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
-  W.prefixar(prefixo(), true);
-  setTimeout(function () { reenviando = true; var b2 = W.botaoEnviar(); if (b2) b2.click(); reenviando = false; }, 60);
+  assinarEEnviar();
 }, true);
 
 /* ---------- toques: cada mensagem enviada vai para a fila; a fila sobe a cada 30 s ---------- */
