@@ -87,6 +87,7 @@
 .crm-card .tag{align-self:flex-start;margin-top:2px}
 .crm-tl{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto}
 .crm-ev{border-left:3px solid var(--line);padding:2px 0 2px 10px;font-size:13px}
+.crm-ev-historico{border-left-color:#c9ced6}.crm-ev > div{white-space:pre-line;overflow-wrap:anywhere}
 .crm-ev .muted{font-size:11.5px}
 .crm-ev blockquote{margin:4px 0 0;padding:6px 8px;background:var(--soft);border-radius:6px;font-size:12.5px}
 

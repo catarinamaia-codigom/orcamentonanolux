@@ -602,6 +602,7 @@ function nxRotear(req) {
   if (a === 'crmCalcular') return nxCrmCalcular(u, req);
   if (a === 'crmMetas') return nxCrmMetas(u, req);
   if (a === 'crmSalvarMetas') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmSalvarMetas(u, req); }); }
+  if (a === 'crmImportarAsana') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmImportarAsana(u, req); }); }
   if (a === 'crmCriarNegocios') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmCriarNegocios(u); }); }
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
@@ -1789,7 +1790,8 @@ function nxCrmCarregar(u) {
     var os = orcs.filter(function (o) { return o.dados && o.dados.clienteId === cid; }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
     var vig = os.filter(function (o) { return o.status === 'faturado'; })[0] || os[0];
     var tq = nxCrmToquesResumo(cfg, cid, c.telefone, toques);
-    var nn = {}; for (var k in n) if (k !== 'passos' && k !== '_linha') nn[k] = n[k];
+    var nn = {}; for (var k in n) if (k !== 'passos' && k !== '_linha' && k !== 'asana') nn[k] = n[k];
+    if (n.asana) nn.asana = { orcamento: n.asana.orcamento, area: n.asana.area };
     return { negocio: nn, cliente: { id: c.id, nome: c.nome, telefone: c.telefone, origem: c.origem || '', vendedor: c.vendedor || '' }, orcamento: vig ? nxCrmOrcResumo(vig) : null, toques: tq, situacao: nxCrmSituacao(cfg, n, tq), mencionado: !!mencoesAbertas[cid] };
   });
   return { ok: true, config: nxCrmCfgPublica(cfg), cards: cards, semNegocio: clientes.filter(function (c) { return !ult[c.id] && (dir || c.vendedorId === u.id); }).length };
@@ -2117,4 +2119,295 @@ function nxCrmExcluirEvento(u, req) {
   e.excluido = true; e.excluidoPor = u.nome; e.excluidoEm = new Date().toISOString();
   nxGravar('CrmEventos', e);
   return nxCrmBuscar(u, { clienteId: e.clienteId, eventos: req.eventos });
+}
+
+/* ===================== CRM: importação do Asana ([Nathalie] CRM) =====================
+   Traz para o CRM as tarefas do Asana de um responsável, uma fase por vez, com o histórico
+   (comentários, mudanças de fase e de campos) nas datas e com os autores originais.
+   Fonte: a API do Asana (propriedade ASANA_TOKEN) ou, sem token, a planilha do painel SOMMAR
+   (abas tarefas_snapshot_v2 e stories_raw_v2), pelo id em req.planilha.
+   Não grava toques nem conta como atividade de quem importou. Rodar de novo não duplica:
+   o cliente guarda asanaGid e cada evento guarda asanaStory. Cliente que já existe (mesmo
+   telefone) é mesclado; se ele já tinha negócio criado no CRM, a fase não é trocada e o caso
+   vai para a lista de dúvidas. */
+var NX_ASANA = {
+  base: 'https://app.asana.com/api/1.0',
+  projeto: '1211320496251307',
+  camposFora: ['atualizacao?', 'status do lead'],
+  ordem: ['Negociação', 'Aguardando Medida', 'Em qualificação', 'LEAD INBOUND', 'Leads Formulário', 'Agenda Aplicação', 'Lead Futuro [FRIO]', 'Fechado com sucesso', 'Fechado sem sucesso', 'Parcerias'],
+  /* campos personalizados que viram dados do negócio (o resto fica em negocio.asana.campos) */
+  campos: { telefone: ['Telefone [M]'], email: ['E-mail'], endereco: ['Endereço [M]'], cidade: ['Cidade'], bairro: ['Bairro'], conta: ['Nome da conta'],
+            orcamento: ['Orçamento total'], area: ['Área [m2]', 'Área [m²]'], valorM2: ['Valor do m2', 'Valor do m²'], origem: ['Origem do Lead'], classificacao: ['Classificação'],
+            proximos: ['Próximos passos (Vendas)'], motivoFalha: ['Motivo da falha'], motivoFuturo: ['Motivo Futuro'], dataAplicacao: ['Data da aplicação'], mesFaturamento: ['Mês de faturamento'] },
+  /* histórico que não interessa */
+  /* histórico que entra: comentários, mudanças de seção e de campos, conclusão e anexos (o resto é ruído) */
+  storiesDentro: ['comment_added', 'section_changed', 'enum_custom_field_changed', 'multi_enum_custom_field_changed', 'text_custom_field_changed', 'number_custom_field_changed',
+                  'date_custom_field_changed', 'people_custom_field_changed', 'marked_complete', 'marked_incomplete', 'attachment_added']
+};
+
+function nxCrmImportarAsana(u, req) {
+  var cfg = nxCrmCfg(), fase = nxAsanaFaseCrm(cfg, req.fase);
+  if (!fase) throw new Error('Fase desconhecida: ' + req.fase + '. Use uma destas: ' + cfg.fases.join(', '));
+  var usuarios = nxLer('Usuarios'), alvo = nxNormNome(req.responsavel || '');
+  if (!alvo) throw new Error('Informe o responsável (ex.: Nathalie).');
+  var resp = usuarios.filter(function (x) { return x.ativo && nxNormNome(x.nome).indexOf(alvo) >= 0; })[0];
+  if (!resp) throw new Error('Não achei no CRM um usuário ativo com o nome "' + req.responsavel + '".');
+  var limite = Math.max(1, Math.min(60, +req.limite || 25));
+  /* com link da planilha (req.planilha) usa a planilha mesmo havendo token */
+  var token = req.planilha ? '' : PropertiesService.getScriptProperties().getProperty('ASANA_TOKEN');
+  var lote = token ? nxAsanaLoteApi(token, fase, alvo, req.offset || '', limite) : nxAsanaLotePlanilha(req.planilha, fase, alvo, +req.offset || 0, limite);
+  if (req.gids && req.gids.length) lote.tarefas = lote.tarefas.filter(function (t) { return req.gids.indexOf(t.gid) >= 0; });
+  var clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; }), negs = nxLer('Negocios').filter(function (n) { return !n.excluido; });
+  var evsJa = {}; nxLer('CrmEventos').forEach(function (e) { if (e.asanaStory) evsJa[e.asanaStory] = true; });
+  var simular = req.simular !== false, saida = [], novosCli = [], novosNeg = [], novosEv = [], alterados = [];
+  lote.tarefas.forEach(function (t) {
+    var r = nxAsanaMapear(cfg, t, fase);
+    if (t.erro) r.avisos.push(t.erro);
+    var item = { gid: t.gid, nome: r.cliente.nome, telefone: r.cliente.telefone, fase: fase, criadoEm: r.cliente.criadoEm, eventos: 0, avisos: r.avisos.slice(), dados: r.negocio.asana, proximo: r.negocio.proximoPassoEm || '', url: t.url };
+    var c = clientes.concat(novosCli).filter(function (x) { return x.asanaGid === t.gid; })[0]
+         || (r.cliente.telefone ? clientes.concat(novosCli).filter(function (x) { return nxMesmoTelefone(x.telefone, r.cliente.telefone) || (x.telefones || []).some(function (y) { return nxMesmoTelefone(y, r.cliente.telefone); }); })[0] : null);
+    var neg = null, criarNeg = false;
+    if (c) {
+      item.acao = c.asanaGid === t.gid ? 'atualizar' : 'mesclar';
+      item.clienteId = c.id; item.clienteExistente = c.nome;
+      if (c.asanaGid && c.asanaGid !== t.gid) item.avisos.push('Este telefone também está em outra tarefa do Asana (' + c.nome + '). Mesmo cliente, negócio separado.');
+      if (nxNormNome(c.nome) !== nxNormNome(r.cliente.nome)) item.avisos.push('No CRM o nome é "' + c.nome + '".');
+      /* cada tarefa do Asana vira um negócio; só junta com negócio criado no próprio CRM */
+      var doCli = negs.concat(novosNeg).filter(function (n) { return n.clienteId === c.id; });
+      neg = doCli.filter(function (n) { return n.asana && n.asana.gid === t.gid; })[0]
+         || doCli.filter(function (n) { return n.origemCriacao !== 'asana' && !(n.asana && n.asana.gid); }).sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); })[0] || null;
+      if (neg && neg.origemCriacao !== 'asana' && neg.fase !== fase) item.avisos.push('Já tinha negócio no CRM em "' + (neg.fase || 'sem fase') + '" com ' + (neg.responsavel || '—') + '. Fase mantida; confira.');
+      if (neg && neg.responsavelId && neg.responsavelId !== resp.id && neg.origemCriacao !== 'asana') item.avisos.push('Responsável no CRM: ' + (neg.responsavel || '—') + '.');
+      if (!neg) criarNeg = true;
+    } else {
+      item.acao = 'criar';
+      var par = nxCrmParecidos({ papel: 'diretor', id: u.id }, clientes.concat(novosCli), negs, r.cliente.nome, '');
+      if (par.length) item.avisos.push('Nome parecido já no CRM: ' + par.map(function (x) { return x.nome + (x.telefone ? ' (' + x.telefone + ')' : ''); }).join(', ') + '.');
+      c = r.cliente; c.id = Utilities.getUuid(); c.vendedorId = resp.id; c.vendedor = resp.nome;
+      criarNeg = true;
+    }
+    if (!r.cliente.telefone) item.avisos.push('Sem telefone no Asana.');
+    var evs = r.eventos.filter(function (e) { return !evsJa[e.asanaStory]; });
+    item.eventos = evs.length; item.amostraEventos = evs.slice(-3).map(function (e) { return e.em.slice(0, 10) + ' · ' + e.por + ' · ' + String(e.texto).slice(0, 140); });
+    saida.push(item);
+    if (simular) { if (item.acao === 'criar') novosCli.push(c); return; }
+    /* gravação */
+    var agora = new Date().toISOString();
+    if (item.acao === 'criar') { c.atualizadoEm = agora; novosCli.push(c); }
+    else {
+      var mud = false;
+      ['email', 'endereco', 'cidade', 'bairro'].forEach(function (k) { if (!c[k] && r.cliente[k]) { c[k] = r.cliente[k]; mud = true; } });
+      if (!c.telefone && r.cliente.telefone) { c.telefone = r.cliente.telefone; mud = true; }
+      else if (r.cliente.telefone && !nxMesmoTelefone(c.telefone, r.cliente.telefone) && !(c.telefones || []).some(function (y) { return nxMesmoTelefone(y, r.cliente.telefone); })) { c.telefones = (c.telefones || []).concat([r.cliente.telefone]); mud = true; }
+      if (!c.asanaGid) { c.asanaGid = t.gid; c.asanaUrl = t.url; mud = true; }
+      else if (c.asanaGid !== t.gid) { c.asanaGids = (c.asanaGids || []).concat([t.gid]).filter(function (x, i, l) { return l.indexOf(x) === i; }); mud = true; }
+      if (mud) { c.atualizadoEm = agora; alterados.push(['Clientes', c]); }
+    }
+    if (criarNeg) {
+      neg = r.negocio; neg.id = Utilities.getUuid(); neg.clienteId = c.id; neg.telefone = nxTelNorm(c.telefone);
+      neg.responsavelId = resp.id; neg.responsavel = resp.nome; neg.atualizadoEm = r.ultimaAtividade; neg.importadoEm = agora;
+      novosNeg.push(neg);
+    } else if (neg.origemCriacao === 'asana') {
+      /* reimportação: atualiza o que veio do Asana, sem desfazer o que já foi mexido no CRM depois */
+      var mexido = String(neg.atualizadoEm || '') > String(neg.importadoEm || '');
+      neg.asana = r.negocio.asana;
+      if (!mexido) { neg.fase = r.negocio.fase; neg.status = r.negocio.status; neg.faseDesde = r.negocio.faseDesde; neg.proximoPasso = r.negocio.proximoPasso; neg.proximoPassoEm = r.negocio.proximoPassoEm; neg.proximoTipo = r.negocio.proximoTipo; if (r.negocio.motivoPerda) neg.motivoPerda = r.negocio.motivoPerda; if (r.negocio.motivoFuturo) neg.motivoFuturo = r.negocio.motivoFuturo; if (r.negocio.prioridade) neg.prioridade = r.negocio.prioridade; }
+      neg.importadoEm = agora; if (!mexido) neg.atualizadoEm = r.ultimaAtividade;
+      alterados.push(['Negocios', neg]);
+    } else if (!neg.asana) { neg.asana = r.negocio.asana; alterados.push(['Negocios', neg]); }
+    evs.forEach(function (e) { e.id = Utilities.getUuid(); e.clienteId = c.id; e.negocioId = neg.id; evsJa[e.asanaStory] = true; novosEv.push(e); });
+  });
+  if (!simular) {
+    nxGravarLote('Clientes', novosCli); nxGravarLote('Negocios', novosNeg); nxGravarLote('CrmEventos', novosEv);
+    alterados.forEach(function (x) { nxGravar(x[0], x[1]); });
+  }
+  return { ok: true, simulado: simular, fase: fase, responsavel: resp.nome, fonte: token ? 'asana' : 'planilha', proximo: lote.proximo || '', lidas: lote.lidas, itens: saida,
+           resumo: { criar: saida.filter(function (x) { return x.acao === 'criar'; }).length, mesclar: saida.filter(function (x) { return x.acao === 'mesclar'; }).length,
+                     atualizar: saida.filter(function (x) { return x.acao === 'atualizar'; }).length, comAviso: saida.filter(function (x) { return x.avisos.length; }).length,
+                     eventos: saida.reduce(function (s, x) { return s + x.eventos; }, 0) } };
+}
+
+/* várias linhas de uma vez (bem mais rápido que appendRow uma a uma) */
+function nxGravarLote(nome, lista) {
+  if (!lista.length) return;
+  var sh = nxAba(nome), linhas = lista.map(function (o) { return nxLinha(nome, o); }), ini = sh.getLastRow() + 1;
+  sh.getRange(ini, 1, linhas.length, linhas[0].length).setValues(linhas);
+  lista.forEach(function (o, i) { o._linha = ini + i; });
+}
+
+function nxAsanaFaseCrm(cfg, nome) {
+  var n = nxNormNome(nome);
+  return cfg.fases.filter(function (f) { return nxNormNome(f) === n; })[0] || '';
+}
+
+/* ---- tarefa no formato comum: { gid, nome, secao, responsavel, criadoEm, notas, prazo, url, concluida, campos{}, stories[] } ---- */
+function nxAsanaGet(token, url) {
+  var r = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('Asana respondeu ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText());
+}
+function nxAsanaLoteApi(token, fase, alvo, offset, limite) {
+  var secs = nxAsanaGet(token, NX_ASANA.base + '/projects/' + NX_ASANA.projeto + '/sections?limit=100').data || [];
+  var sec = secs.filter(function (s) { return nxNormNome(s.name) === nxNormNome(fase); })[0];
+  if (!sec) throw new Error('Seção "' + fase + '" não encontrada no projeto do Asana.');
+  var campos = 'gid,name,notes,created_at,completed,due_on,permalink_url,assignee.name,custom_fields.name,custom_fields.display_value';
+  var tarefas = [], lidas = 0, prox = offset;
+  /* lê páginas até juntar "limite" tarefas do responsável (no máximo 6 páginas por chamada) */
+  for (var p = 0; p < 6 && tarefas.length < limite; p++) {
+    var j = nxAsanaGet(token, NX_ASANA.base + '/sections/' + sec.gid + '/tasks?limit=' + limite + '&opt_fields=' + encodeURIComponent(campos) + (prox ? '&offset=' + encodeURIComponent(prox) : ''));
+    (j.data || []).forEach(function (t) {
+      lidas++;
+      if (!t.assignee || nxNormNome(t.assignee.name).indexOf(alvo) < 0 || !String(t.name || '').trim()) return;
+      var cf = {}; (t.custom_fields || []).forEach(function (f) { if (f.display_value != null && f.display_value !== '') cf[f.name] = String(f.display_value); });
+      tarefas.push({ gid: t.gid, nome: t.name, secao: fase, responsavel: t.assignee.name, criadoEm: t.created_at, notas: t.notes || '', prazo: t.due_on || '', url: t.permalink_url || '', concluida: !!t.completed, campos: cf, stories: [] });
+    });
+    prox = j.next_page && j.next_page.offset ? j.next_page.offset : '';
+    if (!prox) break;
+  }
+  /* histórico de cada tarefa, 10 em paralelo */
+  var sf = 'gid,created_at,created_by.name,resource_subtype,type,text,custom_field.name,old_section.name,new_section.name';
+  for (var i = 0; i < tarefas.length; i += 10) {
+    var grupo = tarefas.slice(i, i + 10);
+    var resps = UrlFetchApp.fetchAll(grupo.map(function (t) { return { url: NX_ASANA.base + '/tasks/' + t.gid + '/stories?limit=100&opt_fields=' + encodeURIComponent(sf), headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true }; }));
+    resps.forEach(function (r, k) {
+      if (r.getResponseCode() >= 300) { grupo[k].erro = 'Histórico não lido (' + r.getResponseCode() + ')'; return; }
+      var j = JSON.parse(r.getContentText()), lista = j.data || [];
+      /* tarefa com mais de 100 eventos: busca o resto */
+      for (var pg = 0; pg < 10 && j.next_page && j.next_page.uri; pg++) { j = nxAsanaGet(token, j.next_page.uri); lista = lista.concat(j.data || []); }
+      grupo[k].stories = lista.map(function (s) {
+        return { gid: s.gid, em: s.created_at, autor: s.created_by ? s.created_by.name : '', subtipo: s.resource_subtype || '', tipo: s.type || '', texto: s.text || '',
+                 campo: s.custom_field ? s.custom_field.name : '', secaoDe: s.old_section ? s.old_section.name : '', secaoPara: s.new_section ? s.new_section.name : '' };
+      });
+    });
+  }
+  return { tarefas: tarefas, proximo: prox, lidas: lidas };
+}
+function nxAsanaLotePlanilha(id, fase, alvo, offset, limite) {
+  id = String(id || '').replace(/^.*\/d\/([^/]+).*$/, '$1').trim();
+  if (!id) throw new Error('Sem ASANA_TOKEN no servidor. Informe o link da planilha do painel SOMMAR (com as abas tarefas_snapshot_v2 e stories_raw_v2).');
+  var ss = SpreadsheetApp.openById(id);
+  function objetos(nome) {
+    var sh = ss.getSheetByName(nome); if (!sh) throw new Error('A planilha não tem a aba ' + nome + '.');
+    var v = sh.getDataRange().getValues(), h = v[0];
+    return v.slice(1).map(function (l) { var o = {}; h.forEach(function (k, i) { o[k] = l[i]; }); return o; });
+  }
+  var todas = objetos('tarefas_snapshot_v2').filter(function (t) { return nxNormNome(t.secao_comercial_atual) === nxNormNome(fase) && nxNormNome(t.responsavel_nome).indexOf(alvo) >= 0 && String(t.nome_lead || '').trim(); });
+  var fatia = todas.slice(offset, offset + limite), gids = {};
+  var nomes = { telefone: 'Telefone [M]', email: 'E-mail', endereco: 'Endereço [M]', cidade: 'Cidade', bairro: 'Bairro', nome_conta: 'Nome da conta', orcamento_total: 'Orçamento total', area_m2: 'Área [m2]', valor_m2: 'Valor do m2',
+                origem_lead: 'Origem do Lead', classificacao: 'Classificação', proximos_passos: 'Próximos passos (Vendas)', motivo_falha: 'Motivo da falha', motivo_futuro: 'Motivo Futuro', data_aplicacao: 'Data da aplicação',
+                mes_faturamento: 'Mês de faturamento', necessidade_cliente: 'Necessidade do Cliente', local_interesse: 'Local de interesse', tipo_projeto: 'Tipo do Projeto', forma_pagamento: 'Forma de Pagamento',
+                perfil_cliente: 'Perfil do Cliente', objecoes_identificadas: 'Objeções Identificadas', o_que_falta_avancar: 'O que falta para avançar', estado_decisao_cliente: 'Estado da decisão do cliente', nome_condominio: 'Nome Condomínio' };
+  var tarefas = fatia.map(function (t) {
+    var cf = {}; Object.keys(nomes).forEach(function (k) { var v = t[k]; if (v instanceof Date) v = Utilities.formatDate(v, 'America/Recife', 'yyyy-MM-dd'); if (v !== '' && v != null) cf[nomes[k]] = String(v); });
+    gids[String(t.task_gid)] = true;
+    return { gid: String(t.task_gid), nome: t.nome_lead, secao: fase, responsavel: t.responsavel_nome, criadoEm: t.created_at instanceof Date ? t.created_at.toISOString() : String(t.created_at || ''), notas: '', prazo: '', url: t.permalink_url || '', concluida: t.completed === true || t.completed === 'TRUE', campos: cf, stories: [] };
+  });
+  var porGid = {}; tarefas.forEach(function (t) { porGid[t.gid] = t; });
+  objetos('stories_raw_v2').forEach(function (s) {
+    var t = porGid[String(s.task_gid)]; if (!t) return;
+    var em = s.data_atividade instanceof Date ? s.data_atividade.toISOString() : String(s.data_atividade || '');
+    t.stories.push({ gid: String(s.story_gid), em: em, autor: s.autor_nome || '', subtipo: s.subtipo_story || '', tipo: s.tipo_story || '', texto: s.texto || '', campo: s.campo_alterado || '', secaoDe: s.secao_antiga || '', secaoPara: s.secao_nova || '' });
+  });
+  return { tarefas: tarefas, proximo: offset + limite < todas.length ? String(offset + limite) : '', lidas: fatia.length, total: todas.length };
+}
+
+/* ---- tarefa do Asana → cliente, negócio e eventos do CRM ---- */
+function nxAsanaCampo(cf, nomes) {
+  var ks = Object.keys(cf);
+  for (var i = 0; i < nomes.length; i++) { var n = nxNormNome(nomes[i]); var k = ks.filter(function (x) { return nxNormNome(x) === n; })[0]; if (k) return cf[k]; }
+  return '';
+}
+/* telefone a partir do campo, do nome da tarefa ("Fulano | 81 9999-9999") ou das notas ("Telefone: 5581...") */
+function nxAsanaTelefone(t) {
+  var cands = [nxAsanaCampo(t.campos, NX_ASANA.campos.telefone)];
+  var partes = String(t.nome || '').split('|').slice(1); cands = cands.concat(partes);
+  var m = String(t.notas || '').match(/(?:Telefone|Número|Numero|Whatsapp)\s*:\s*\+?([\d\s().-]{8,20})/i); if (m) cands.push(m[1]);
+  for (var i = 0; i < cands.length; i++) {
+    var s = String(cands[i] || ''); if (/@lid/i.test(s)) continue;
+    var d = nxDig(s.replace(/@c\.us/i, ''));
+    if (d.length >= 10 && d.length <= 13) return nxTelNorm(d);
+  }
+  return '';
+}
+/* "Fulano changed Área [m2] to "20.190"" → { campo, valor }; "cleared X" → valor vazio */
+function nxAsanaMudancaCampo(s) {
+  var t = String(s.texto || ''), campo = s.campo, i = t.indexOf(' ' + campo + ' to ');
+  if (i >= 0) return { campo: campo, valor: t.slice(i + campo.length + 5).trim().replace(/^"([\s\S]*)"$/, '$1') };
+  if (/ cleared /.test(t)) return { campo: campo, valor: '' };
+  return null;
+}
+/* sem campos personalizados na API: o último valor de cada campo sai do histórico */
+function nxAsanaCamposDoHistorico(stories) {
+  var cf = {};
+  (stories || []).slice().sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); }).forEach(function (s) {
+    if (!s.campo) return; var m = nxAsanaMudancaCampo(s); if (!m) return;
+    if (m.valor) cf[m.campo] = m.valor; else delete cf[m.campo];
+  });
+  return cf;
+}
+function nxAsanaNomeCliente(nome) {
+  var n = String(nome || '').split('|')[0].replace(/\s+/g, ' ').trim();
+  return n || String(nome || '').trim();
+}
+function nxAsanaOrigem(cfg, o) {
+  var n = nxNormNome(o); if (!n) return '';
+  var exato = cfg.origens.filter(function (x) { return nxNormNome(x) === n; })[0]; if (exato) return exato;
+  /* "Indicado ao Representante | Campanha indicação": fica a primeira opção do CRM que aparece no texto */
+  var dentro = cfg.origens.filter(function (x) { return n.indexOf(nxNormNome(x)) >= 0; })[0]; if (dentro) return dentro;
+  if (/meta|facebook|instagram/.test(n)) return 'Formulário Meta';
+  if (/site/.test(n)) return 'Formulário Site';
+  if (/indica/.test(n)) return 'Indicação direta SOMMAR';
+  if (/whats/.test(n)) return 'Direto no WhatsApp';
+  if (/inbound/.test(n)) return 'Inbound SOMMAR';
+  if (/prospec/.test(n)) return 'Prospecção ativa Representante';
+  return '';
+}
+function nxAsanaNum(v) {
+  var s = String(v || '').replace(/[^\d,.-]/g, ''); if (!s) return null;
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  var n = parseFloat(s); return isNaN(n) ? null : n;
+}
+function nxAsanaMapear(cfg, t, fase) {
+  var cf = t.campos || {}, C = NX_ASANA.campos, avisos = [];
+  if (!Object.keys(cf).length) { cf = nxAsanaCamposDoHistorico(t.stories); t.campos = cf; }
+  var origemAsana = nxAsanaCampo(cf, C.origem), origem = nxAsanaOrigem(cfg, origemAsana) || (/FORMUL[AÁ]RIO META|Meta formul/i.test(t.notas) ? 'Formulário Meta' : /indica/i.test(t.notas) ? 'Indicação direta SOMMAR' : 'Lead antigo');
+  var tel = nxAsanaTelefone(t);
+  var cliente = { nome: nxAsanaNomeCliente(t.nome).slice(0, 200), telefone: tel, email: nxAsanaCampo(cf, C.email), endereco: nxAsanaCampo(cf, C.endereco), cidade: nxAsanaCampo(cf, C.cidade), bairro: nxAsanaCampo(cf, C.bairro),
+                  criadoEm: t.criadoEm || new Date().toISOString(), origem: origem, criadoPor: 'asana', asanaGid: t.gid, asanaUrl: t.url };
+  /* fase atual desde: a última mudança de seção para ela */
+  var faseDesde = '';
+  (t.stories || []).forEach(function (s) { if (s.secaoPara && nxNormNome(s.secaoPara) === nxNormNome(fase)) faseDesde = s.em; });
+  var proximos = nxAsanaCampo(cf, C.proximos);
+  var guardar = {}; Object.keys(cf).forEach(function (k) { if (NX_ASANA.camposFora.indexOf(nxNormNome(k)) < 0) guardar[k] = cf[k]; });
+  var negocio = { fase: fase, status: (cfg.status[fase] || [''])[0], criadoEm: cliente.criadoEm, faseDesde: faseDesde || cliente.criadoEm, origemCriacao: 'asana', importadoEm: new Date().toISOString(),
+                  proximoPasso: t.prazo ? (proximos || 'Retomar contato (prazo que estava no Asana)').slice(0, 300) : '', proximoPassoEm: t.prazo || '', proximoTipo: t.prazo ? 'Follow-up' : '',
+                  motivoPerda: fase === 'Fechado sem sucesso' ? nxAsanaCampo(cf, C.motivoFalha) || 'Outros' : '', motivoFuturo: fase === 'Lead Futuro [FRIO]' ? nxAsanaCampo(cf, C.motivoFuturo) || 'Outro' : '',
+                  asana: { gid: t.gid, url: t.url, tarefa: t.nome, notas: String(t.notas || '').slice(0, 20000), concluida: t.concluida, origem: origemAsana, conta: nxAsanaCampo(cf, C.conta),
+                           orcamento: nxAsanaNum(nxAsanaCampo(cf, C.orcamento)), area: nxAsanaNum(nxAsanaCampo(cf, C.area)), valorM2: nxAsanaNum(nxAsanaCampo(cf, C.valorM2)),
+                           classificacao: nxAsanaCampo(cf, C.classificacao), proximos: proximos, dataAplicacao: nxAsanaCampo(cf, C.dataAplicacao), mesFaturamento: nxAsanaCampo(cf, C.mesFaturamento), campos: guardar } };
+  if (!negocio.proximoPasso) delete negocio.proximoPasso;
+  /* Classificação do Asana (⭐ a ⭐⭐⭐⭐⭐) = qualidade do lead no CRM */
+  var estrelas = (String(negocio.asana.classificacao).match(/⭐/g) || []).length;
+  if (estrelas) negocio.prioridade = Math.min(5, estrelas);
+  /* eventos: a criação, depois o histórico em ordem */
+  var eventos = [{ em: cliente.criadoEm, tipo: 'cadastro', por: 'Asana', porId: '', origem: 'asana', asanaStory: 'criacao-' + t.gid, texto: 'Tarefa criada no Asana: ' + t.nome }];
+  if (String(t.notas || '').trim()) eventos.push({ em: cliente.criadoEm, tipo: 'comentario', por: 'Descrição no Asana', porId: '', origem: 'asana', asanaStory: 'notas-' + t.gid, texto: String(t.notas).trim().slice(0, 5000), mencoes: [], vistoPor: {} });
+  (t.stories || []).slice().sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); }).forEach(function (s) {
+    if (!String(s.texto || '').trim()) return;
+    if (s.subtipo && NX_ASANA.storiesDentro.indexOf(s.subtipo) < 0 && !s.secaoPara && s.tipo !== 'comment') return;
+    if (s.campo && NX_ASANA.camposFora.indexOf(nxNormNome(s.campo)) >= 0) return;
+    var e = { em: s.em, por: s.autor || 'Asana', porId: '', origem: 'asana', asanaStory: s.gid };
+    if (s.subtipo === 'comment_added' || s.tipo === 'comment') { e.tipo = 'comentario'; e.texto = String(s.texto).slice(0, 5000); e.mencoes = []; e.vistoPor = {}; }
+    else if (s.secaoPara || s.subtipo === 'section_changed') { e.tipo = 'fase'; e.de = String(s.secaoDe || '').trim(); e.para = String(s.secaoPara || '').trim(); e.texto = 'No Asana: ' + (e.de || '—') + ' → ' + (e.para || '—'); }
+    else {
+      var mc = s.campo ? nxAsanaMudancaCampo(s) : null;
+      if (s.campo && !mc) return; /* "changed Endereço" sem o valor não diz nada */
+      e.tipo = 'historico'; e.texto = (mc ? mc.campo + ': ' + (mc.valor || '(apagado)') : String(s.texto)).slice(0, 2000);
+    }
+    eventos.push(e);
+  });
+  if (!tel) avisos.push('Telefone não encontrado.');
+  /* último movimento no Asana: vira o "último contato" do cartão até haver conversa no CRM */
+  var ultima = eventos.reduce(function (m, e) { return String(e.em) > m ? String(e.em) : m; }, String(cliente.criadoEm));
+  return { cliente: cliente, negocio: negocio, eventos: eventos, avisos: avisos, ultimaAtividade: ultima };
 }

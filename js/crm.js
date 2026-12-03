@@ -96,6 +96,8 @@ function quadro() {
     t('Parados', n(function (c) { return c.situacao && c.situacao.parado; }), 'sem agenda e sem contato há ' + (cfg.diasParado || 7) + '+ dias', 'parados', 'amber') +
     t('Pouco personalizada', n(function (c) { return c.toques && c.toques.poucoPersonalizada; }), 'últimos 14 dias', 'alerta');
   $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
+  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button></div>';
+  var ba = $('#crmAsana'); if (ba) ba.onclick = importarAsana;
   var bc = $('#crmCriar');
   if (bc) bc.onclick = function () {
     if (!confirm('Criar a fase inicial para ' + D.semNegocio + ' cliente(s) que ainda não estão no funil?')) return;
@@ -117,13 +119,57 @@ function quadro() {
       (cs.length ? cs.slice(0, 200).map(cartao).join('') + (cs.length > 200 ? '<p class="muted" style="font-size:12px;margin:6px">+' + (cs.length - 200) + ' (use a busca)</p>' : '') : '<p class="muted" style="font-size:12px;margin:6px">Nenhum cliente</p>') + '</div></section>';
   }).join('');
 }
+/* Diretoria: traz do Asana as tarefas de um responsável, uma fase por vez. Primeiro a prévia
+   (nada é gravado), depois a importação. Rodar de novo não duplica. */
+var ASANA_ORDEM = ['Negociação', 'Aguardando Medida', 'Em qualificação', 'LEAD INBOUND', 'Leads Formulário', 'Agenda Aplicação', 'Lead Futuro [FRIO]', 'Fechado com sucesso', 'Fechado sem sucesso', 'Parcerias'];
+function importarAsana() {
+  var ACAO = { criar: 'Novo', mesclar: 'Juntar com cliente existente', atualizar: 'Já importado (atualiza)' };
+  NX.modal('<div class="modal-h"><div><h2>Importar do Asana</h2><p>Uma fase por vez. A prévia não grava nada. Clientes com o mesmo telefone são juntados, e o histórico entra com as datas e autores do Asana.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+    '<div class="modal-b"><div class="grid"><label class="f">Responsável no Asana<input type="text" id="aResp" value="Nathalie"></label>' +
+    '<label class="f">Fase<select id="aFase">' + ASANA_ORDEM.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f full">Planilha do painel (opcional: se preencher, usa a planilha em vez da API do Asana)<input type="url" id="aPlan" placeholder="https://docs.google.com/spreadsheets/d/…"></label></div>' +
+    '<div class="inline" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn small" id="aPrev" type="button">Ver prévia</button><button class="btn small primary" id="aGo" type="button" disabled>Importar esta fase</button></div>' +
+    '<div id="aOut" style="margin-top:12px"></div><div class="err" id="aErr"></div></div>', function (m) {
+    var prevOk = '';
+    function rodar(simular) {
+      var fase = $('#aFase', m).value, itens = [], lidas = 0, fonte = '';
+      $('#aErr', m).textContent = ''; $('#aPrev', m).disabled = $('#aGo', m).disabled = true;
+      $('#aOut', m).innerHTML = '<p class="muted">' + (simular ? 'Lendo o Asana…' : 'Importando…') + '</p>';
+      var passo = function (offset) {
+        return NX.api('crmImportarAsana', { fase: fase, responsavel: $('#aResp', m).value, planilha: $('#aPlan', m).value, simular: simular, offset: offset, limite: 25 }).then(function (r) {
+          itens = itens.concat(r.itens); lidas += r.lidas || 0; fonte = r.fonte;
+          $('#aOut', m).innerHTML = '<p class="muted">' + itens.length + ' tarefa(s) até agora…</p>';
+          return r.proximo ? passo(r.proximo) : null;
+        });
+      };
+      passo('').then(function () {
+        var n = function (a) { return itens.filter(function (x) { return x.acao === a; }).length; };
+        var ev = itens.reduce(function (s, x) { return s + x.eventos; }, 0);
+        $('#aOut', m).innerHTML = '<p><b>' + esc(fase) + '</b> · ' + itens.length + ' tarefa(s) · ' + n('criar') + ' novo(s), ' + n('mesclar') + ' juntado(s), ' + n('atualizar') + ' já importado(s) · ' + ev + ' evento(s) de histórico' +
+          (simular ? ' · <span class="tag alerta">prévia, nada gravado</span>' : ' · <span class="tag faturado">importado</span>') + ' <span class="muted">(fonte: ' + esc(fonte) + ')</span></p>' +
+          (itens.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Cliente</th><th>Telefone</th><th>O que acontece</th><th class="right">Histórico</th><th>Atenção</th></tr></thead><tbody>' + itens.map(function (x) {
+            return '<tr><td>' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.nome) + '</a>' : esc(x.nome)) + (x.dados && x.dados.orcamento ? '<div class="muted" style="font-size:12px">' + brl(x.dados.orcamento) + (x.dados.area ? ' · ' + f2(x.dados.area) + ' m²' : '') + '</div>' : '') + '</td>' +
+              '<td class="nowrap">' + esc(x.telefone || '—') + '</td><td>' + esc(ACAO[x.acao] || x.acao) + (x.clienteExistente ? '<div class="muted" style="font-size:12px">' + esc(x.clienteExistente) + '</div>' : '') + '</td>' +
+              '<td class="right">' + x.eventos + '</td><td style="font-size:12.5px">' + (x.avisos.length ? '<span class="crm-red">' + x.avisos.map(esc).join('<br>') + '</span>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhuma tarefa desse responsável nessa fase.</p>');
+        prevOk = simular ? fase : '';
+        $('#aPrev', m).disabled = false; $('#aGo', m).disabled = !prevOk || !itens.length;
+        if (!simular) carregar().then(quadro);
+      }).catch(function (e) { $('#aErr', m).textContent = e.message; $('#aOut', m).innerHTML = ''; $('#aPrev', m).disabled = false; });
+    }
+    $('#aFase', m).onchange = function () { prevOk = ''; $('#aGo', m).disabled = true; $('#aOut', m).innerHTML = ''; };
+    $('#aPrev', m).onclick = function () { rodar(true); };
+    $('#aGo', m).onclick = function () { if (prevOk && confirm('Importar ' + prevOk + ' para o CRM?')) rodar(false); };
+  });
+}
+
 function cartao(c) {
   var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
   var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
   return '<div role="button" tabindex="0" class="crm-card' + (s.atrasado ? ' atrasado' : s.parado ? ' parado' : '') + '" data-cli="' + esc(c.cliente.id) + '">' +
     '<div class="crm-card-h"><b>' + esc(c.cliente.nome) + '</b>' + estrelas(n.prioridade, true) + '</div>' +
     (n.status ? '<span class="crm-st">' + esc(n.status) + '</span>' : '') +
-    '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : '<span class="muted">sem orçamento</span>') + '</span>' +
+    '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : (n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + (n.asana.area > 0 ? ' · ' + f2(n.asana.area) + ' m²' : '') + ' <span class="muted">· Asana</span>' : '<span class="muted">sem orçamento</span>')) + '</span>' +
     '<span class="crm-ln muted">Último contato: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
     '<span class="crm-ln crm-touch" title="Touch = cada dia com conversa no WhatsApp + cada ligação">' + touchTxt(t) + '</span>' +
     '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox : '<span class="muted">Nada agendado</span>') + '</span>' +
@@ -156,7 +202,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC' };
+var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -188,7 +234,7 @@ function ficha(clienteId, aba) {
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
         info('Último contato', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
         info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
-        info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : '<span class="muted">nenhum</span>') +
+        info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + ' <span class="muted">· no Asana</span>' : '<span class="muted">nenhum</span>') +
       '</div>' +
       '<div class="crm-abas">' + ABAS.map(function (a) {
         var k = a[0] === 'anexos' ? (r.anexos || []).length : a[0] === 'gestao' ? (r.analises || []).length : 0;
@@ -224,7 +270,20 @@ function ficha(clienteId, aba) {
         return '<tr><td class="nowrap">' + esc(o.numero) + ' <span class="vtag">' + esc(o.versao) + '</span> <span class="tag ' + (o.status === 'faturado' ? 'faturado' : o.status === 'pdf' ? 'pdf' : 'rascunho') + '">' + esc(o.status === 'faturado' ? 'Faturado' : o.status === 'pdf' ? 'PDF' : 'Rascunho') + '</span><div class="muted" style="font-size:12px">' + esc(o.comodos.map(function (x) { return x.nome; }).join(', ')) + '</div></td><td class="right nowrap">' + brl(o.valorFinal) + '</td><td><button class="btn tiny ghost" type="button" data-orc="' + esc(o.id) + '">Abrir</button></td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhum orçamento ainda.</p>') +
       (NX.pode('proposta') ? '<div class="inline" style="margin-top:8px"><button class="btn small ghost" id="fNovoOrc" type="button">+ Novo orçamento</button></div>' : '') +
+      dadosAsana(n.asana) +
       '</div></div>';
+  }
+  /* o que veio do Asana na importação: valores, campos personalizados e a descrição da tarefa */
+  function dadosAsana(a) {
+    if (!a) return '';
+    var lin = [['Orçamento total', a.orcamento != null ? brl(a.orcamento) : ''], ['Área', a.area != null ? esc(String(a.area).replace('.', ',')) + ' m²' : ''], ['Valor do m²', a.valorM2 != null ? brl(a.valorM2) : ''],
+      ['Origem', esc(a.origem || '')], ['Classificação', esc(a.classificacao || '')], ['Conta', esc(a.conta || '')], ['Próximos passos', esc(a.proximos || '')], ['Data da aplicação', esc(a.dataAplicacao || '')]];
+    var usados = ['Orçamento total', 'Área [m2]', 'Valor do m2', 'Origem do Lead', 'Classificação', 'Nome da conta', 'Próximos passos (Vendas)', 'Data da aplicação', 'Telefone [M]'];
+    Object.keys(a.campos || {}).forEach(function (k) { if (usados.indexOf(k) < 0) lin.push([esc(k), esc(a.campos[k])]); });
+    lin = lin.filter(function (x) { return x[1]; });
+    return '<h3>Do Asana</h3><div class="crm-asana">' + (lin.length ? '<table class="t"><tbody>' + lin.map(function (x) { return '<tr><td class="muted nowrap">' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+      (a.notas ? '<details class="fold"><summary>Descrição da tarefa</summary><div style="white-space:pre-wrap;font-size:13px">' + esc(a.notas) + '</div></details>' : '') +
+      (a.url ? '<p style="margin:6px 0 0"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">Abrir a tarefa no Asana</a></p>' : '') + '</div>';
   }
   function stOpts(cfg, fase, atual) { var l = (cfg.status[fase] || []).slice(); if (atual && l.indexOf(atual) < 0) l.unshift(atual); return l.map(function (x) { return '<option' + (x === atual ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); }
 
