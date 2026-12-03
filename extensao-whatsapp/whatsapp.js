@@ -27,20 +27,47 @@ function partesId(id) {
 }
 W.partesId = partesId;
 
-/* conversa aberta: nome do título e o telefone (do título ou das mensagens) */
+/* conversa aberta: nome do título e o telefone (do título, das mensagens ou do autor das mensagens) */
+var IGNORAR_TITULO = /^(clique|click|toque|tap|online|digitando|typing|visto por|last seen|dados do contato|contact info|business account|conta comercial)/i;
+function tituloConversa() {
+  var cands = [];
+  ['#main header [data-testid="conversation-info-header-chat-title"]', '#main header span[dir="auto"][title]', '#main header span[title]', '#main header span[dir="auto"]', '#main header div[role="button"] span'].forEach(function (q) {
+    document.querySelectorAll(q).forEach(function (el) { cands.push(el); });
+  });
+  for (var i = 0; i < cands.length; i++) {
+    var t = (cands[i].getAttribute('title') || cands[i].textContent || '').trim();
+    if (t && t.length <= 80 && !IGNORAR_TITULO.test(t)) return t;
+  }
+  /* reserva: a conversa marcada na lista da esquerda */
+  var sel = document.querySelector('#pane-side [aria-selected="true"] span[title], #pane-side [aria-selected="true"] span[dir="auto"]');
+  return sel ? (sel.getAttribute('title') || sel.textContent || '').trim() : '';
+}
+W.tituloConversa = tituloConversa;
 W.conversa = function () {
   var main = document.querySelector(SEL.conversa); if (!main) return null;
-  var t = document.querySelector(SEL.titulo), nome = t ? (t.getAttribute('title') || t.textContent || '').trim() : '';
+  var nome = tituloConversa();
   var tel = telefoneDoTexto(nome), grupo = false;
   if (!tel) {
     var ms = document.querySelectorAll(SEL.mensagem);
-    for (var i = ms.length - 1; i >= 0 && i >= ms.length - 40; i--) {
+    for (var i = ms.length - 1; i >= 0 && i >= ms.length - 60; i--) {
       var p = partesId(ms[i].getAttribute('data-id'));
       if (p && p.grupo) { grupo = true; break; }
       if (p && p.numero) { tel = p.numero; break; }
+      /* contato não salvo: o autor da mensagem recebida aparece como "+55 81 99999-9999" */
+      if (p && !p.enviada) {
+        var pp = ms[i].querySelector('[data-pre-plain-text]'), au = pp && /\]\s*([^:]+):/.exec(pp.getAttribute('data-pre-plain-text') || '');
+        var t2 = au && telefoneDoTexto(au[1]); if (t2) { tel = t2; break; }
+      }
     }
   }
+  if (!nome && !tel) return null;
   return { nome: nome, telefone: tel, grupo: grupo, chave: nome + '|' + tel };
+};
+/* para o diagnóstico em Ajustes: o que a extensão está conseguindo ler da página */
+W.diagnostico = function () {
+  var main = document.querySelector(SEL.conversa), ms = document.querySelectorAll(SEL.mensagem), ult = ms.length ? ms[ms.length - 1] : null;
+  var pp = ult && ult.querySelector('[data-pre-plain-text]');
+  return { conversaAberta: !!main, titulo: tituloConversa(), mensagens: ms.length, ultimoId: ult ? ult.getAttribute('data-id') : '', autor: pp ? pp.getAttribute('data-pre-plain-text') : '', caixa: !!W.caixa(), conversa: W.conversa() };
 };
 
 W.rodape = function () { return document.querySelector(SEL.rodape); };
@@ -194,21 +221,51 @@ function tipoMidia(el) {
   if (el.querySelector('img[src^="blob:"], img[src^="data:image"]:not([data-plain-text])')) return 'imagem';
   return 'texto';
 }
+function hashCurto(t) { var h = 0x811c9dc5; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
 W.lerMensagens = function () {
   var main = document.querySelector(SEL.conversa); if (!main) return [];
   var vistos = {}, out = [], ultimo = '';
-  main.querySelectorAll('[data-id]').forEach(function (el) {
-    var id = el.getAttribute('data-id'), p = partesId(id); if (!p || p.grupo || vistos[id]) return;
-    if (el.parentElement && el.parentElement.closest('[data-id="' + id.replace(/"/g, '') + '"]')) return;
-    vistos[id] = true;
-    var ppEl = el.querySelector('[data-pre-plain-text]'), q = ppEl ? quandoDe(ppEl.getAttribute('data-pre-plain-text')) : null;
+  /* cada mensagem: o elemento com data-id; se o WhatsApp não usar data-id, o bloco com data-pre-plain-text */
+  var els = Array.prototype.slice.call(main.querySelectorAll('[data-id]')).filter(function (el) { return el.querySelector('[data-pre-plain-text], .selectable-text, img, [data-icon]'); });
+  var semId = !els.length;
+  if (semId) els = Array.prototype.slice.call(main.querySelectorAll('[data-pre-plain-text]'));
+  els.forEach(function (el) {
+    var id = semId ? '' : el.getAttribute('data-id'), p = id ? partesId(id) : null;
+    if (p && p.grupo) return;
+    if (id && el.parentElement && el.parentElement.closest('[data-id="' + id.replace(/"/g, '') + '"]')) return;
+    var ppEl = el.hasAttribute('data-pre-plain-text') ? el : el.querySelector('[data-pre-plain-text]'), pp = ppEl ? ppEl.getAttribute('data-pre-plain-text') : '';
+    var q = pp ? quandoDe(pp) : null;
     var texto = W.textoMensagem(el), tipo = tipoMidia(el);
-    if (tipo === 'imagem' && texto) tipo = 'imagem';
     if (!texto && tipo === 'texto') return; /* avisos do sistema, mensagens apagadas etc. */
+    /* quem enviou: pelo id; sem id, pela classe da bolha (message-out = nossa) */
+    var enviada = p ? p.enviada : !!(el.closest('.message-out') || (id && /^true_/.test(id)));
+    if (!id) id = 'pp_' + hashCurto(pp + '|' + texto + '|' + tipo);
+    if (vistos[id]) return; vistos[id] = true;
     if (q) ultimo = q.em;
-    out.push({ id: id, de: p.enviada ? 'eu' : 'cliente', numero: p.numero, em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
+    out.push({ id: id, de: enviada ? 'eu' : 'cliente', numero: p ? p.numero : '', em: q ? q.em : ultimo, aproximado: !q, autor: q ? q.autor : '', texto: texto.slice(0, 4000), tipo: tipo });
   });
   return out;
+};
+/* rola a conversa para cima para o WhatsApp carregar as mensagens antigas; chama cb a cada passo */
+function rolavel() {
+  var main = document.querySelector(SEL.conversa); if (!main) return null;
+  var l = main.querySelectorAll('div');
+  for (var i = 0; i < l.length; i++) { var el = l[i], st = getComputedStyle(el); if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 20) return el; }
+  return null;
+}
+W.carregarAntigas = function (passos, cb) {
+  var sc = rolavel(); if (!sc) { cb(0, true); return Promise.resolve(0); }
+  var n = 0, ultimaAltura = -1, iguais = 0;
+  return (function passo() {
+    if (n >= passos) return Promise.resolve(n);
+    sc.scrollTop = 0; n++;
+    return espera(1300).then(function () {
+      cb(n, false);
+      if (sc.scrollHeight === ultimaAltura) { if (++iguais >= 2) return n; } else iguais = 0;
+      ultimaAltura = sc.scrollHeight;
+      return passo();
+    });
+  })().then(function (k) { sc.scrollTop = sc.scrollHeight; cb(k, true); return k; });
 };
 
 /* ---------- mídias e respostas rápidas ---------- */

@@ -60,6 +60,29 @@ function carregarLocal() {
   state = padrao(); meta = {};
 }
 var P = NX.proposta = {};
+/* dados da calculadora da extensão: um item por cômodo com o produto, o m² e o valor escolhidos */
+function aplicarCalc(calc) {
+  if (!calc || !calc.comodos || !calc.comodos.length) return;
+  var pr = PRESETS()[calc.produto] ? calc.produto : 'nanolux';
+  var semArea = state.itens.filter(function (it) { return !it.contaArea; });
+  state.itens = semArea.concat(calc.comodos.filter(function (x) { return num(x.m2) > 0; }).map(function (x) {
+    var ex = { area: String(x.nome || '').slice(0, 80), qtd: f2(num(x.m2)) };
+    if (num(calc.valorM2) > 0) ex.valor = f2(num(calc.valorM2));
+    return item(pr, ex);
+  }));
+  if (calc.categoria && (S.cfg.categorias || []).some(function (k) { return k.id === calc.categoria; })) state.categoria = calc.categoria;
+  if (num(calc.desconto) > 0) { state.descTipo = calc.descTipo === 'pct' ? 'pct' : 'valor'; state.descValor = f2(num(calc.desconto)); } else if (calc.desconto != null) state.descValor = '';
+  if (calc.forma) state.simulacao = [{ forma: calc.forma, pct: '100' }];
+}
+/* vindo da extensão: nova versão de um orçamento com os cômodos e valores mexidos na calculadora */
+P.novaVersaoComCalc = function (id, calc) {
+  P.atualizar(id, true);
+  if (!state || !meta || meta.id) return;
+  aplicarCalc(calc); salvarLocal();
+  if (NX.rotaAtual() === 'proposta') NX.paginas.proposta($('#view'));
+};
+P.baixarPdf = function () { return baixarPDF(false); };
+
 P.novo = function () {
   if (state && meta && meta.sujo && !confirm('Há alterações não salvas neste orçamento. Começar um novo mesmo assim?')) return;
   state = padrao(); meta = {}; salvarLocal(); NX.ir('proposta');
@@ -71,18 +94,7 @@ P.novoParaCliente = function (cid, calc) {
   state = padrao(); state.cliente = c.nome; state.telefone = c.telefone || ''; state.clienteId = c.id;
   state.local = [c.cidade, c.uf].filter(Boolean).join('/');
   /* veio da calculadora da extensão: um item por cômodo com o produto, o m² e o valor escolhidos */
-  if (calc && calc.comodos && calc.comodos.length) {
-    var pr = PRESETS()[calc.produto] ? calc.produto : 'nanolux';
-    var semArea = state.itens.filter(function (it) { return !it.contaArea; });
-    state.itens = semArea.concat(calc.comodos.filter(function (x) { return num(x.m2) > 0; }).map(function (x) {
-      var ex = { area: String(x.nome || '').slice(0, 80), qtd: f2(num(x.m2)) };
-      if (num(calc.valorM2) > 0) ex.valor = f2(num(calc.valorM2));
-      return item(pr, ex);
-    }));
-    if (calc.categoria && (S.cfg.categorias || []).some(function (k) { return k.id === calc.categoria; })) state.categoria = calc.categoria;
-    if (num(calc.desconto) > 0) { state.descTipo = calc.descTipo === 'pct' ? 'pct' : 'valor'; state.descValor = f2(num(calc.desconto)); }
-    if (calc.forma) state.simulacao = [{ forma: calc.forma, pct: '100' }];
-  }
+  aplicarCalc(calc);
   meta = { novoProjeto: true, sujo: true }; salvarLocal(); NX.ir('proposta');
 };
 P.temAlteracoes = function () { return !!(state && meta && meta.sujo && !meta.ro); };

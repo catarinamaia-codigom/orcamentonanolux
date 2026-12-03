@@ -118,7 +118,7 @@ NX.abrirAtividade = function (id) {
   if ((resp && a.status !== 'concluida') || (sol && a.status === 'devolvida')) bts.push('<button class="btn small primary" data-ac="concluir">Concluir</button>');
   if (a.status === 'concluida' || (sol && a.status === 'devolvida')) bts.push('<button class="btn small ghost" data-ac="reabrir">Reabrir</button>');
   if (sol || dir) bts.push('<button class="btn small ghost" data-ac="editar">Editar</button>');
-  if (dir || (sol && a.status === 'aberta')) bts.push('<button class="btn small danger" data-ac="excluir">Excluir</button>');
+  if (dir) bts.push('<button class="btn small danger" data-ac="excluir">Excluir</button>');
   var entregas = (a.entregas || []).map(function (e) {
     return '<div class="ent"><div class="ent-h"><b>' + esc(e.por) + '</b> · ' + NX.dataBR(String(e.em).slice(0, 10)) + ' ' + String(new Date(e.em).toTimeString()).slice(0, 5) + (e.visivel === false ? ' <span class="tag invalido" title="Quem pediu não vê">interno</span>' : '') + '</div>' +
       (e.texto ? '<div class="ent-t">' + realcar(e.texto) + '</div>' : '') + (e.link ? '<a class="ent-l" href="' + esc(e.link) + '" target="_blank" rel="noopener">🔗 ' + esc(e.link) + '</a>' : '') +
