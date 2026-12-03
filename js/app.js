@@ -170,6 +170,16 @@ NX.sair = function (silencioso) {
   if (!silencioso) NX.telaLogin();
   else setTimeout(NX.telaLogin, 0);
 };
+/* tamanho da plataforma (letra e cards): 75%, 85%, 100% ou 115%. Padrão 75%, fica salvo neste navegador */
+var ESCALAS = [0.75, 0.85, 1, 1.15];
+NX.escala = function (passo) {
+  var v; try { v = parseFloat(localStorage.getItem('nx_escala')); } catch (e) {}
+  if (ESCALAS.indexOf(v) < 0) v = 0.75;
+  if (passo) { var i = Math.max(0, Math.min(ESCALAS.length - 1, ESCALAS.indexOf(v) + passo)); v = ESCALAS[i]; try { localStorage.setItem('nx_escala', String(v)); } catch (e) {} }
+  document.documentElement.style.setProperty('--z', String(v));
+  return v;
+};
+NX.escala();
 /* botãozinho de melhorias e dúvidas, no canto direito de todas as páginas: já diz em que página a pessoa está */
 function botaoMelhoria() {
   if (!S.user || document.getElementById('nxMelhoria')) return;

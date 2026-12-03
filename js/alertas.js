@@ -25,7 +25,7 @@ NX.alertas = function () {
   if (!NX.eDiretor() && NX.notasParaCobrar) NX.notasParaCobrar().forEach(function (f) { c.push({ id: 'nfc-' + f.id + '-' + hoje, t: 'Nota fiscal perto do prazo — cobre o gestor', s: (f.cliente || '') + ' · ' + NX.notaStatus(f).t, href: '#/inicio', nivel: 'alto' }); });
   (NX.simulacoesNovas ? NX.simulacoesNovas() : []).forEach(function (x) { c.push({ id: 'sim-' + x.id + '-' + x.status, t: NX.eDiretor() ? 'Simulação esperando aprovação' : 'Simulação respondida pelo gestor', s: (x.cliente || '') + (x.numero ? ' · ' + x.numero : ''), href: '#/simulacoes', nivel: 'info' }); });
   var crm = S.crmNovidades || {};
-  (crm.mencoes || []).forEach(function (x) { c.push({ id: 'crm-men-' + x.id, t: (x.tipo === 'analise' ? 'Sua conversa recebeu análise da gestão' : x.tipo === 'obsMsg' ? 'Observação da gestão na sua conversa' : 'Você foi marcado(a) no CRM') + ' · ' + (x.cliente || ''), s: (x.por || '') + ': ' + (x.texto || ''), href: '#/crm?cliente=' + x.clienteId + (x.tipo === 'obsMsg' ? '&aba=conversa' : x.tipo === 'analise' ? '&aba=gestao' : ''), nivel: 'info' }); });
+  (crm.mencoes || []).forEach(function (x) { c.push({ id: 'crm-men-' + x.id, t: (x.tipo === 'analise' ? 'Sua conversa recebeu análise da gestão' : x.tipo === 'obsMsg' ? 'Observação da gestão na sua conversa' : x.tipo === 'pedidoAcesso' ? 'Pedido de acesso no CRM' : x.tipo === 'acesso' ? 'Resposta ao seu pedido de acesso' : 'Você foi marcado(a) no CRM') + ' · ' + (x.cliente || ''), s: (x.por || '') + ': ' + (x.texto || ''), href: '#/crm?cliente=' + x.clienteId + (x.tipo === 'obsMsg' ? '&aba=conversa' : x.tipo === 'analise' ? '&aba=gestao' : x.tipo === 'pedidoAcesso' ? '&aba=linha' : ''), nivel: 'info' }); });
   if (crm.atrasados) c.push({ id: 'crm-atr-' + hoje + '-' + crm.atrasados, t: crm.atrasados + (crm.atrasados === 1 ? ' cliente atrasado' : ' clientes atrasados') + ' no CRM', s: 'A próxima atividade já passou da data', href: '#/crm?ver=atrasados', nivel: 'alto' });
   if (crm.parados) c.push({ id: 'crm-par-' + hoje + '-' + crm.parados, t: crm.parados + (crm.parados === 1 ? ' cliente parado' : ' clientes parados') + ' no CRM', s: 'Sem atividade agendada e sem contato recente', href: '#/crm?ver=parados', nivel: 'info' });
   var venc = (NX.grupos ? NX.grupos() : []).filter(function (gr) { var o = gr.atual; if (!o || gr.faturado || !o.validade || (!NX.eDiretor() && o.vendedorId !== me)) return false; var d = NX.dias(hoje, o.validade); return d >= 0 && d <= 3; });
@@ -57,7 +57,7 @@ NX.atualizarBarra = function () {
   var al = NX.alertas(), todos = al.gestao.concat(al.comercial), ja = vistos(), novos = todos.filter(function (x) { return ja.indexOf(x.id) < 0; });
   var ng = al.gestao.length, nc = al.comercial.length, alto = todos.some(function (x) { return x.nivel === 'alto'; });
   var item = function (x, tipo) { return '<button type="button" class="nb-it ' + tipo + (ja.indexOf(x.id) < 0 ? ' novo' : '') + (x.nivel === 'alto' ? ' alto' : '') + '" data-al="' + esc(x.id) + '"><b>' + esc(x.t) + '</b><span>' + esc(x.s || '') + '</span></button>'; };
-  b.innerHTML = '<div class="nb-in"><a class="nb-marca" href="#/hub">SOMMAR <span>HUB</span></a><div class="nb-dir">' +
+  b.innerHTML = '<div class="nb-in"><a class="nb-marca" href="#/hub">SOMMAR <span>HUB</span></a><div class="nb-dir"><span class="nb-esc" title="Tamanho da letra e dos cards"><button type="button" data-esc="-1" aria-label="Diminuir">A−</button><b>' + Math.round(NX.escala() * 100) + '%</b><button type="button" data-esc="1" aria-label="Aumentar">A+</button></span>' +
       '<button type="button" class="nb-pill g' + (ng ? '' : ' zero') + '" data-ab="g" title="Atividades e solicitações (gestão)"><i></i>Gestão <b>' + ng + '</b></button>' +
       '<button type="button" class="nb-pill c' + (nc ? '' : ' zero') + '" data-ab="c" title="Alertas do sistema comercial"><i></i>Comercial <b>' + nc + '</b></button>' +
       '<button type="button" class="nb-sino' + (novos.length ? ' toca' : '') + (alto ? ' alto' : '') + '" data-ab="t" title="Alertas">' + SINO + (novos.length ? '<span class="nb-n">' + novos.length + '</span>' : '') + '</button></div></div>' +
@@ -71,6 +71,7 @@ NX.atualizarBarra = function () {
 };
 function clique(e) {
   e.stopPropagation();
+  var es = e.target.closest('[data-esc]'); if (es) { NX.escala(+es.dataset.esc); return NX.atualizarBarra(); }
   var b = e.target.closest('[data-ab],[data-al]'); if (!b) return;
   desbloquearSom();
   if (b.dataset.ab === 'lidos') { var al = NX.alertas(); guardarVistos(vistos().concat(al.gestao.concat(al.comercial).map(function (x) { return x.id; }))); return NX.atualizarBarra(); }

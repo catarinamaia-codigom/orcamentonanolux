@@ -127,6 +127,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.oa{all:unset;position:absolute;top:-8px;right:6px;display:none;border:1px solid #9cc7f0;background:#fff;color:#1565c0;border-radius:9px;font-size:10px;padding:0 6px;cursor:pointer;line-height:15px}.bo:hover .oa{display:block}' +
   '.ot{all:unset;cursor:pointer;background:#dcebfb;color:#1565c0;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px;margin:-1px 0 3px}.ot.eu{align-self:flex-end}.ot.ele{align-self:flex-start}' +
   '.ob{max-width:85%;background:#e8f1fd;border-left:3px solid #2f80ed;border-radius:6px;padding:5px 8px;font-size:11.5px;color:#17324d;display:flex;flex-direction:column;gap:5px;margin-bottom:4px}.ob.eu{align-self:flex-end}.ob.ele{align-self:flex-start}.ob b{color:#1565c0}.ob span{color:#64757d;font-size:10.5px}.ob p{margin:2px 0 0}.ob textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #9cc7f0;border-radius:6px;padding:4px}.ox{all:unset;cursor:pointer;float:right;color:#7a8fa6;font-size:10.5px}' +
+  '.bo i.au{background:#fff3cd;color:#7a5200;border-radius:5px;padding:1px 5px;font-weight:600;align-self:flex-start}' +
   '.hh .row .btn{padding:3px 8px;font-size:11.5px}.bo.sel{outline:2px solid #079dbb}.bo input{width:auto;align-self:flex-start;margin:0 0 2px}' +
   '.ax{display:flex;justify-content:space-between;gap:6px;align-items:center;border-top:1px solid #eef3f5;padding:5px 0;font-size:12.5px}.ax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.orc .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.orc .bt .btn{padding:4px 8px;font-size:11.5px}' +
@@ -244,7 +245,9 @@ function telaConversa0() {
   if (E.erro && !E.dados) return '<div class="card"><p class="err">' + esc(E.erro) + '</p><button class="btn" id="tentar">Tentar de novo</button></div>';
   var d = E.dados || {};
   if (!d.cliente) return telaCadastro(c, tel) + cardProcurar() + cardAssinatura();
-  if (d.restrito) return '<div class="dup forte"><b>⚠ Já é cliente de ' + esc(d.cliente.outroResponsavel) + '</b>' + esc(d.cliente.nome) + ' já está no CRM com outra pessoa. Não atenda nem faça orçamento sem combinar com ' + esc(d.cliente.outroResponsavel) + ' ou com a Diretoria.</div>' + cardAssinatura();
+  if (d.restrito) return '<div class="dup forte"><b>⚠ Já é cliente de ' + esc(d.cliente.outroResponsavel) + '</b>' + esc(d.cliente.nome) + ' já está no CRM com outra pessoa. Não atenda nem faça orçamento sem combinar com ' + esc(d.cliente.outroResponsavel) + ' ou com a Diretoria.' +
+    (d.pedidoAcesso === 'pendente' ? '<p class="mut" style="margin:8px 0 0">✓ Pedido de acesso enviado. Quando a Diretoria liberar, o cliente e o histórico aparecem aqui e no CRM.</p>'
+      : '<div style="margin-top:8px"><input id="pedM" placeholder="Motivo (opcional): ex. o cliente me procurou direto"><button class="btn pri" id="pedAc" style="width:100%;margin-top:6px">Pedir acesso à Diretoria</button><div class="err" id="pedE"></div></div>') + '</div>' + cardAssinatura();
   return telaCliente(d) + cardAssinatura();
 }
 function telaCadastro(c, tel) {
@@ -319,6 +322,11 @@ function $(id) { return raiz.getElementById(id); }
 function abrirSite(hash) { if (!E.siteUrl) { E.ajustes = true; render(); return; } window.open(E.siteUrl.replace(/#.*$/, '') + hash, '_blank', 'noopener'); }
 function ligar() {
   var b;
+  if ((b = $('pedAc'))) b.onclick = function () {
+    var bt = this; bt.disabled = true; bt.textContent = 'Enviando…';
+    api('crmPedirAcesso', { clienteId: E.dados.cliente.id, motivo: $('pedM').value }).then(function () { E.dados.pedidoAcesso = 'pendente'; render(); })
+      .catch(function (e) { bt.disabled = false; bt.textContent = 'Pedir acesso à Diretoria'; $('pedE').textContent = e.message; });
+  };
   if ((b = $('ajOk'))) b.onclick = function () { E.apiUrl = $('ajApi').value.trim(); E.siteUrl = $('ajSite').value.trim(); gravar({ apiUrl: E.apiUrl, siteUrl: E.siteUrl }); E.ajustes = false; render(); };
   if ((b = $('ajSair'))) b.onclick = function () { gravar({ token: null, usuario: null }); E.usuario = null; E.dados = null; E.ajustes = false; render(); };
   if ((b = $('lgOk'))) {
@@ -634,7 +642,7 @@ function bolhas(l, q) {
     var depois = (obs.length ? '<button class="ot ' + lado + '" data-obst="' + esc(m.id) + '">💬 ' + obs.length + ' obs. da gestão ' + (ab ? '▴' : '▾') + '</button>' : '') +
       (obs.length && ab ? '<div class="ob ' + lado + '">' + obs.map(function (o) { return '<div><b>' + esc(o.por || '') + '</b> <span>' + esc(String(o.em || '').slice(0, 10).split('-').reverse().join('/')) + '</span>' + (gestao ? '<button class="ox" data-obsx="' + esc(o.id) + '" title="Excluir">✕</button>' : '') + '<p>' + esc(o.texto || '').replace(/\n/g, '<br>') + '</p></div>'; }).join('') + '</div>' : '') +
       (E.obsNova === m.id ? '<div class="ob ' + lado + '"><textarea id="obsT" rows="2" placeholder="Observação para o vendedor"></textarea><div class="row" style="justify-content:flex-end;gap:4px"><button class="btn" data-obscancel>Cancelar</button><button class="btn pri" data-obssalvar="' + esc(m.id) + '">Salvar</button></div></div>' : '');
-    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
+    return h + '<div class="bo ' + lado + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i' + (m.tipo === 'audio' ? ' class="au"' : '') + '>' + esc(m.tipo === 'audio' ? (lado === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : (TIPOS[m.tipo] || m.tipo)) + '</i>' : '') +
       '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + (lado === 'eu' ? ' <b class="tk">✓✓</b>' : '') + '</em>' + extra + '</div>' + depois;
   }).join('');
 }

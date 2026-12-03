@@ -596,6 +596,8 @@ function nxRotear(req) {
   if (a === 'crmExcluirEvento') return nxComTrava(function () { return nxCrmExcluirEvento(u, req); });
   if (a === 'crmMensagens') return nxComTrava(function () { return nxCrmMensagens(u, req); });
   if (a === 'crmConversa') return nxCrmConversa(u, req);
+  if (a === 'crmPedirAcesso') return nxComTrava(function () { return nxCrmPedirAcesso(u, req); });
+  if (a === 'crmLiberarAcesso') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmLiberarAcesso(u, req); }); }
   if (a === 'crmObsMsg') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmObsMsg(u, req); }); }
   if (a === 'crmMidias') return nxCrmMidias(u);
   if (a === 'crmSalvarMidia') return nxComTrava(function () { return nxCrmSalvarMidia(u, req); });
@@ -1673,6 +1675,7 @@ function nxCrmBuscar(u, req) {
     var n0 = nxCrmNegocioDe(c.id, negs);
     base.cliente = { id: c.id, nome: c.nome, outroResponsavel: (n0 && n0.responsavel) || c.vendedor || 'outra pessoa' };
     base.restrito = true;
+    base.pedidoAcesso = nxCrmPedidoPendente(u, c.id) ? 'pendente' : '';
     return base;
   }
   var neg = nxCrmNegocioDe(c.id, negs);
@@ -2077,6 +2080,37 @@ function nxCrmConversa(u, req) {
   l.sort(function (a, b) { return String(a.em).localeCompare(String(b.em)) || String(a.id).localeCompare(String(b.id)); });
   var lim = Math.min(+req.limite || 500, 2000), obs = nxCrmObsDe(c.id);
   return { ok: true, total: l.length, mensagens: l.slice(-lim).map(function (m) { return { id: m.id, em: m.em, de: m.de, autor: m.autor, texto: m.texto, tipo: m.tipo, obs: obs[m.id] || [] }; }) };
+}
+/* vendedor pede à Diretoria acesso a um cliente de outra pessoa (ficha no CRM e histórico de conversas) */
+function nxCrmPedidoPendente(u, clienteId) {
+  return nxLer('CrmEventos').filter(function (e) { return e.tipo === 'pedidoAcesso' && !e.excluido && !e.resolvido && e.clienteId === clienteId && e.porId === u.id; })[0] || null;
+}
+function nxCrmPedirAcesso(u, req) {
+  var c = nxLer('Clientes').filter(function (x) { return x.id === req.clienteId && !x.excluido; })[0];
+  if (!c) throw new Error('Cliente não encontrado.');
+  var negs = nxLer('Negocios');
+  if (nxCrmVe(u, c, negs, null)) return { ok: true, jaTem: true };
+  if (nxCrmPedidoPendente(u, c.id)) return { ok: true, pendente: true };
+  var neg = nxCrmNegocioDe(c.id, negs), motivo = nxTexto(req.motivo, 500);
+  var dirs = nxCrmEquipe().filter(function (x) { return x.papel === 'diretor'; }).map(function (x) { return x.id; });
+  nxCrmEvento(u, 'pedidoAcesso', c, neg, { mencoes: dirs, vistoPor: {}, texto: u.nome + ' pediu acesso a este cliente e ao histórico de conversas' + (neg && neg.responsavel ? ' (hoje com ' + neg.responsavel + ')' : '') + (motivo ? '. Motivo: ' + motivo : '') });
+  return { ok: true, pendente: true };
+}
+function nxCrmLiberarAcesso(u, req) {
+  var e = nxLer('CrmEventos').filter(function (x) { return x.id === req.eventoId && x.tipo === 'pedidoAcesso'; })[0];
+  if (!e) throw new Error('Pedido não encontrado.');
+  if (e.resolvido) return nxCrmBuscar(u, { clienteId: e.clienteId, eventos: req.eventos });
+  var c = nxCrmCliente(u, e.clienteId), neg = nxCrmNegocioDe(c.id, null), ok = req.liberar !== false;
+  if (ok) {
+    if (!neg) throw new Error('Este cliente ainda não tem negócio no funil.');
+    neg.seguidores = (neg.seguidores || []).concat([e.porId]).filter(function (x, i, l) { return x && l.indexOf(x) === i; });
+    nxGravar('Negocios', neg);
+  }
+  e.resolvido = ok ? 'liberado' : 'negado'; e.resolvidoPor = u.nome; e.resolvidoEm = new Date().toISOString();
+  e.vistoPor = e.vistoPor || {}; e.vistoPor[u.id] = e.resolvidoEm;
+  nxGravar('CrmEventos', e);
+  nxCrmEvento(u, 'acesso', c, neg, { mencoes: [e.porId], vistoPor: {}, texto: (ok ? 'Acesso liberado para ' : 'Acesso negado para ') + e.por + (ok ? ': já vê a ficha e o histórico de conversas no CRM e na extensão.' : '.') });
+  return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
 }
 /* observações da gestão em mensagens da conversa (ficam na linha do tempo como 'obsMsg') */
 function nxCrmObsDe(clienteId) {

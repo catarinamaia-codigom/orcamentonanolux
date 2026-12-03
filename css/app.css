@@ -647,3 +647,8 @@ input.ck{width:18px;height:18px;accent-color:var(--teal)}
 .df-res{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid #edf2f4;font-size:13px}
 .df-res:last-of-type{border-bottom:0}
 .df-res span{color:var(--ink2);font-size:12.5px}
+/* tamanho da plataforma (botão A− A+ na barra de cima) */
+html{zoom:var(--z,.75)}
+.shell,.gate{min-height:calc(100vh / var(--z,.75))}
+.modal{max-height:calc(100vh / var(--z,.75) - 40px)}
+.preview-col{max-height:calc(100vh / var(--z,.75) - 32px)}

@@ -7,7 +7,8 @@
 var NX = window.NX, S = NX.S;
 var $ = NX.$, $$ = NX.$$, esc = NX.esc, brl = NX.brl, f2 = NX.f2;
 
-var F = { q: '', resp: '', ver: '', modo: 'kanban', mes: '', dia: '', criadoDe: '', criadoAte: '', atualDe: '', atualAte: '', valorMin: '', valorMax: '', origem: '', semResposta: false };
+var ORD = { padrao: 'Padrão', atraso: 'Atrasados há mais tempo', hoje: 'Hoje primeiro', atualizacao: 'Última atualização', criacao: 'Data de criação', valor: 'Maior valor' };
+var F = { ordem: (function () { try { return localStorage.getItem('nx_crm_ordem') || 'padrao'; } catch (e) { return 'padrao'; } })(), q: '', resp: '', ver: '', modo: 'kanban', mes: '', dia: '', criadoDe: '', criadoAte: '', atualDe: '', atualAte: '', valorMin: '', valorMax: '', origem: '', semResposta: false };
 var D = { cards: [], config: null, semNegocio: 0, carregado: false };
 var VER = { '': 'Todos', atrasados: 'Atrasados', parados: 'Parados', alerta: 'Conversa pouco personalizada', prioridade: 'Leads ★★★★ ou mais', marcado: 'Onde fui marcado(a)' };
 var WA = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
@@ -52,7 +53,7 @@ NX.paginas.crm = function (view) {
         '<label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:20px"><input type="checkbox" data-filtro="semResposta"' + (F.semResposta ? ' checked' : '') + ' style="width:auto"> Lead ainda sem resposta</label>' +
         '<div class="f"><span>&nbsp;</span><button class="btn small ghost" id="crmLimpar" type="button">Limpar filtros</button></div></div></details>' +
       '<div id="crmAviso"></div></div>' +
-    '<div class="tiles" id="crmSum"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
+    '<div class="tiles" id="crmSum"></div><div class="crm-ordem" id="crmOrdem"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
   $('#crmQ').oninput = function () { F.q = this.value; quadro(); };
   $$('#crmModo [data-modo]').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === F.modo); b.onclick = function () { F.modo = b.dataset.modo; $$('#crmModo [data-modo]').forEach(function (x) { x.classList.toggle('on', x === b); }); quadro(); }; });
   $$('[data-filtro]').forEach(function (i) { i.onchange = i.oninput = function () { F[i.dataset.filtro] = i.type === 'checkbox' ? i.checked : i.value; quadro(); }; });
@@ -143,8 +144,20 @@ function quadro() {
     bc.disabled = true;
     NX.api('crmCriarNegocios', {}).then(function (r) { NX.toast(r.criados + ' cliente(s) entraram no funil'); return carregar(); }).then(quadro).catch(function (e) { bc.disabled = false; NX.toast(e.message, true); });
   };
-  /* na coluna: atrasados primeiro, depois mais estrelas, depois contato mais recente */
-  var ordem = function (a, b) {
+  /* ordem dos cards em cada coluna (escolhida em cima do quadro) */
+  var hj = hojeISO(), px = function (c) { return c.negocio.proximoPassoEm || ''; };
+  var porData = function (fa, desc) { return function (a, b) { var x = fa(a), y = fa(b); if (!x !== !y) return x ? -1 : 1; return desc ? String(y).localeCompare(String(x)) : String(x).localeCompare(String(y)); }; };
+  var ORDENS = {
+    atraso: function (a, b) { var sa = (a.situacao || {}).atrasado, sb = (b.situacao || {}).atrasado; if (!!sa !== !!sb) return sa ? -1 : 1; return porData(px)(a, b); },
+    hoje: function (a, b) { var r = function (c) { var d = px(c); return d === hj ? 0 : d && d < hj ? 1 : d ? 2 : 3; }; return r(a) - r(b) || porData(px)(a, b); },
+    atualizacao: porData(function (c) { return c.negocio.atualizadoEm; }, true),
+    criacao: porData(function (c) { return c.cliente.criadoEm || c.negocio.criadoEm; }, true),
+    valor: function (a, b) { var v = function (c) { return (c.orcamento && +c.orcamento.valorFinal) || (c.negocio.asana && +c.negocio.asana.orcamento) || 0; }; return v(b) - v(a); }
+  };
+  $('#crmOrdem').innerHTML = F.modo === 'calendario' ? '' : '<span class="muted">Ordenar:</span>' + Object.keys(ORD).map(function (k) { return '<button type="button" class="crm-chip' + (F.ordem === k ? ' on' : '') + '" data-ordem="' + k + '">' + ORD[k] + '</button>'; }).join('');
+  NX.$$('[data-ordem]').forEach(function (b) { b.onclick = function () { F.ordem = b.dataset.ordem; try { localStorage.setItem('nx_crm_ordem', F.ordem); } catch (e) {} quadro(); }; });
+  /* padrão: atrasados primeiro, depois mais estrelas, depois contato mais recente */
+  var ordem = ORDENS[F.ordem] || function (a, b) {
     var sa = a.situacao || {}, sb = b.situacao || {};
     if (!!sb.atrasado !== !!sa.atrasado) return sb.atrasado ? 1 : -1;
     if ((b.negocio.prioridade || 0) !== (a.negocio.prioridade || 0)) return (b.negocio.prioridade || 0) - (a.negocio.prioridade || 0);
@@ -278,7 +291,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana' };
+var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -407,6 +420,7 @@ function ficha(clienteId, aba) {
     var tipo = TIPO_EV[e.tipo] != null ? TIPO_EV[e.tipo] : e.tipo;
     var txt = esc(e.texto || '').replace(/(^|\s)@([A-Za-zÀ-ÿ][\wÀ-ÿ.]*(?:\s[A-ZÀ-Ý][\wÀ-ÿ]*)?)/g, '$1<b class="men">@$2</b>');
     return '<div class="crm-ev crm-ev-' + esc(e.tipo) + '"><span class="muted">' + quandoHora(e.em) + ' · ' + esc(e.por || '') + '</span><div>' + (tipo ? '<b>' + esc(tipo) + ':</b> ' : '') + txt + '</div>' +
+      (e.tipo === 'pedidoAcesso' ? (e.resolvido ? '<div class="muted" style="font-size:12px">' + (e.resolvido === 'liberado' ? '✓ Liberado' : '✕ Negado') + ' por ' + esc(e.resolvidoPor || '') + '</div>' : NX.eDiretor() ? '<div class="inline" style="gap:6px;margin-top:4px"><button type="button" class="btn tiny primary" data-lib="' + esc(e.id) + '">Liberar acesso</button><button type="button" class="btn tiny ghost" data-neg="' + esc(e.id) + '">Negar</button></div>' : '<div class="muted" style="font-size:12px">Aguardando a Diretoria</div>') : '') +
       (e.tipo === 'analise' ? '<div class="crm-an">' + (e.bem ? '<p><b>Foi bem:</b> ' + esc(e.bem) + '</p>' : '') + (e.melhorar ? '<p><b>Melhorar:</b> ' + esc(e.melhorar) + '</p>' : '') + '</div>' : '') +
       (e.mensagem && e.mensagem.texto ? '<blockquote>' + esc(e.mensagem.texto) + '</blockquote>' : '') +
       (e.tipo !== 'bsc' && e.tipo !== 'analise' ? '<button type="button" class="crm-bsc-btn" data-bsc="' + esc(e.id) + '" title="Transformar em atividade do BSC">→ Atividade BSC</button>' : '') +
@@ -533,6 +547,8 @@ function ficha(clienteId, aba) {
     var lg = $('#lgOk', m); if (lg) lg.onclick = function () { trava(this, chamar('crmLigacao', { resultado: $('#lgR', m).value, minutos: $('#lgM', m).value, texto: $('#lgT', m).value }, 'Ligação registrada')); };
     /* linha do tempo → BSC */
     $$('[data-evx]', m).forEach(function (b) { b.onclick = function () { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Confirmar exclusão'; return; } chamar('crmExcluirEvento', { eventoId: b.dataset.evx }, 'Registro excluído'); }; });
+    $$('[data-lib]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.lib, liberar: true }, 'Acesso liberado')); }; });
+    $$('[data-neg]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.neg, liberar: false }, 'Pedido negado')); }; });
     $$('[data-bsc]', m).forEach(function (b) { b.onclick = function () { var e = (R.eventos || []).concat(R.atividades || []).filter(function (x) { return x.id === b.dataset.bsc; })[0]; paraBsc('evento', e); }; });
     /* anexos */
     var fa = $('#fArq', m);
@@ -607,7 +623,7 @@ function bolhas(l, q) {
   return xs.map(function (m) {
     var d = String(m.em || '').slice(0, 10), h = '';
     if (d !== dia) { dia = d; h = '<div class="crm-conv-dia">' + (d ? NX.dataBR(d) : 'sem data') + '</div>'; }
-    var tipo = m.tipo && m.tipo !== 'texto' ? '<span class="crm-conv-tipo">' + esc({ imagem: '📷 Foto', video: '🎬 Vídeo', audio: '🎤 Áudio', pdf: '📄 PDF', documento: '📄 Documento', figurinha: 'Figurinha' }[m.tipo] || m.tipo) + '</span>' : '';
+    var tipo = m.tipo && m.tipo !== 'texto' ? '<span class="crm-conv-tipo' + (m.tipo === 'audio' ? ' audio' : '') + '">' + esc(m.tipo === 'audio' ? (m.de === 'eu' ? '🎤 Áudio enviado' : '🎤 O cliente enviou um áudio') : ({ imagem: '📷 Foto', video: '🎬 Vídeo', pdf: '📄 PDF', documento: '📄 Documento', figurinha: 'Figurinha' }[m.tipo] || m.tipo)) + '</span>' : '';
     var lado = m.de === 'eu' ? 'eu' : 'ele', obs = m.obs || [], ab = OBS.aberta[m.id], dir = NX.eDiretor();
     return h + '<div class="crm-bolha ' + lado + '">' + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + tipo + '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + String(m.em || '').slice(11, 16) + (m.de === 'eu' ? ' <b class="crm-tk">✓✓</b>' : '') + '</em>' +
       (dir ? '<button type="button" class="crm-obs-add" data-obsadd="' + esc(m.id) + '" title="Observação da gestão nesta mensagem">＋ obs.</button>' : '') + '</div>' +
