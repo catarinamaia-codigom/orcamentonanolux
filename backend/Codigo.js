@@ -522,7 +522,8 @@ var NX_ABAS = {
   Toques: ['id', 'dia', 'clienteId', 'telefone', 'usuario', 'mensagens', 'atualizacoes', 'atualizadoEm', 'json'],
   Mensagens: ['id', 'clienteId', 'telefone', 'em', 'de', 'texto', 'json'],
   Midias: ['id', 'escopo', 'donoId', 'tipo', 'titulo', 'atualizadoEm', 'json'],
-  Sugestoes: ['id', 'em', 'por', 'status', 'texto', 'json']
+  Sugestoes: ['id', 'em', 'por', 'status', 'texto', 'json'],
+  Condominios: ['id', 'nome', 'endereco', 'cidade', 'atualizadoEm', 'json']
 };
 
 function doGet() {
@@ -540,8 +541,8 @@ function doPost(e) {
 }
 
 /* ações que só leem dados (liberadas no "ver como" da Diretoria); as de "visto" são ignoradas nesse modo */
-var NX_LEITURA = ['carregar', 'novidades', 'crmBuscar', 'crmCarregar', 'crmToques', 'crmMeuDia', 'crmProcurar', 'crmConversa', 'crmMidias', 'crmMetas', 'crmCalcConfig', 'crmCalcular', 'crmBaixarAnexo', 'crmBaixarMidia', 'baixarMaterial', 'baixarAnexo', 'baixarNF', 'crmAssinaturas'];
-var NX_SO_VISTO = ['crmMencaoVista', 'atividadeVista', 'correcaoVista', 'simulacaoVista'];
+var NX_LEITURA = ['condominios', 'condBaixarFoto', 'carregar', 'novidades', 'crmBuscar', 'crmCarregar', 'crmToques', 'crmMeuDia', 'crmProcurar', 'crmConversa', 'crmMidias', 'crmMetas', 'crmCalcConfig', 'crmCalcular', 'crmBaixarAnexo', 'crmBaixarMidia', 'baixarMaterial', 'baixarAnexo', 'baixarNF', 'crmAssinaturas'];
+var NX_SO_VISTO = ['crmLido', 'crmMencaoVista', 'atividadeVista', 'correcaoVista', 'simulacaoVista'];
 function nxRotear(req) {
   var a = req.acao;
   if (a === 'status') return { ok: true, temUsuarios: nxLer('Usuarios').length > 0 };
@@ -590,6 +591,15 @@ function nxRotear(req) {
   if (a === 'crmCadastrar') return nxComTrava(function () { return nxCrmCadastrar(u, req); });
   if (a === 'crmMudar') return nxComTrava(function () { return nxCrmMudar(u, req); });
   if (a === 'crmComentar') return nxComTrava(function () { return nxCrmComentar(u, req); });
+  if (a === 'crmLido') return nxComTrava(function () { return nxCrmLido(u, req); });
+  if (a === 'crmDescricao') return nxComTrava(function () { return nxCrmDescricao(u, req); });
+  if (a === 'crmSalvarContato') return nxComTrava(function () { return nxCrmSalvarContato(u, req); });
+  if (a === 'condominios') return nxCondominios(u, req);
+  if (a === 'salvarCondominio') return nxComTrava(function () { return nxSalvarCondominio(u, req); });
+  if (a === 'condFoto') return nxComTrava(function () { return nxCondFoto(u, req); });
+  if (a === 'condBaixarFoto') return nxCondBaixarFoto(u, req);
+  if (a === 'condApagarFoto') return nxComTrava(function () { return nxCondApagarFoto(u, req); });
+  if (a === 'apagarCondominio') return nxComTrava(function () { return nxApagarCondominio(u, req); });
   if (a === 'crmToques') return nxComTrava(function () { return nxCrmToques(u, req); });
   if (a === 'crmAssinaturas') return nxComTrava(function () { return nxCrmAssinaturas(u, req); });
   if (a === 'crmLigacao') return nxComTrava(function () { return nxCrmLigacao(u, req); });
@@ -889,6 +899,7 @@ function nxFaturar(u, req) {
   nxAtualizarOrcDoFaturamento(o, dados, a, aj, cfg, u, 'Faturado');
   o.status = 'faturado'; o.faturamentoId = f.id; o.faturadoEm = agora;
   nxGravar('Orcamentos', o);
+  try { nxCondAtividadeFaturado(u, o); } catch (eC) {}
   return { ok: true, faturamento: f, orcamento: o };
 }
 function nxSalvarConfig(cfg) {
@@ -1805,6 +1816,10 @@ function nxCrmBuscar(u, req) {
   base.resposta = nxCrmRespostaInfo(cfg, neg, c);
   base.metricas = nxCrmMetricas(cfg, c, neg, todosEvs, toques);
   base.anexos = todosEvs.filter(function (e) { return e.tipo === 'anexo'; });
+  base.comentarios = todosEvs.filter(function (e) { return e.tipo === 'comentario' && e.origem !== 'asana'; }).slice(0, 40);
+  base.gestao = { obs: todosEvs.filter(function (e) { return e.tipo === 'obsMsg'; }).length, analises: todosEvs.filter(function (e) { return e.tipo === 'analise'; }).length,
+                  ultimaObs: (todosEvs.filter(function (e) { return e.tipo === 'obsMsg'; })[0] || {}).em || '', ultimaAnalise: (todosEvs.filter(function (e) { return e.tipo === 'analise'; })[0] || {}).em || '' };
+  if (c.condominioId) { var cd = nxLer('Condominios').filter(function (x) { return x.id === c.condominioId && !x.removido; })[0]; base.condominio = cd ? { id: cd.id, nome: cd.nome, endereco: cd.endereco || '', bairro: cd.bairro || '', finais: (cd.finais || []).map(function (f) { return f.final; }) } : null; }
   base.analises = todosEvs.filter(function (e) { return e.tipo === 'analise'; });
   base.atividades = todosEvs.filter(function (e) { return e.tipo === 'ligacao' || e.tipo === 'atividade' || e.tipo === 'bsc'; }).slice(0, 40);
   base.mencoesPendentes = todosEvs.filter(function (e) { return (e.mencoes || []).indexOf(u.id) >= 0 && !(e.vistoPor || {})[u.id]; }).map(function (e) { return e.id; });
@@ -1878,8 +1893,9 @@ function nxCrmMudar(u, req) {
   }
   if (req.status != null && req.status !== neg.status) { neg.status = String(req.status).slice(0, 120); mud.push('status'); }
   var feita = null;
-  if (req.concluirProxima && neg.proximoPasso) {
+  if ((req.concluirProxima || req.naoRealizada) && neg.proximoPasso) {
     feita = { titulo: neg.proximoPasso, tipo: neg.proximoTipo || '', em: neg.proximoPassoEm || '' };
+    if (req.naoRealizada) { feita.naoRealizada = true; feita.motivo = nxTexto(req.motivo, 300); }
     neg.proximoPasso = ''; neg.proximoPassoEm = ''; neg.proximoTipo = ''; mud.push('concluiu');
   }
   if (req.proximoPasso != null) {
@@ -1912,10 +1928,10 @@ function nxCrmMudar(u, req) {
   if (mud.indexOf('prioridade') >= 0) txt.push('Qualidade do lead: ' + (neg.prioridade ? new Array(neg.prioridade + 1).join('★') + ' (' + neg.prioridade + '/5)' : 'sem estrela'));
   if (mud.indexOf('passo') >= 0) txt.push((req.passo.feito ? 'Feito: ' : 'Desmarcado: ') + req.passo.item);
   var origem = req.origemTela || 'extensao';
-  if (feita) nxCrmEvento(u, 'atividade', c, neg, { texto: (feita.tipo ? feita.tipo + ': ' : '') + feita.titulo, atividade: feita, origem: origem });
+  if (feita) nxCrmEvento(u, 'atividade', c, neg, { texto: (feita.naoRealizada ? 'Não realizada · ' : '') + (feita.tipo ? feita.tipo + ': ' : '') + feita.titulo + (feita.motivo ? ' (' + feita.motivo + ')' : ''), atividade: feita, naoRealizada: !!feita.naoRealizada, origem: origem });
   if (txt.length) nxCrmEvento(u, mud.indexOf('fase') >= 0 ? 'fase' : 'status', c, neg, { texto: txt.join(' · '), de: antes.fase, para: neg.fase, statusDe: antes.status, statusPara: neg.status, origem: origem });
   /* atividade agendada do tipo Ligação marcada como feita também é touch */
-  nxCrmToque(u, c, c.telefone, { atualizacoes: 1, ligacoes: feita && /liga/i.test(feita.tipo) ? 1 : 0 });
+  nxCrmToque(u, c, c.telefone, { atualizacoes: 1, ligacoes: feita && !feita.naoRealizada && /liga/i.test(feita.tipo) ? 1 : 0 });
   return nxCrmBuscar(u, { clienteId: c.id });
 }
 
@@ -2391,6 +2407,153 @@ function nxCrmObsMsg(u, req) {
 }
 
 /* ---------- mídias e mensagens rápidas (da equipe = Diretoria; pessoais = de cada um) ---------- */
+/* ---------- comentários: quem leu (✓), descrição do cliente e dados de contato ---------- */
+function nxCrmLido(u, req) {
+  var e = nxLer('CrmEventos').filter(function (x) { return x.id === req.eventoId; })[0];
+  if (!e) throw new Error('Comentário não encontrado.');
+  nxCrmCliente(u, e.clienteId);
+  e.lidoPor = e.lidoPor || {}; e.lidoPor[u.id] = { em: new Date().toISOString(), nome: u.nome };
+  if ((e.mencoes || []).indexOf(u.id) >= 0) { e.vistoPor = e.vistoPor || {}; e.vistoPor[u.id] = e.lidoPor[u.id].em; }
+  nxGravar('CrmEventos', e);
+  return nxCrmBuscar(u, { clienteId: e.clienteId, eventos: req.eventos });
+}
+function nxCrmDescricao(u, req) {
+  var c = nxCrmCliente(u, req.clienteId), cc = nxLer('Clientes').filter(function (x) { return x.id === c.id; })[0];
+  cc.descricao = nxTexto(req.texto, 8000); cc.descricaoEm = new Date().toISOString(); cc.descricaoPor = u.nome;
+  nxGravar('Clientes', cc);
+  return { ok: true, descricaoEm: cc.descricaoEm, descricaoPor: cc.descricaoPor };
+}
+function nxCrmSalvarContato(u, req) {
+  var c0 = nxCrmCliente(u, req.clienteId), c = nxLer('Clientes').filter(function (x) { return x.id === c0.id; })[0], d = req.contato || {};
+  var nome = nxTexto(d.nome, 200); if (!nome) throw new Error('O nome não pode ficar vazio.');
+  var tel = nxTelNorm(d.telefone || c.telefone); if (nxDig(tel).length < 10) throw new Error('Telefone inválido (com DDD).');
+  var email = nxTexto(d.email, 120).toLowerCase(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('E-mail inválido.');
+  var antesCond = c.condominioId || '';
+  c.nome = nome; c.telefone = tel; c.email = email;
+  ['endereco', 'bairro', 'cidade', 'apto', 'final', 'cep'].forEach(function (k) { if (d[k] != null) c[k] = nxTexto(d[k], 200); });
+  var cond = d.condominioId ? nxLer('Condominios').filter(function (x) { return x.id === d.condominioId && !x.removido; })[0] : null;
+  if (d.condominioId && !cond) throw new Error('Condomínio não encontrado.');
+  c.condominioId = cond ? cond.id : ''; c.condominio = cond ? cond.nome : nxTexto(d.condominio, 160);
+  c.atualizadoEm = new Date().toISOString();
+  nxGravar('Clientes', c);
+  var neg = nxCrmNegocioDe(c.id, null);
+  if (neg && (neg.condominioId || '') !== c.condominioId) { neg.condominioId = c.condominioId; neg.condominio = c.condominio; nxGravar('Negocios', neg); }
+  if (antesCond !== c.condominioId) {
+    nxCrmEvento(u, 'status', c, neg, { texto: cond ? 'Ligado ao condomínio ' + cond.nome + (c.final ? ' · final ' + c.final : '') : 'Condomínio desligado', origem: 'site' });
+    /* cadastro feito: a atividade "cadastrar condomínio" deste cliente fica concluída */
+    if (cond) nxLer('Atividades').forEach(function (a) {
+      if (a.crm && a.crm.condominio && a.crm.clienteId === c.id && a.status !== 'concluida' && !a.excluida) {
+        a.status = 'concluida'; a.concluidaEm = new Date().toISOString();
+        a.comentarios = (a.comentarios || []).concat([{ id: Utilities.getUuid(), em: a.concluidaEm, por: u.nome, porId: u.id, texto: 'Cliente ligado ao condomínio ' + cond.nome + ' no CRM.', acao: 'concluir', mencoes: [] }]);
+        nxMexeu(a, u, 'concluir', 'condomínio ' + cond.nome); nxGravar('Atividades', a);
+      }
+    });
+  }
+  return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
+}
+
+/* ---------- condomínios: cadastro com endereço, finais de apartamento e seus cômodos, fotos; os clientes/negócios se ligam a eles ---------- */
+function nxPastaCondominios() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_COND');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var pasta = DriveApp.createFolder('SOMMAR · Condomínios');
+  p.setProperty('NX_PASTA_COND', pasta.getId());
+  return pasta;
+}
+function nxCondominios(u, req) {
+  var dir = u.papel === 'diretor', negs = nxLer('Negocios').filter(function (n) { return !n.excluido; }), orcs = null;
+  var porCli = {}; negs.forEach(function (n) { if (!porCli[n.clienteId] || String(n.atualizadoEm) > String(porCli[n.clienteId].atualizadoEm)) porCli[n.clienteId] = n; });
+  var clis = nxLer('Clientes').filter(function (c) { return !c.excluido && c.condominioId; });
+  var l = nxLer('Condominios').filter(function (x) { return !x.removido; }).map(function (x) {
+    var ligados = clis.filter(function (c) { return c.condominioId === x.id; }).map(function (c) {
+      var n = porCli[c.id], ve = dir || c.vendedorId === u.id || (n && (n.responsavelId === u.id || (n.seguidores || []).indexOf(u.id) >= 0));
+      return ve ? { id: c.id, nome: c.nome, final: c.final || '', apto: c.apto || '', fase: n ? n.fase : '', responsavel: n ? n.responsavel : '' } : { id: '', nome: 'Cliente de ' + ((n && n.responsavel) || 'outra pessoa'), fase: n ? n.fase : '', final: c.final || '' };
+    });
+    var o = {}; for (var k in x) if (k !== '_linha') o[k] = x[k];
+    o.clientes = ligados; o.podeEditar = true; o.podeApagar = dir;
+    return o;
+  });
+  l.sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome)); });
+  return { ok: true, condominios: l };
+}
+function nxSalvarCondominio(u, req) {
+  var d = req.condominio || {}, todos = nxLer('Condominios'), agora = new Date().toISOString();
+  var x = d.id ? todos.filter(function (y) { return y.id === d.id && !y.removido; })[0] : null;
+  if (d.id && !x) throw new Error('Condomínio não encontrado.');
+  var nome = nxTexto(d.nome, 160); if (nome.length < 2) throw new Error('Dê o nome do condomínio.');
+  var cidade = nxTexto(d.cidade, 80);
+  var igual = todos.filter(function (y) { return !y.removido && y.id !== (x && x.id) && nxNormNome(y.nome) === nxNormNome(nome) && nxNormNome(y.cidade || '') === nxNormNome(cidade); })[0];
+  if (igual) throw new Error('Já existe o condomínio "' + igual.nome + '"' + (igual.cidade ? ' em ' + igual.cidade : '') + '.');
+  if (!x) x = { id: Utilities.getUuid(), criadoEm: agora, criadoPor: u.nome, criadoPorId: u.id, fotos: [] };
+  x.nome = nome; x.cidade = cidade;
+  ['endereco', 'bairro', 'cep', 'construtora', 'administracao', 'contato'].forEach(function (k) { x[k] = nxTexto(d[k], 200); });
+  x.obs = nxTexto(d.obs, 4000);
+  x.finais = (d.finais || []).slice(0, 40).map(function (f) {
+    var comodos = (f.comodos || []).slice(0, 40).map(function (cm) {
+      var larg = +String(cm.largura || '').replace(',', '.') || 0, alt = +String(cm.altura || '').replace(',', '.') || 0, area = +String(cm.area || '').replace(',', '.') || 0;
+      if (!area && larg && alt) area = Math.round(larg * alt * 100) / 100;
+      return { nome: nxTexto(cm.nome, 80), largura: larg || '', altura: alt || '', area: area || '' };
+    }).filter(function (cm) { return cm.nome || cm.area; });
+    return { final: nxTexto(f.final, 30), descricao: nxTexto(f.descricao, 300), comodos: comodos, area: Math.round(comodos.reduce(function (s2, cm) { return s2 + (+cm.area || 0); }, 0) * 100) / 100 };
+  }).filter(function (f) { return f.final || f.comodos.length; });
+  x.atualizadoEm = agora; x.atualizadoPor = u.nome;
+  nxGravar('Condominios', x);
+  var r = nxCondominios(u, {}); r.condominio = x; return r;
+}
+function nxCondFoto(u, req) {
+  var x = nxLer('Condominios').filter(function (y) { return y.id === req.id && !y.removido; })[0];
+  if (!x) throw new Error('Condomínio não encontrado.');
+  if (!req.base64) throw new Error('Escolha uma foto.');
+  var bytes = Utilities.base64Decode(req.base64); if (bytes.length > 20 * 1048576) throw new Error('A foto passa de 20 MB.');
+  var nome = nxTexto(req.nomeArquivo, 120).replace(/[\\\/:*?"<>|]+/g, '-') || 'foto', tipo = nxTexto(req.tipoArquivo, 100) || 'image/jpeg';
+  var arq = nxPastaCondominios().createFile(Utilities.newBlob(bytes, tipo, x.nome.slice(0, 40) + ' - ' + nome));
+  x.fotos = (x.fotos || []).concat([{ id: Utilities.getUuid(), arquivoId: arq.getId(), nome: nome, tipo: tipo, tamanho: bytes.length, legenda: nxTexto(req.legenda, 200), final: nxTexto(req.final, 30), em: new Date().toISOString(), por: u.nome, porId: u.id }]);
+  x.atualizadoEm = new Date().toISOString();
+  nxGravar('Condominios', x);
+  return nxCondominios(u, {});
+}
+function nxCondBaixarFoto(u, req) {
+  var x = nxLer('Condominios').filter(function (y) { return y.id === req.id && !y.removido; })[0];
+  var f = x && (x.fotos || []).filter(function (y) { return y.id === req.fotoId; })[0];
+  if (!f) throw new Error('Foto não encontrada.');
+  return { ok: true, nome: f.nome, tipo: f.tipo, base64: Utilities.base64Encode(DriveApp.getFileById(f.arquivoId).getBlob().getBytes()) };
+}
+function nxCondApagarFoto(u, req) {
+  var x = nxLer('Condominios').filter(function (y) { return y.id === req.id && !y.removido; })[0];
+  var f = x && (x.fotos || []).filter(function (y) { return y.id === req.fotoId; })[0];
+  if (!f) throw new Error('Foto não encontrada.');
+  if (!(u.papel === 'diretor' || f.porId === u.id)) throw new Error('Só quem anexou (ou a Diretoria) apaga a foto.');
+  try { DriveApp.getFileById(f.arquivoId).setTrashed(true); } catch (e) {}
+  x.fotos = x.fotos.filter(function (y) { return y.id !== f.id; }); nxGravar('Condominios', x);
+  return nxCondominios(u, {});
+}
+function nxApagarCondominio(u, req) {
+  if (u.papel !== 'diretor') throw new Error('Só a Diretoria apaga um condomínio.');
+  var x = nxLer('Condominios').filter(function (y) { return y.id === req.id && !y.removido; })[0];
+  if (!x) throw new Error('Condomínio não encontrado.');
+  x.removido = true; x.removidoEm = new Date().toISOString(); x.removidoPor = u.nome; nxGravar('Condominios', x);
+  return nxCondominios(u, {});
+}
+/* projeto faturado: atividade para cadastrar o condomínio do cliente (se ele ainda não estiver ligado a um) */
+function nxCondAtividadeFaturado(u, o) {
+  var clis = nxLer('Clientes').filter(function (c) { return !c.excluido; });
+  var c = (o.dados && o.dados.clienteId && clis.filter(function (x) { return x.id === o.dados.clienteId; })[0]) || clis.filter(function (x) { return nxMesmoTelefone(x.telefone, o.telefone || (o.dados && o.dados.telefone)); })[0];
+  if (c && c.condominioId) return;
+  var nomeCli = (c && c.nome) || o.cliente || 'cliente';
+  var ja = nxLer('Atividades').filter(function (a) { return a.crm && a.crm.condominio && ((c && a.crm.clienteId === c.id) || a.crm.orcamentoId === o.id) && !a.excluida; })[0];
+  if (ja) return;
+  var us = nxLer('Usuarios').filter(function (x) { return x.ativo; });
+  var resp = us.filter(function (x) { return x.id === o.vendedorId; })[0] || u;
+  var dir = u.papel === 'diretor' ? u : us.filter(function (x) { return x.papel === 'diretor'; })[0];
+  if (!dir) return;
+  var prazo = Utilities.formatDate(new Date(Date.now() + 7 * 864e5), 'America/Recife', 'yyyy-MM-dd');
+  var ra = nxSalvarAtividade(dir, { atividade: { titulo: 'Cadastrar o condomínio do cliente: ' + nomeCli, bsc: 'entrega', responsavelId: resp.id, prazo: prazo, prioridade: 'normal',
+    descricao: 'O projeto ' + (o.numero || '') + ' de ' + nomeCli + ' foi faturado.' + (o.local ? '\nLocal: ' + o.local : '') +
+      '\n\nCadastre o condomínio na página Condomínios (nome, endereço, final do apartamento, cômodos com as áreas e fotos) e ligue o cliente a ele na ficha do CRM, aba Contato. Ao ligar, esta atividade se conclui sozinha.' } });
+  var at = nxLer('Atividades').filter(function (x) { return x.id === ra.atividade.id; })[0];
+  if (at) { at.crm = { clienteId: c ? c.id : '', cliente: nomeCli, orcamentoId: o.id, condominio: true }; nxGravar('Atividades', at); }
+}
+
 function nxPastaMidias() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty('NX_PASTA_MIDIAS');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
