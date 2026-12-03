@@ -47,6 +47,21 @@ function desenhar(r) {
       return '<tr><td><b>' + esc(p.nome) + '</b></td><td class="right">' + x.leads + '</td><td class="right">' + x.respondidos + '</td><td class="right">' + (x.aguardando ? '<span class="tag mt-red">' + x.aguardando + '</span>' : '0') + '</td>' +
         '<td class="right">' + fm(x.medianaMin) + '</td><td class="right"><span class="tag ' + cor + '">' + fm(x.medianaUteisMin) + '</span></td><td class="right">' + (x.ate15Pct == null ? '—' : x.ate15Pct + '%') + '</td><td class="right">' + x.porLigacao + ' / ' + x.porMensagem + '</td></tr>';
     }).join('') + '</tbody></table></div>' + (r.pessoas.some(function (p) { return p.resposta && p.resposta.leads; }) ? '' : '<p class="muted" style="padding:0 16px 12px">Nenhum lead novo no período.</p>') + '</div>';
+  /* banco de horas: sessões no HUB + extensão e os alertas de 2 h sem atividade com a resposta da pessoa */
+  var hm = NX.sessaoHm || function (m) { return m + ' min'; }, RESP = { folga: 'Precisei de uma folga', dificuldade: 'Estou com dificuldade', outra: 'Estava em outra tarefa' };
+  var comHoras = r.pessoas.filter(function (p) { return p.monitorado || (p.horas && p.horas.sessoes); });
+  html += '<div class="card" style="padding:0;margin-top:14px"><div style="padding:12px 16px 0"><h3 style="margin:0;font-size:15px">Banco de horas</h3><p class="muted" style="margin:4px 0 8px;font-size:12.5px">Tempo ativo no HUB SOMMAR e na extensão do WhatsApp (os dois contam juntos). Sessão = uso sem interrupção; mais de 30 min sem atividade pausa a sessão e pede a senha. Atividades = mensagens enviadas, atualizações no CRM e ligações.</p></div>' +
+    '<div class="tbl-wrap"><table class="t mt-t"><thead><tr><th>Pessoa</th><th class="right">Dias</th><th class="right">Sessões</th><th class="right">Horas ativas</th><th class="right">Média por sessão</th><th class="right">Pausas por inatividade</th><th class="right">Atividades</th><th class="right">Tempo por atividade</th></tr></thead><tbody>' +
+    (comHoras.map(function (p) {
+      var h = p.horas || {};
+      return '<tr><td><b>' + esc(p.nome) + '</b></td><td class="right">' + (h.dias || 0) + '</td><td class="right">' + (h.sessoes || 0) + '</td><td class="right"><b>' + hm(h.minutos || 0) + '</b></td><td class="right">' + (h.mediaSessaoMin == null ? '—' : hm(h.mediaSessaoMin)) + '</td>' +
+        '<td class="right">' + (h.pausas ? '<span class="tag alerta">' + h.pausas + '</span>' : '0') + '</td><td class="right">' + (h.atividades || 0) + '</td><td class="right">' + (h.minPorAtividade == null ? '—' : String(h.minPorAtividade).replace('.', ',') + ' min') + '</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="muted">Nenhuma sessão no período.</td></tr>') + '</tbody></table></div>' +
+    '<div style="padding:12px 16px 0"><h3 style="margin:0;font-size:14px">Alertas de 2 h sem atividade</h3><p class="muted" style="margin:4px 0 8px;font-size:12.5px">Das 9h às 12h e das 14h às 18h, de segunda a sexta. A pessoa responde se precisou de folga, se está com dificuldade ou se estava em outra tarefa.</p></div>' +
+    ((r.ausencias || []).length ? '<div class="tbl-wrap"><table class="t mt-t"><thead><tr><th>Quando</th><th>Pessoa</th><th class="right">Sem atividade</th><th>Resposta</th></tr></thead><tbody>' + r.ausencias.map(function (a) {
+      var d = new Date(a.em), q = NX.dataBR(d) + ' ' + NX.pad(d.getHours()) + ':' + NX.pad(d.getMinutes());
+      return '<tr><td class="nowrap">' + q + '</td><td>' + esc(a.usuario) + '</td><td class="right">' + hm(a.minutos) + '</td><td>' + (a.resposta ? '<b>' + esc(RESP[a.resposta.tipo] || a.resposta.tipo) + '</b>' + (a.resposta.texto ? ' · ' + esc(a.resposta.texto) : '') : '<span class="tag mt-red">sem resposta</span>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<p class="muted" style="padding:0 16px 12px">Nenhum alerta no período.</p>') + '</div>';
   if (r.podeEditar) {
     html += '<details class="card mt-cfg" style="margin-top:14px;padding:14px 16px"><summary><b>Ajustar metas</b> <span class="muted">(só a Diretoria)</span></summary>' +
       '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:10px">' +
