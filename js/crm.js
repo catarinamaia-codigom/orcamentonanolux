@@ -10,7 +10,7 @@ var $ = NX.$, $$ = NX.$$, esc = NX.esc, brl = NX.brl, f2 = NX.f2;
 var ORD = { padrao: 'Padrão', atraso: 'Atrasados há mais tempo', hoje: 'Hoje primeiro', atualizacao: 'Última atualização', criacao: 'Data de criação', valor: 'Maior valor' };
 var F = { ordem: (function () { try { return localStorage.getItem('nx_crm_ordem') || 'padrao'; } catch (e) { return 'padrao'; } })(), q: '', resp: '', ver: '', modo: 'kanban', mes: '', dia: '', criadoDe: '', criadoAte: '', atualDe: '', atualAte: '', valorMin: '', valorMax: '', origem: '', semResposta: false };
 var D = { cards: [], config: null, semNegocio: 0, carregado: false };
-var VER = { '': 'Todos', atrasados: 'Atrasados', parados: 'Parados', alerta: 'Conversa pouco personalizada', prioridade: 'Leads ★★★★ ou mais', marcado: 'Onde fui marcado(a)' };
+var VER = { '': 'Todos', vermelho: '● Vermelhos (15+ dias sem contato)', amarelo: '● Amarelos (10+ dias sem retorno)', verde: '● Verdes (cliente falou até 7 dias)', atrasados: 'Atrasados', parados: 'Parados', alerta: 'Conversa pouco personalizada', prioridade: 'Leads ★★★★ ou mais', marcado: 'Onde fui marcado(a)' };
 var WA = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
 
 function diasDesde(iso) { if (!iso) return null; return NX.dias(String(iso).slice(0, 10), NX.hoje()); }
@@ -25,7 +25,15 @@ function estrelas(n, editavel) {
   var h = ''; for (var i = 1; i <= 5; i++) h += '<span class="crm-star' + (i <= (n || 0) ? ' on' : '') + '"' + (editavel ? ' data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5"' : '') + '>★</span>';
   return '<span class="crm-stars">' + h + '</span>';
 }
-function touchTxt(t) { t = t || {}; var n = t.touches || 0; return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (t.touchesLigacoes ? ' <span class="muted">(' + t.touchesDias + ' dia' + (t.touchesDias === 1 ? '' : 's') + ' de conversa + ' + t.touchesLigacoes + ' lig.)</span>' : ''); }
+function touchTxt(t) {
+  t = t || {}; var n = t.touches || 0, p = [];
+  if (t.touchesBase) p.push(t.touchesBase + ' do Asana');
+  if (t.touchesBase || t.touchesLigacoes) { p.push((t.touchesDias || 0) + ' dia' + (t.touchesDias === 1 ? '' : 's') + ' de conversa'); if (t.touchesLigacoes) p.push(t.touchesLigacoes + ' lig.'); }
+  return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (p.length ? ' <span class="muted">(' + p.join(' + ') + ')</span>' : '');
+}
+/* 1ª resposta ainda pendente (lead novo do CRM; quem veio do Asana não tem esse registro) */
+function aguarda1a(c) { var r = c.resposta; return !!(r && !r.respondido && !r.fechado && !r.importado); }
+function diasTxt(d) { return d === 0 ? 'hoje' : d === 1 ? '1 dia' : d + ' dias'; }
 function fmtMin(m) { if (m == null) return '—'; m = Math.round(m); if (m < 60) return m + ' min'; if (m < 1440) return Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'min' : ''); var d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d + 'd' + (h ? ' ' + h + 'h' : ''); }
 NX.fmtMin = fmtMin;
 function hojeISO() { var d = new Date(); return d.getFullYear() + '-' + NX.pad(d.getMonth() + 1) + '-' + NX.pad(d.getDate()); }
@@ -53,7 +61,7 @@ NX.paginas.crm = function (view) {
         '<label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:20px"><input type="checkbox" data-filtro="semResposta"' + (F.semResposta ? ' checked' : '') + ' style="width:auto"> Lead ainda sem resposta</label>' +
         '<div class="f"><span>&nbsp;</span><button class="btn small ghost" id="crmLimpar" type="button">Limpar filtros</button></div></div></details>' +
       '<div id="crmAviso"></div></div>' +
-    '<div class="tiles" id="crmSum"></div><div id="crmFunil"></div><div class="crm-ordem" id="crmOrdem"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
+    '<div class="tiles" id="crmSum"></div><div class="crm-cores" id="crmCores"></div><div id="crmFunil"></div><div class="crm-ordem" id="crmOrdem"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
   $('#crmQ').oninput = function () { F.q = this.value; quadro(); };
   $$('#crmModo [data-modo]').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === F.modo); b.onclick = function () { F.modo = b.dataset.modo; $$('#crmModo [data-modo]').forEach(function (x) { x.classList.toggle('on', x === b); }); quadro(); }; });
   $$('[data-filtro]').forEach(function (i) { i.onchange = i.oninput = function () { F[i.dataset.filtro] = i.type === 'checkbox' ? i.checked : i.value; quadro(); }; });
@@ -62,6 +70,7 @@ NX.paginas.crm = function (view) {
   $('#crmVer').onchange = function () { F.ver = this.value; quadro(); };
   $('#crmNovo').onclick = function () { novoCliente(); };
   $('#crmRef').onclick = function () { var b = this; b.disabled = true; carregar().then(function () { b.disabled = false; quadro(); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
+  $('#crmCores').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
   $('#crmSum').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
   $('#crmBoard').addEventListener('click', function (e) {
     if (e.target.closest('a[href]')) return;
@@ -107,6 +116,7 @@ function filtrados() {
     if (F.ver === 'alerta' && !(c.toques && c.toques.poucoPersonalizada)) return false;
     if (F.ver === 'atrasados' && !s.atrasado) return false;
     if (F.ver === 'parados' && !s.parado) return false;
+    if ((F.ver === 'vermelho' || F.ver === 'amarelo' || F.ver === 'verde') && s.cor !== F.ver) return false;
     if (F.ver === 'prioridade' && (c.negocio.prioridade || 0) < 4) return false;
     if (F.ver === 'marcado' && !c.mencionado) return false;
     var criado = String(c.cliente.criadoEm || c.negocio.criadoEm || '').slice(0, 10), atual = String(c.negocio.atualizadoEm || '').slice(0, 10), valor = (c.orcamento && +c.orcamento.valorFinal) || 0;
@@ -117,7 +127,7 @@ function filtrados() {
     if (F.valorMin !== '' && F.valorMin != null && valor < +F.valorMin) return false;
     if (F.valorMax !== '' && F.valorMax != null && F.valorMax !== '' && valor > +F.valorMax) return false;
     if (F.origem && c.cliente.origem !== F.origem) return false;
-    if (F.semResposta && !(c.resposta && !c.resposta.respondido && !c.resposta.fechado)) return false;
+    if (F.semResposta && !aguarda1a(c)) return false;
     if (q && !(NX.norm(c.cliente.nome).indexOf(q) >= 0 || (dq.length >= 3 && NX.digitos(c.cliente.telefone).indexOf(dq) >= 0))) return false;
     return true;
   });
@@ -132,8 +142,11 @@ function quadro() {
   $('#crmSum').innerHTML = t('Clientes no funil', lista.length, F.ver ? VER[F.ver] : 'todos') +
     t('Em negociação', emNeg.length, brl(emNeg.reduce(function (s, c) { return s + ((c.orcamento && +c.orcamento.valorFinal) || (c.negocio.asana && +c.negocio.asana.orcamento) || 0); }, 0)) + ' orçado') +
     t('Atrasados', n(function (c) { return c.situacao && c.situacao.atrasado; }), 'próxima atividade vencida', 'atrasados', 'red') +
-    t('Parados', n(function (c) { return c.situacao && c.situacao.parado; }), 'sem agenda e sem contato há ' + (cfg.diasParado || 7) + '+ dias', 'parados', 'amber') +
+    t('Parados', n(function (c) { return c.situacao && c.situacao.parado; }), 'nada agendado e nós sem falar há ' + (cfg.diasParado || 7) + '+ dias', 'parados', 'amber') +
     t('Pouco personalizada', n(function (c) { return c.toques && c.toques.poucoPersonalizada; }), 'últimos 14 dias', 'alerta');
+  var L = cfg.cores || { verde: 7, amarelo: 10, vermelho: 15 }, nc = function (k) { return n(function (c) { return c.situacao && c.situacao.cor === k; }); };
+  var cb = function (k, txt) { return '<button type="button" class="crm-cor ' + k + (F.ver === k ? ' on' : '') + '" data-ver="' + k + '"><i></i><b>' + nc(k) + '</b> ' + txt + '</button>'; };
+  $('#crmCores').innerHTML = cb('vermelho', 'mais de ' + L.vermelho + ' dias sem contato nosso e nada agendado') + cb('amarelo', 'mais de ' + L.amarelo + ' dias sem retorno do cliente') + cb('verde', 'cliente falou nos últimos ' + L.verde + ' dias');
   $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
   if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
   var ba = $('#crmAsana'); if (ba) ba.onclick = importarAsana;
@@ -271,17 +284,19 @@ function funilHtml() {
 function cartao(c) {
   var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
   var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
-  return '<div role="button" tabindex="0" class="crm-card' + (s.atrasado ? ' atrasado' : s.parado ? ' parado' : '') + '" data-cli="' + esc(c.cliente.id) + '">' +
+  return '<div role="button" tabindex="0" class="crm-card' + (s.cor ? ' cor-' + s.cor : '') + '" data-cli="' + esc(c.cliente.id) + '">' +
     '<div class="crm-card-h"><b>' + esc(c.cliente.nome) + '</b>' + estrelas(n.prioridade, true) + '</div>' +
     (n.status ? '<span class="crm-st">' + esc(n.status) + '</span>' : '') +
     '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : (n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + (n.asana.area > 0 ? ' · ' + f2(n.asana.area) + ' m²' : '') + ' <span class="muted">· Asana</span>' : '<span class="muted">sem orçamento</span>')) + '</span>' +
-    '<span class="crm-ln muted">Último contato: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
+    '<span class="crm-ln muted" title="Última mensagem do cliente salva pela extensão">Cliente falou: ' + (s.ultimoCliente ? dataCurta(s.ultimoCliente) + ' (' + quando(s.ultimoCliente) + ')' : 'sem mensagem salva') + '</span>' +
+    '<span class="crm-ln muted" title="Última mensagem nossa, ligação ou touch do Asana">Nós falamos: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
     '<span class="crm-ln crm-touch" title="Touch = cada dia com conversa no WhatsApp + cada ligação">' + touchTxt(t) + '</span>' +
     '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox : '<span class="muted">Nada agendado</span>') + '</span>' +
-    (s.parado ? '<span class="tag crm-tag-parado">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : s.diasSemContato + ' dias') + '</span>' : '') +
+    (s.diasSemRetorno ? '<span class="tag crm-tag-ret ' + (s.cor || '') + '" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + diasTxt(s.diasSemRetorno) + '</span>' : '') +
+    (s.parado ? '<span class="tag crm-tag-parado" title="Dias desde a última vez que nós falamos com o cliente' + (s.semContatoRegistrado ? ' (nenhum contato registrado: conta desde a entrada do lead)' : '') + '">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : diasTxt(s.diasSemContato)) + '</span>' : '') +
     (t.poucoPersonalizada ? '<span class="tag alerta">Conversa pouco personalizada</span>' : '') +
     (c.mencionado ? '<span class="tag crm-tag-men">@ você foi marcado(a)</span>' : '') +
-    (c.resposta && !c.resposta.respondido && !c.resposta.fechado ? '<span class="tag crm-tag-atr" title="Desde o cadastro do lead">Sem resposta há ' + fmtMin(c.resposta.minutos) + ' (' + fmtMin(c.resposta.minutosUteis) + ' úteis)</span>' : '') +
+    (aguarda1a(c) ? '<span class="tag crm-tag-atr" title="Lead novo: tempo desde o cadastro até a nossa 1ª mensagem ou ligação">Aguardando 1ª resposta há ' + fmtMin(c.resposta.minutos) + ' (' + fmtMin(c.resposta.minutosUteis) + ' úteis)</span>' : '') +
     (s.atrasado ? '<button type="button" class="btn tiny ghost crm-hoje" data-acao="hoje" data-id="' + esc(c.cliente.id) + '">→ Jogar para hoje</button>' : '') +
     '<div class="crm-card-f"><span class="crm-card-q">' + avatar(n.responsavel) + (n.proximoPassoEm ? '<span class="crm-due' + (s.atrasado ? ' atr' : n.proximoPassoEm === hojeISO() ? ' hoje' : '') + '" title="Próxima atividade">' + (n.proximoPassoEm === hojeISO() ? 'Hoje' : dataCurta(n.proximoPassoEm)) + '</span>' : '') + '</span>' + (wa ? '<a class="crm-wa" href="' + wa + '" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp">' + WA + '</a>' : '') + '</div></div>';
 }
@@ -340,9 +355,10 @@ function ficha(clienteId, aba) {
         info('Responsável', dir ? '<select id="fResp" class="crm-inl">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === n.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' : esc(n.responsavel || c.vendedor || '—')) +
         info('Cliente', esc(c.nome) + (c.cidade ? ' · ' + esc(c.cidade) : '')) +
         info('1ª resposta', !r.resposta ? '—' : r.resposta.respondido ? (r.resposta.antesDoCadastro ? 'antes do cadastro' : fmtMin(r.resposta.minutos) + ' <span class="muted">(' + fmtMin(r.resposta.minutosUteis) + ' em horário comercial) · ' + (r.resposta.via === 'ligacao' ? 'ligação' : 'mensagem') + (r.resposta.por ? ' · ' + esc(r.resposta.por) : '') + '</span>') :
-          r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
+          r.resposta.importado ? '<span class="muted">não medida (lead veio do Asana)</span>' : r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
-        info('Último contato', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
+        info('Cliente falou', s.ultimoCliente ? NX.dataBR(s.ultimoCliente) + ' <span class="muted">(' + quando(s.ultimoCliente) + ')</span>' : '<span class="muted">sem mensagem dele salva</span>') +
+        info('Nós falamos', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
         info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
         info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + ' <span class="muted">· no Asana</span>' : '<span class="muted">nenhum</span>') +
       '</div>' +
@@ -482,7 +498,8 @@ function ficha(clienteId, aba) {
   function abaGestao(r) {
     var m = r.metricas || {}, s = r.situacao || {}, n = r.negocio || {}, pts = [];
     if (s.atrasado) pts.push(['red', 'A próxima atividade está atrasada.']);
-    if (s.parado) pts.push(['red', 'Cliente parado: nada agendado e sem contato há ' + (s.diasSemContato == null ? 'muito tempo' : s.diasSemContato + ' dias') + '.']);
+    if (s.parado) pts.push(['red', 'Cliente parado: nada agendado e nós sem falar com ele há ' + (s.diasSemContato == null ? 'muito tempo' : diasTxt(s.diasSemContato)) + '.']);
+    if (s.diasSemRetorno != null && s.diasSemRetorno > ((r.config && r.config.cores && r.config.cores.amarelo) || 10)) pts.push(['amber', 'O cliente não responde há ' + diasTxt(s.diasSemRetorno) + '.']);
     if (!n.proximoPassoEm && !s.parado) pts.push(['amber', 'Sem data para a próxima atividade.']);
     if (m.personalizacao != null && m.personalizacao < 60) pts.push(['amber', 'Só ' + m.personalizacao + '% das mensagens foram escritas para o cliente. Personalize mais.']);
     if (m.tempoMedioDias != null && m.tempoMedioDias > 5) pts.push(['amber', 'Em média ' + String(m.tempoMedioDias).replace('.', ',') + ' dias entre atividades.']);

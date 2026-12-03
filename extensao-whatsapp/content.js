@@ -97,7 +97,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.err{color:#b3261e;font-size:12px}.ok{color:#1b7438;font-size:12px}' +
   '.ev{border-left:3px solid #dfe8eb;padding-left:8px;margin-bottom:6px;font-size:12px}' +
   '.orc{border-top:1px solid #eef3f5;padding:6px 0;display:flex;justify-content:space-between;gap:6px;align-items:center}' +
-  '.card.atr{border-color:#e57373;border-left:4px solid #d32f2f}.red{color:#c62828}.tag.red{background:#fde3e3;color:#b3261e}' +
+  '.card.atr{border-color:#e57373;border-left:4px solid #d32f2f}.card.cor-verde{border-left:4px solid #3fa34d}.card.cor-amarelo{border-left:4px solid #e3a500}.card.cor-vermelho{border-color:#e57373;border-left:4px solid #d32f2f}.tag.ok{background:#e2f4df;color:#25692f}.red{color:#c62828}.tag.red{background:#fde3e3;color:#b3261e}' +
   '.estr{display:flex;flex:none}.st{all:unset;cursor:pointer;font-size:18px;color:#cfd8dc;padding:0 1px}.st.on{color:#f5a623}' +
   '.funil{display:flex;gap:3px;margin:2px 0 8px}.funil i{flex:1;height:6px;border-radius:3px;background:#e3eaed}.funil i.f{background:#9fd7e3}.funil i.a{background:linear-gradient(90deg,#14a8c2,#60c24b)}' +
   '.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #cfdbe0;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:#fff}.chip.on{background:#e6f6fa;border-color:#079dbb;color:#05728c}' +
@@ -268,16 +268,20 @@ function telaCliente(d) {
   var fech = cfg.fasesFechadas || [], escada = fases.filter(function (f) { return fech.indexOf(f) < 0 || f === 'Fechado com sucesso'; }), pos = escada.indexOf(n.fase);
   var estr = ''; for (var i = 1; i <= 5; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5">★</button>';
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
-  var html = '<div class="card' + (si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
+  var dd = function (x) { return x === 0 ? 'hoje' : x === 1 ? '1 dia' : x + ' dias'; }, dt = function (x) { return esc(x.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(x)) + ')</span>'; };
+  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
     '<p class="mut" style="margin:2px 0 6px">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p>' +
-    '<span class="tch" title="Touch = cada dia com conversa + cada ligação registrada"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
-    (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : si.parado ? '<p class="tag al" style="margin:0 4px 6px 0">Parado</p>' : '') +
+    '<span class="tch" title="Touch = cada dia diferente em que falamos com o cliente + cada ligação registrada como feita"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesBase ? t.touchesBase + ' do Asana + ' : '') + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
+    (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : '') +
+    (si.diasSemRetorno ? '<p class="tag ' + (si.cor === 'vermelho' ? 'red' : si.cor === 'amarelo' ? 'al' : si.cor === 'verde' ? 'ok' : '') + '" style="margin:0 4px 6px 0" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + dd(si.diasSemRetorno) + '</p>' : '') +
+    (si.parado ? '<p class="tag al" style="margin:0 4px 6px 0" title="Dias desde a última vez que nós falamos com o cliente">Parado há ' + (si.diasSemContato == null ? 'muito tempo' : dd(si.diasSemContato)) + '</p>' : '') +
     (t.poucoPersonalizada ? '<p class="tag al" style="margin:0 0 6px">Conversa pouco personalizada</p>' : '') +
     '<div class="funil" title="' + esc(n.fase || 'sem fase') + '">' + escada.map(function (f, k) { return '<i class="' + (k < pos ? 'f' : k === pos ? 'a' : '') + '" data-funil="' + esc(f) + '" title="' + esc(f) + ' (clique para mudar)"></i>'; }).join('') + '</div>' +
     '<div class="kv"><span>Fase</span><b>' + esc(n.fase || 'sem fase') + '</b>' + (n.status ? '<span>Status</span><b>' + esc(n.status) + '</b>' : '') +
     '<span>Responsável</span><b>' + esc(n.responsavel || '—') + '</b>' +
     '<span>Touches no mês</span><b>' + (t.touchesMes || 0) + '</b>' +
-    '<span>Último contato</span><b>' + (si.ultimoContato ? esc(si.ultimoContato.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(si.ultimoContato)) + ')</span>' : 'nunca') + '</b>' +
+    '<span>Cliente falou</span><b>' + (si.ultimoCliente ? dt(si.ultimoCliente) : '<span class="mut">sem mensagem salva</span>') + '</b>' +
+    '<span>Nós falamos</span><b>' + (si.ultimoContato ? dt(si.ultimoContato) : 'nunca') + '</b>' +
     '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : 'nada agendado') + '</b>' +
     (v ? '<span>Orçamento</span><b>' + brl(v.valorFinal) + (v.area > 0 ? ' · ' + m2(v.area) : '') + (v.status === 'faturado' ? ' <span class="tag fat">faturado</span>' : '') + '</b>' +
       '<span>Cômodos</span><b>' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ') || '—') + '</b>' : '<span>Orçamento</span><b class="mut">nenhum ainda</b>') +

@@ -101,6 +101,18 @@
 .crm-red{color:#c62828;font-weight:700;font-style:normal}
 .crm-card.atrasado{border-color:#e57373;border-left:4px solid #d32f2f;background:#fff6f6}
 .crm-card.parado{border-left:4px solid #f0a030}
+.crm-card.cor-verde{border-left:4px solid #3fa34d;background:#f3fbf1}
+.crm-card.cor-amarelo{border-left:4px solid #e3a500;background:#fffaea}
+.crm-card.cor-vermelho{border-left:4px solid #d32f2f;background:#fff4f4}
+.tag.crm-tag-ret{background:#eef2f4;color:#3c5560}
+.tag.crm-tag-ret.verde{background:#e2f4df;color:#25692f}
+.tag.crm-tag-ret.amarelo{background:#fff1c7;color:#7a5600}
+.tag.crm-tag-ret.vermelho{background:#fde3e3;color:#b3261e}
+.crm-cores{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
+.crm-cor{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;color:#3c5560;cursor:pointer}
+.crm-cor i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.crm-cor.verde i{background:#3fa34d}.crm-cor.amarelo i{background:#e3a500}.crm-cor.vermelho i{background:#d32f2f}
+.crm-cor.on{border-color:#079dbb;box-shadow:0 0 0 2px rgba(7,157,187,.18)}
 .crm-card-h{display:flex;justify-content:space-between;gap:6px;align-items:flex-start}
 .crm-card-f{display:flex;justify-content:space-between;align-items:center;margin-top:2px;font-size:11.5px}
 .crm-stars{display:inline-flex;gap:1px;flex:none}
@@ -258,6 +270,10 @@
 .crm-glass .crm-card:hover,.crm-glass .crm-card:focus-visible{transform:translateY(-1px);box-shadow:0 2px 4px rgba(5,60,80,.08),0 14px 26px -16px rgba(5,60,80,.45);border-color:rgba(7,157,187,.45)}
 .crm-glass .crm-card.atrasado{background:rgba(255,246,246,.9);border-color:rgba(229,115,115,.5);border-left:4px solid #d32f2f}
 .crm-glass .crm-card.parado{border-left:4px solid #f0a030}
+.crm-glass .crm-card.cor-verde{background:rgba(240,251,238,.92);border-left:4px solid #3fa34d}
+.crm-glass .crm-card.cor-amarelo{background:rgba(255,250,232,.92);border-left:4px solid #e3a500}
+.crm-glass .crm-card.cor-vermelho{background:rgba(255,244,244,.92);border-color:rgba(229,115,115,.5);border-left:4px solid #d32f2f}
+.crm-glass .crm-cor{background:var(--vidro-forte,rgba(255,255,255,.8));border-color:rgba(255,255,255,.9)}
 .crm-card-q{display:inline-flex;align-items:center;gap:6px}
 .crm-av{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em;flex:none}
 .crm-due{font-size:11.5px;color:var(--muted);font-weight:600}
