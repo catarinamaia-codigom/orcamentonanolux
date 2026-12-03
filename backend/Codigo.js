@@ -2289,6 +2289,8 @@ function nxAsanaNomeCliente(nome) {
 function nxAsanaOrigem(cfg, o) {
   var n = nxNormNome(o); if (!n) return '';
   var exato = cfg.origens.filter(function (x) { return nxNormNome(x) === n; })[0]; if (exato) return exato;
+  /* "Indicado ao Representante | Campanha indicação": fica a primeira opção do CRM que aparece no texto */
+  var dentro = cfg.origens.filter(function (x) { return n.indexOf(nxNormNome(x)) >= 0; })[0]; if (dentro) return dentro;
   if (/meta|facebook|instagram/.test(n)) return 'Formulário Meta';
   if (/site/.test(n)) return 'Formulário Site';
   if (/indica/.test(n)) return 'Indicação direta SOMMAR';
