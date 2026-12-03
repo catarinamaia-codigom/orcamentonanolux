@@ -127,7 +127,7 @@ function importarAsana() {
   NX.modal('<div class="modal-h"><div><h2>Importar do Asana</h2><p>Uma fase por vez. A prévia não grava nada. Clientes com o mesmo telefone são juntados, e o histórico entra com as datas e autores do Asana.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
     '<div class="modal-b"><div class="grid"><label class="f">Responsável no Asana<input type="text" id="aResp" value="Nathalie"></label>' +
     '<label class="f">Fase<select id="aFase">' + ASANA_ORDEM.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
-    '<label class="f full">Planilha do painel (só se o servidor não tiver o token do Asana)<input type="url" id="aPlan" placeholder="https://docs.google.com/spreadsheets/d/…"></label></div>' +
+    '<label class="f full">Planilha do painel (opcional: se preencher, usa a planilha em vez da API do Asana)<input type="url" id="aPlan" placeholder="https://docs.google.com/spreadsheets/d/…"></label></div>' +
     '<div class="inline" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn small" id="aPrev" type="button">Ver prévia</button><button class="btn small primary" id="aGo" type="button" disabled>Importar esta fase</button></div>' +
     '<div id="aOut" style="margin-top:12px"></div><div class="err" id="aErr"></div></div>', function (m) {
     var prevOk = '';
