@@ -521,7 +521,8 @@ var NX_ABAS = {
   CrmEventos: ['id', 'em', 'tipo', 'clienteId', 'negocioId', 'por', 'texto', 'json'],
   Toques: ['id', 'dia', 'clienteId', 'telefone', 'usuario', 'mensagens', 'atualizacoes', 'atualizadoEm', 'json'],
   Mensagens: ['id', 'clienteId', 'telefone', 'em', 'de', 'texto', 'json'],
-  Midias: ['id', 'escopo', 'donoId', 'tipo', 'titulo', 'atualizadoEm', 'json']
+  Midias: ['id', 'escopo', 'donoId', 'tipo', 'titulo', 'atualizadoEm', 'json'],
+  Sugestoes: ['id', 'em', 'por', 'status', 'texto', 'json']
 };
 
 function doGet() {
@@ -587,6 +588,10 @@ function nxRotear(req) {
   if (a === 'crmParaBsc') return nxComTrava(function () { return nxCrmParaBsc(u, req); });
   if (a === 'crmMencaoVista') return nxComTrava(function () { return nxCrmMencaoVista(u, req); });
   if (a === 'crmMeuDia') return nxCrmMeuDia(u, req);
+  if (a === 'crmProcurar') return nxCrmProcurar(u, req);
+  if (a === 'crmSugestao') return nxComTrava(function () { return nxCrmSugestao(u, req); });
+  if (a === 'crmSugestoes') return nxCrmSugestoes(u, req);
+  if (a === 'crmExcluirEvento') return nxComTrava(function () { return nxCrmExcluirEvento(u, req); });
   if (a === 'crmMensagens') return nxComTrava(function () { return nxCrmMensagens(u, req); });
   if (a === 'crmConversa') return nxCrmConversa(u, req);
   if (a === 'crmMidias') return nxCrmMidias(u);
@@ -1205,7 +1210,7 @@ function nxAcaoAtividade(u, req) {
   else if (acao === 'devolver') { if (!(resp || dir)) throw new Error('Só o responsável devolve a atividade.'); a.status = 'devolvida'; a.devolvidaEm = new Date().toISOString(); }
   else if (acao === 'concluir') { if (!(resp || dir || (sol && a.status === 'devolvida'))) throw new Error('Você não pode concluir esta atividade.'); a.status = 'concluida'; a.concluidaEm = new Date().toISOString(); a.concluidaPor = u.nome; }
   else if (acao === 'reabrir') { if (!(sol || resp || dir)) throw new Error('Você não pode reabrir esta atividade.'); a.status = 'andamento'; a.concluidaEm = ''; }
-  else if (acao === 'excluir') { if (!(dir || (sol && a.status === 'aberta'))) throw new Error('Só a Diretoria (ou quem pediu, antes de começar) exclui a atividade.'); a.excluida = true; }
+  else if (acao === 'excluir') { if (!dir) throw new Error('Só os gestores (Diretoria) excluem atividades.'); a.excluida = true; }
   else throw new Error('Ação desconhecida.');
   if (texto) a.comentarios = (a.comentarios || []).concat([{ id: Utilities.getUuid(), em: new Date().toISOString(), por: u.nome, porId: u.id, texto: texto, acao: acao, mencoes: [] }]);
   nxMexeu(a, u, acao, texto);
@@ -1492,7 +1497,16 @@ function nxCrmOrcResumo(o) {
   var d = o.dados || {};
   return { id: o.id, numero: o.numero || d.numero || '', versao: d.versao || ('V' + ('0' + (o.versao || 1)).slice(-2)), status: o.status, valorFinal: o.valorFinal, area: o.area, m2Efetivo: o.m2Efetivo,
            atualizadoEm: o.atualizadoEm, validade: o.validade, vendedor: o.vendedor,
-           comodos: (d.itens || []).filter(function (it) { return String(it.area || '').trim(); }).map(function (it) { return { nome: String(it.area).trim(), qtd: NX_CALC.num(it.qtd), unidade: it.unidade || '' }; }) };
+           comodos: (d.itens || []).filter(function (it) { return String(it.area || '').trim(); }).map(function (it) { return { nome: String(it.area).trim(), qtd: NX_CALC.num(it.qtd), unidade: it.unidade || '' }; }),
+           itens: (d.itens || []).slice(0, 40).map(function (it) { return { nome: it.nome || '', area: it.area || '', qtd: NX_CALC.num(it.qtd), unidade: it.unidade || '', valor: NX_CALC.num(it.valor), contaArea: !!it.contaArea }; }),
+           calc: nxCrmCalcDoOrc(d) };
+}
+/* o orçamento no formato da calculadora da extensão (para mexer rápido e salvar nova versão) */
+function nxCrmCalcDoOrc(d) {
+  var area = (d.itens || []).filter(function (it) { return it.contaArea; });
+  if (!area.length) return null;
+  return { produto: area[0].preset || 'nanolux', valorM2: NX_CALC.num(area[0].valor), desconto: NX_CALC.num(d.descValor), descTipo: d.descTipo === 'pct' ? 'pct' : 'valor', forma: ((d.simulacao || [])[0] || {}).forma || 'PIX',
+           comodos: area.map(function (it) { return { nome: String(it.area || it.nome || '').trim(), m2: NX_CALC.num(it.qtd) }; }) };
 }
 /* toques e alerta de conversa pouco personalizada de um cliente */
 function nxCrmToquesResumo(cfg, clienteId, telefone, toques) {
@@ -1591,6 +1605,11 @@ function nxCrmBuscar(u, req) {
   var cfg = nxCrmCfg(), clientes = nxLer('Clientes').filter(function (c) { return !c.excluido; }), negs = nxLer('Negocios'), orcsTodos = nxLer('Orcamentos');
   var c = null;
   if (req.clienteId) c = clientes.filter(function (x) { return x.id === req.clienteId; })[0] || null;
+  else if (nxDig(req.telefone).length < 8 && req.nome && req.porNome) {
+    /* conversa sem número visível: acha pelo nome salvo no WhatsApp (só se houver um único cliente meu com esse nome) */
+    var nn = nxNormNome(req.nome), mesmos = clientes.filter(function (x) { return nn && nxNormNome(x.nome) === nn && nxCrmVe(u, x, negs, orcsTodos); });
+    if (mesmos.length === 1) c = mesmos[0];
+  }
   else if (nxDig(req.telefone).length >= 8) {
     var achados = clientes.filter(function (x) { return nxMesmoTelefone(x.telefone, req.telefone) || (x.telefones || []).some(function (t) { return nxMesmoTelefone(t, req.telefone); }); });
     c = achados.filter(function (x) { return nxCrmVe(u, x, negs, orcsTodos); })[0] || achados[0] || null;
@@ -1606,7 +1625,7 @@ function nxCrmBuscar(u, req) {
   var neg = nxCrmNegocioDe(c.id, negs);
   var orcs = orcsTodos.filter(function (o) { return !o.excluido && o.dados && (o.dados.clienteId === c.id || (!o.dados.clienteId && nxMesmoTelefone(o.telefone || o.dados.telefone, c.telefone) && nxNormNome(o.cliente || o.dados.cliente) === nxNormNome(c.nome))); })
     .sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); }).map(nxCrmOrcResumo);
-  var todosEvs = nxLer('CrmEventos').filter(function (e) { return e.clienteId === c.id; }).sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
+  var todosEvs = nxLer('CrmEventos').filter(function (e) { return e.clienteId === c.id && !e.excluido; }).sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
   var evs = todosEvs.slice(0, req.eventos || 30), toques = nxLer('Toques');
   base.cliente = c; base.negocio = neg; base.orcamentos = orcs; base.eventos = evs; base.toques = nxCrmToquesResumo(cfg, c.id, c.telefone, toques);
   base.situacao = nxCrmSituacao(cfg, neg, base.toques);
@@ -2058,4 +2077,44 @@ function nxCrmCalcular(u, req) {
   var orc = { tipo: 'final', categoria: d.categoria || '', itens: itens, descValor: String(NX_CALC.num(d.desconto)), descTipo: d.descTipo === 'pct' ? 'pct' : 'valor', emissao: nxCrmDia(), simulacao: [{ forma: d.forma || 'PIX', pct: 100 }] };
   var a = NX_CALC.analise(orc, cfg, null, u);
   return { ok: true, itens: itens, area: a.area, total: a.total, desconto: a.desc, valorFinal: a.final, m2Efetivo: a.m2ef, refM2: a.ref, taxas: a.taxas, precisaAutorizacao: a.precisaAutorizacao, faixa: a.faixa || null };
+}
+
+/* ---------- procurar cliente pelo nome ou telefone (para ligar a conversa a um cliente) ---------- */
+function nxCrmProcurar(u, req) {
+  var q = nxNormNome(req.q || ''), d = nxDig(req.q); if (q.length < 2 && d.length < 4) return { ok: true, clientes: [] };
+  var negs = nxLer('Negocios'), orcs = nxLer('Orcamentos');
+  var l = nxLer('Clientes').filter(function (c) {
+    if (c.excluido) return false;
+    var ok = (q.length >= 2 && nxNormNome(c.nome).indexOf(q) >= 0) || (d.length >= 4 && nxDig(c.telefone).indexOf(d) >= 0);
+    return ok && nxCrmVe(u, c, negs, orcs);
+  }).slice(0, 10);
+  return { ok: true, clientes: l.map(function (c) { var n = nxCrmNegocioDe(c.id, negs); return { id: c.id, nome: c.nome, telefone: c.telefone, fase: n ? n.fase : '' }; }) };
+}
+
+/* ---------- sugestões de melhoria (botão 💡 da extensão) ---------- */
+function nxCrmSugestao(u, req) {
+  var txt = nxTexto(req.texto, 3000); if (!txt) throw new Error('Escreva a sugestão.');
+  var s = { id: Utilities.getUuid(), em: new Date().toISOString(), porId: u.id, por: u.nome, status: 'nova', texto: txt, onde: nxTexto(req.onde, 60) || 'extensao', versao: nxTexto(req.versao, 20) };
+  nxGravar('Sugestoes', s);
+  return { ok: true, sugestao: s };
+}
+function nxCrmSugestoes(u, req) {
+  var l = nxLer('Sugestoes');
+  if (u.papel === 'diretor' && req.id && req.status) {
+    var s = l.filter(function (x) { return x.id === req.id; })[0];
+    if (s) { s.status = req.status === 'feita' ? 'feita' : req.status === 'nova' ? 'nova' : 'vista'; nxGravar('Sugestoes', s); }
+  }
+  if (u.papel !== 'diretor') l = l.filter(function (x) { return x.porId === u.id; });
+  l.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); });
+  return { ok: true, sugestoes: l.slice(0, 100), podeMarcar: u.papel === 'diretor' };
+}
+
+/* ---------- só a Diretoria exclui um registro da linha do tempo do CRM ---------- */
+function nxCrmExcluirEvento(u, req) {
+  if (u.papel !== 'diretor') throw new Error('Só os gestores (Diretoria) excluem atividades.');
+  var e = nxLer('CrmEventos').filter(function (x) { return x.id === req.eventoId; })[0];
+  if (!e) throw new Error('Registro não encontrado.');
+  e.excluido = true; e.excluidoPor = u.nome; e.excluidoEm = new Date().toISOString();
+  nxGravar('CrmEventos', e);
+  return nxCrmBuscar(u, { clienteId: e.clienteId, eventos: req.eventos });
 }

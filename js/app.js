@@ -352,9 +352,14 @@ function navegar() {
     var temOrc = function () { return (S.orcs || []).some(function (o) { return o.id === orcId; }); };
     var temCli = function () { return (S.clientes || []).some(function (c) { return c.id === cid; }); };
     if (orcId) {
-      if (temOrc()) return NX.proposta.abrir(orcId);
+      /* ?orc=ID abre; &versao=1&calc=… cria nova versão com a calculadora da extensão; &pdf=1 baixa o PDF */
+      var abrirOrc = function () {
+        if (q.get('versao') && calc) NX.proposta.novaVersaoComCalc(orcId, calc); else NX.proposta.abrir(orcId);
+        if (q.get('pdf')) setTimeout(function () { NX.proposta.baixarPdf(); }, 1200);
+      };
+      if (temOrc()) { abrirOrc(); return; }
       /* orçamento feito depois que o site abriu: recarrega e abre */
-      NX.recarregar().then(function () { if (temOrc()) NX.proposta.abrir(orcId); else { NX.toast('Orçamento não encontrado', true); NX.ir('proposta'); } }).catch(function (e) { NX.toast(e.message, true); });
+      NX.recarregar().then(function () { if (temOrc()) abrirOrc(); else { NX.toast('Orçamento não encontrado', true); NX.ir('proposta'); } }).catch(function (e) { NX.toast(e.message, true); });
       return;
     }
     if (temCli()) return NX.proposta.novoParaCliente(cid, calc);

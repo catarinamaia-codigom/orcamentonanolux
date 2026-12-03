@@ -46,8 +46,10 @@ var E = {
   lado: 'direita', meuDia: null, agendaAberta: false, aviso: '', notas: {}, perfilTentado: {},
   historico: false, tela: '', midias: null, midiaFiltro: 'todos', midiaQ: '', midiaNova: false, conv: null, convQ: '',
   msgVistas: {}, filaMsg: [], convDesde: 0, rapidaAte: 0,
-  calc: null, calcCfg: null, calcRes: null, confirmarParecido: false
+  calc: null, calcCfg: null, calcRes: null, confirmarParecido: false,
+  calcOrc: null, selMsg: null, procura: null, sugestoes: null, enviandoAnexo: false
 };
+function versaoExt() { try { return chrome.runtime.getManifest().version; } catch (e) { return ''; } }
 var HIST = 340;
 function novoCalc() { return { comodos: [{ nome: '', largura: '', altura: '', pecas: '1', m2: '' }], produto: '', valorM2: '', desconto: '', descTipo: 'valor', forma: 'PIX' }; }
 var LARG = { compacta: 300, media: 380, larga: 520 };
@@ -114,6 +116,12 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.cm{display:grid;grid-template-columns:1fr 52px 52px 40px 54px 18px;gap:4px;align-items:center;margin-bottom:4px}.cm input{padding:5px 5px;font-size:12px}.cm .a{font-size:11.5px;text-align:right;color:#26343b;font-weight:700}.cmh{font-size:10.5px;color:#64757d;font-weight:700}' +
   '.res{background:#f6fbf4;border:1px solid #cfe9c6;border-radius:10px;padding:9px 10px;margin-top:8px}.res .kv b{text-align:right}.res.au{background:#fff4f4;border-color:#f2b8b5}' +
   '.tch{display:inline-flex;align-items:baseline;gap:3px;background:#0f1a1e;color:#fff;border-radius:8px;padding:2px 8px;font-size:11.5px;font-weight:700;margin:0 0 6px}.tch b{font-size:14px;color:#8fe07a}' +
+  '.funil i{cursor:pointer}.funil i:hover{outline:2px solid #079dbb;outline-offset:1px}' +
+  '.hh .row .btn{padding:3px 8px;font-size:11.5px}.bo.sel{outline:2px solid #079dbb}.bo input{width:auto;align-self:flex-start;margin:0 0 2px}' +
+  '.ax{display:flex;justify-content:space-between;gap:6px;align-items:center;border-top:1px solid #eef3f5;padding:5px 0;font-size:12.5px}.ax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+  '.orc .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.orc .bt .btn{padding:4px 8px;font-size:11.5px}' +
+  '.pr{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border-top:1px solid #eef3f5;padding:6px 2px;font-size:12.5px}.pr:hover{background:#f1fafc}' +
+  '.sg{border-top:1px solid #eef3f5;padding:6px 0;font-size:12.5px;white-space:pre-wrap}.diag{font:11px ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;background:#f6f8f9;border-radius:8px;padding:8px;max-height:220px;overflow:auto}' +
   '.aba{position:fixed;top:45%;right:0;writing-mode:vertical-rl;background:#0f1a1e;color:#fff;padding:10px 6px;border-radius:8px 0 0 8px;cursor:pointer;font-weight:800;font-size:12px;letter-spacing:.08em}';
 
 function render() {
@@ -123,8 +131,8 @@ function render() {
     (E.usuario ? '<button class="ib' + (E.historico ? ' on' : '') + '" id="hist" title="Histórico da conversa salvo no CRM">💬</button>' : '') +
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
-    '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
-  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : telaConversa();
+    (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
+  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa();
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
   raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraDia() : '') +
@@ -140,10 +148,13 @@ function render() {
   var bh = raiz.getElementById('hist'); if (bh) bh.onclick = function () { E.historico = !E.historico; gravar({ historico: E.historico }); render(); if (E.historico) { colherMensagens(); subirMensagens(true); } };
   var bm = raiz.getElementById('midias'); if (bm) bm.onclick = function () { E.tela = E.tela === 'midias' ? '' : 'midias'; E.ajustes = false; render(); if (E.tela === 'midias' && !E.midias) carregarMidias(); };
   var ba = raiz.getElementById('atualizar'); if (ba) ba.onclick = function () { atualizarTudo(); };
+  var bs = raiz.getElementById('sugB'); if (bs) bs.onclick = function () { E.tela = E.tela === 'sug' ? '' : 'sug'; E.ajustes = false; render(); if (E.tela === 'sug') carregarSug(); };
   ligar();
   if (E.historico) ligarHist();
   if (E.tela === 'midias') ligarMidias();
   if (E.tela === 'calc') ligarCalc();
+  if (E.tela === 'sug') ligarSug();
+  if (E.ajustes) ligarDiag();
 }
 
 /* ---------- barra de cima: meu dia, metas e agendados de hoje ---------- */
@@ -196,7 +207,8 @@ function telaAjustes() {
   return '<div class="card"><h3>Posição do painel</h3><div class="chips">' + Object.keys(LADOS).map(function (k) { return '<button class="chip' + (E.lado === k ? ' on' : '') + '" data-lado="' + k + '">' + LADOS[k] + ' ' + (k === 'cima' ? 'Em cima' : k === 'baixo' ? 'Embaixo' : k === 'esquerda' ? 'À esquerda' : 'À direita') + '</button>'; }).join('') + '</div></div>' +
     '<div class="card"><h3>Ajustes</h3><label>Servidor (URL do App da Web, termina em /exec)<input id="ajApi" value="' + esc(E.apiUrl) + '"></label>' +
     '<label>Site do HUB SOMMAR<input id="ajSite" value="' + esc(E.siteUrl) + '"></label><div class="row"><button class="btn pri" id="ajOk">Salvar</button>' +
-    (E.usuario ? '<button class="btn" id="ajSair">Sair (' + esc(E.usuario.nome) + ')</button>' : '') + '</div></div>';
+    (E.usuario ? '<button class="btn" id="ajSair">Sair (' + esc(E.usuario.nome) + ')</button>' : '') + '</div></div>' +
+    '<div class="card"><h3>Diagnóstico</h3><p class="mut" style="margin-top:0">Se o painel não achar o cliente sozinho, abra a conversa, clique em Copiar e mande para o suporte.</p><div class="diag" id="diagT"></div><div class="row" style="margin-top:6px"><button class="btn" id="diagR">Ler de novo</button><button class="btn" id="diagC">Copiar</button><span class="mut">Extensão ' + esc(versaoExt()) + '</span></div></div>';
 }
 function telaLogin() {
   return '<div class="card"><h3>Entrar</h3><p class="mut" style="margin-top:0">Use o mesmo login e senha do HUB SOMMAR.</p>' +
@@ -215,11 +227,11 @@ function telaConversa0() {
   if (c.grupo) return '<div class="card"><p class="nome">' + esc(c.nome) + '</p><p class="mut">Conversa em grupo: o CRM acompanha só conversas individuais.</p></div>' + cardAssinatura();
   var tel = c.telefone || E.telManual[c.nome] || '';
   if (!tel) return '<div class="card"><p class="nome">' + esc(c.nome) + '</p>' + '<p class="mut">' + (E.perfilTentado[c.chave] === 'lendo' ? 'Lendo o telefone no perfil do contato…' : 'O WhatsApp não mostra o número nesta conversa. Leio no perfil do contato ou você digita uma vez; eu guardo.') + '</p>' +
-    '<button class="btn" id="tmPerfil" style="width:100%;margin-bottom:8px">Ler o telefone no perfil do contato</button><label>Ou digite o telefone com DDD<input id="tmT" placeholder="81 99999-9999"></label><button class="btn pri" id="tmOk">Usar este telefone</button></div>' + cardAssinatura();
+    '<button class="btn" id="tmPerfil" style="width:100%;margin-bottom:8px">Ler o telefone no perfil do contato</button><label>Ou digite o telefone com DDD<input id="tmT" placeholder="81 99999-9999"></label><button class="btn pri" id="tmOk">Usar este telefone</button></div>' + cardProcurar() + cardAssinatura();
   if (E.carregando && !E.dados) return '<div class="card"><p class="mut" style="margin:0">Procurando ' + esc(c.nome) + '…</p></div>';
   if (E.erro && !E.dados) return '<div class="card"><p class="err">' + esc(E.erro) + '</p><button class="btn" id="tentar">Tentar de novo</button></div>';
   var d = E.dados || {};
-  if (!d.cliente) return telaCadastro(c, tel) + cardAssinatura();
+  if (!d.cliente) return telaCadastro(c, tel) + cardProcurar() + cardAssinatura();
   if (d.restrito) return '<div class="dup forte"><b>⚠ Já é cliente de ' + esc(d.cliente.outroResponsavel) + '</b>' + esc(d.cliente.nome) + ' já está no CRM com outra pessoa. Não atenda nem faça orçamento sem combinar com ' + esc(d.cliente.outroResponsavel) + ' ou com a Diretoria.</div>' + cardAssinatura();
   return telaCliente(d) + cardAssinatura();
 }
@@ -246,7 +258,7 @@ function telaCliente(d) {
     '<span class="tch" title="Touch = cada dia com conversa + cada ligação registrada"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">&nbsp;· ' + (t.touchesDias || 0) + ' dia(s) de conversa + ' + (t.touchesLigacoes || 0) + ' lig.</span></span>' +
     (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : si.parado ? '<p class="tag al" style="margin:0 4px 6px 0">Parado</p>' : '') +
     (t.poucoPersonalizada ? '<p class="tag al" style="margin:0 0 6px">Conversa pouco personalizada</p>' : '') +
-    '<div class="funil" title="' + esc(n.fase || 'sem fase') + '">' + escada.map(function (f, k) { return '<i class="' + (k < pos ? 'f' : k === pos ? 'a' : '') + '" title="' + esc(f) + '"></i>'; }).join('') + '</div>' +
+    '<div class="funil" title="' + esc(n.fase || 'sem fase') + '">' + escada.map(function (f, k) { return '<i class="' + (k < pos ? 'f' : k === pos ? 'a' : '') + '" data-funil="' + esc(f) + '" title="' + esc(f) + ' (clique para mudar)"></i>'; }).join('') + '</div>' +
     '<div class="kv"><span>Fase</span><b>' + esc(n.fase || 'sem fase') + '</b>' + (n.status ? '<span>Status</span><b>' + esc(n.status) + '</b>' : '') +
     '<span>Responsável</span><b>' + esc(n.responsavel || '—') + '</b>' +
     '<span>Touches no mês</span><b>' + (t.touchesMes || 0) + '</b>' +
@@ -265,16 +277,19 @@ function telaCliente(d) {
   html += '<div class="card"><h3>Funil</h3><label>Fase<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
     '<label>Status do lead<select id="fSt">' + sts.map(function (s) { return '<option' + (s === n.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
     '<label id="fMotW" hidden><span id="fMotL">Motivo</span><select id="fMot"></select></label>' +
-    '<button class="btn pri" id="fOk" style="width:100%">Salvar no CRM</button><div class="err" id="fE"></div></div>';
+    '<p class="mut" id="fAuto" style="margin:0">Cada mudança é salva na hora e entra no histórico do CRM.</p><div class="err" id="fE"></div></div>';
   html += '<div class="card"><h3>Ligação</h3><div class="row"><select id="liR" style="flex:1;width:auto"><option>Atendeu</option><option>Não atendeu</option><option>Caixa postal</option><option>Pediu para ligar depois</option></select><button class="btn" id="liOk">Registrar</button></div><div class="err" id="liE"></div></div>';
   html += '<div class="card"><h3>Comentário para o CRM</h3><textarea id="cmT" rows="3" placeholder="O que foi conversado, combinado… Use @Nome para marcar alguém."></textarea>' +
     ((d.equipe || []).length ? '<div class="mut" style="margin-top:4px">Marcar: ' + d.equipe.filter(function (u) { return !E.usuario || u.id !== E.usuario.id; }).map(function (u) { return '<button class="lnk" data-men="' + esc(u.nome) + '">@' + esc(u.nome.split(' ')[0]) + '</button>'; }).join(' ') + '</div>' : '') +
     '<div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn" id="cmOk">Comentar</button></div><div class="err" id="cmE"></div></div>';
   html += '<div class="card"><h3>Orçamentos</h3>' + ((d.orcamentos || []).slice(0, 6).map(function (o) {
-    return '<div class="orc"><div><b>' + esc(o.numero) + ' ' + esc(o.versao) + '</b><div class="mut">' + brl(o.valorFinal) + (o.area > 0 ? ' · ' + m2(o.area) : '') + '</div></div><button class="btn" data-orc="' + esc(o.id) + '">Abrir</button></div>';
+    return '<div class="orc"><div><b>' + esc(o.numero) + ' ' + esc(o.versao) + '</b>' + (o.status === 'faturado' ? ' <span class="tag fat">faturado</span>' : '') + '<div class="mut">' + brl(o.valorFinal) + (o.area > 0 ? ' · ' + m2(o.area) : '') + '</div>' +
+      (o.comodos && o.comodos.length ? '<div class="mut">' + esc(o.comodos.map(function (x) { return x.nome + ' ' + String(x.qtd).replace('.', ',') + (x.unidade === 'm²' ? ' m²' : ''); }).join(' · ')) + '</div>' : '') + '</div>' +
+      '<div class="bt">' + (o.calc && o.status !== 'faturado' ? '<button class="btn pri" data-orced="' + esc(o.id) + '" title="Mexer nos cômodos e valores e salvar uma nova versão">Editar</button>' : '') +
+      '<button class="btn" data-orc="' + esc(o.id) + '" title="Abrir no sistema">Abrir</button><button class="btn" data-orcpdf="' + esc(o.id) + '" title="Abre no sistema e baixa o PDF">PDF</button></div></div>';
   }).join('') || '<p class="mut" style="margin:0 0 6px">Nenhum orçamento ainda.</p>') +
     '<div class="row" style="margin-top:8px"><button class="btn pri" id="abrirCalc">🧮 Calcular orçamento</button><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verHist">💬 Conversa salva</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
-    ((d.anexos || []).length ? '<p class="mut" style="margin:8px 0 0">' + d.anexos.length + ' anexo(s) na ficha do CRM</p>' : '') + '</div>';
+    '</div>' + cardAnexos(d);
   html += '<div class="card"><h3>Linha do tempo</h3>' + ((d.eventos || []).slice(0, 8).map(function (e) {
     return '<div class="ev"><div class="mut">' + esc(quando(e.em)) + ' · ' + esc(e.por || '') + '</div>' + esc(e.texto || '') + '</div>';
   }).join('') || '<p class="mut" style="margin:0">Nada registrado ainda.</p>') + '</div>';
@@ -328,13 +343,17 @@ function ligar() {
     };
     b.onchange = function () { $('fSt').innerHTML = (cfg.status[this.value] || []).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join(''); motivo(); };
     motivo();
-    $('fOk').onclick = function () {
-      var bt = this, req = { clienteId: d.cliente.id, status: $('fSt').value };
+    var salvarFase = function () {
+      var req = { clienteId: d.cliente.id, status: $('fSt').value };
       if ($('fFase').value) req.fase = $('fFase').value;
-      if (!$('fMotW').hidden) req.motivo = $('fMot').value;
-      bt.disabled = true;
-      api('crmMudar', req).then(function (r) { E.dados = r; render(); }).catch(function (e) { bt.disabled = false; $('fE').textContent = e.message; });
+      if (!$('fMotW').hidden) { req.motivo = $('fMot').value; if (!req.motivo) { $('fAuto').textContent = 'Escolha o motivo para salvar.'; return; } }
+      $('fAuto').textContent = 'Salvando…';
+      api('crmMudar', req).then(function (r) { E.dados = r; render(); }).catch(function (e) { $('fAuto').textContent = ''; $('fE').textContent = e.message; });
     };
+    var mudouFase = b.onchange;
+    b.onchange = function () { mudouFase.call(this); salvarFase(); };
+    $('fSt').onchange = salvarFase;
+    $('fMot').onchange = salvarFase;
   }
   if (E.dados && E.dados.cliente && E.dados.config) ligarCliente();
   if ((b = $('cmOk'))) b.onclick = function () {
@@ -343,8 +362,17 @@ function ligar() {
     api('crmComentar', { clienteId: E.dados.cliente.id, texto: txt, mencoes: men }).then(function (r) { E.dados = r; render(); }).catch(function (e) { bt.disabled = false; $('cmE').textContent = e.message; });
   };
   raiz.querySelectorAll('[data-orc]').forEach(function (x) { x.onclick = function () { abrirSite('#/proposta?orc=' + encodeURIComponent(x.dataset.orc)); }; });
+  raiz.querySelectorAll('[data-orcpdf]').forEach(function (x) { x.onclick = function () { abrirSite('#/proposta?orc=' + encodeURIComponent(x.dataset.orcpdf) + '&pdf=1'); }; });
+  raiz.querySelectorAll('[data-orced]').forEach(function (x) { x.onclick = function () {
+    var o = (E.dados.orcamentos || []).filter(function (y) { return y.id === x.dataset.orced; })[0]; if (!o || !o.calc) return;
+    E.calcOrc = o; E.calc = JSON.parse(JSON.stringify(o.calc));
+    E.calc.comodos = E.calc.comodos.map(function (c) { return { nome: c.nome, largura: String(c.m2).replace('.', ','), altura: '', pecas: '1' }; });
+    E.calc.valorM2 = String(E.calc.valorM2).replace('.', ','); E.calc.desconto = E.calc.desconto ? String(E.calc.desconto).replace('.', ',') : '';
+    E.calcRes = null; E.tela = 'calc'; render(); carregarCalcCfg();
+  }; });
+  ligarAnexos(); ligarProcurar();
   if ((b = $('novoOrc'))) b.onclick = function () { abrirSite('#/proposta?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
-  if ((b = $('abrirCalc'))) b.onclick = function () { E.tela = 'calc'; if (!E.calc) E.calc = novoCalc(); render(); carregarCalcCfg(); };
+  if ((b = $('abrirCalc'))) b.onclick = function () { E.tela = 'calc'; if (!E.calc || E.calcOrc) { E.calc = novoCalc(); E.calcOrc = null; E.calcRes = null; } render(); carregarCalcCfg(); };
   if ((b = $('verHist'))) b.onclick = function () { E.historico = true; gravar({ historico: true }); render(); colherMensagens(); subirMensagens(true); };
   if ((b = $('verCrm'))) b.onclick = function () { abrirSite('#/crm?cliente=' + encodeURIComponent(E.dados.cliente.id)); };
   if ((b = $('asOk'))) b.onclick = function () { usarAssinatura($('asN').value); };
@@ -355,6 +383,12 @@ function hojeMais(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.
 function ligarCliente() {
   var d = E.dados, n = d.negocio || {}, cid = d.cliente.id, tipo = n.proximoTipo || '';
   var mudar = function (req, bt, errId) { req.clienteId = cid; if (bt) bt.disabled = true; return api('crmMudar', req).then(function (r) { E.dados = r; render(); }).catch(function (e) { if (bt) bt.disabled = false; var el = $(errId || 'pxE'); if (el) el.textContent = e.message; }); };
+  raiz.querySelectorAll('[data-funil]').forEach(function (b) { b.onclick = function () {
+    var f = b.dataset.funil; if (f === n.fase) return;
+    var l = Array.prototype.slice.call(raiz.querySelectorAll('[data-funil]')), k = l.indexOf(b);
+    l.forEach(function (x, j) { x.className = j < k ? 'f' : j === k ? 'a' : ''; });
+    mudar({ clienteId: cid, fase: f, status: ((d.config.status || {})[f] || [''])[0] }, null, 'fE');
+  }; });
   raiz.querySelectorAll('[data-star]').forEach(function (b) { b.onclick = function () { var v = +b.dataset.star; mudar({ prioridade: (n.prioridade || 0) === v ? v - 1 : v }); }; });
   raiz.querySelectorAll('[data-tipo]').forEach(function (b) { b.onclick = function () { tipo = tipo === b.dataset.tipo ? '' : b.dataset.tipo; raiz.querySelectorAll('[data-tipo]').forEach(function (x) { x.classList.toggle('on', x.dataset.tipo === tipo); }); if (!$('fPx').value) $('fPx').value = tipo; }; });
   raiz.querySelectorAll('[data-dias]').forEach(function (b) { b.onclick = function () { $('fPxD').value = hojeMais(+b.dataset.dias); }; });
@@ -385,9 +419,21 @@ function lerPerfil(manual) {
   });
 }
 function buscar(forcar) {
-  var c = E.conversa; if (!E.usuario || !c || c.grupo) { render(); return; }
+  var c = E.conversa;
+  if (!E.usuario) { if (!temFoco()) render(); return; } /* tela de login não depende da conversa: não apaga o que está sendo digitado */
+  if (!c || c.grupo) { render(); return; }
   var tel = c.telefone || E.telManual[c.nome] || '';
-  if (!tel) { E.dados = null; render(); lerPerfil(false); return; }
+  if (!tel) {
+    /* sem número na conversa: primeiro tenta pelo nome salvo no WhatsApp; se não achar, lê o perfil do contato */
+    E.dados = null; render();
+    var meu0 = ++seqBusca;
+    api('crmBuscar', { nome: c.nome, porNome: true }).then(function (r) {
+      if (meu0 !== seqBusca || E.conversa !== c) return;
+      if (r.cliente && !r.restrito && r.cliente.telefone) { E.telManual[c.nome] = String(r.cliente.telefone).replace(/\D/g, ''); gravar({ telManual: E.telManual }); E.dados = r; render(); if (E.historico) carregarConv(); return; }
+      lerPerfil(false);
+    }).catch(function () { lerPerfil(false); });
+    return;
+  }
   var meu = ++seqBusca; E.carregando = true; E.erro = ''; if (forcar) E.dados = null; render();
   api('crmBuscar', { telefone: tel, nome: c.nome }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (E.historico) carregarConv(); if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
     .catch(function (e) { if (meu !== seqBusca) return; E.carregando = false; E.erro = e.message; render(); });
@@ -395,7 +441,7 @@ function buscar(forcar) {
 setInterval(function () {
   var c = W.conversa(), k = c ? c.chave : '';
   if (k !== (E.conversa ? E.conversa.chave : '')) {
-    E.conversa = c; E.dados = null; E.aviso = ''; E.conv = null; E.convQ = ''; E.convDesde = Date.now(); E.calc = null; E.calcRes = null; E.confirmarParecido = false; if (E.tela === 'calc') E.tela = '';
+    E.conversa = c; E.dados = null; E.aviso = ''; E.conv = null; E.convQ = ''; E.convDesde = Date.now(); E.calc = null; E.calcRes = null; E.calcOrc = null; E.selMsg = null; E.procura = null; E.confirmarParecido = false; if (E.tela === 'calc') E.tela = '';
     /* enquanto o painel está aberto num campo, não troca a tela no meio da digitação */
     buscar(true);
   }
@@ -507,9 +553,9 @@ function atualizarTudo() {
 
 /* ---------- histórico da conversa ---------- */
 function telAtual() { var c = E.conversa; return c && !c.grupo ? (c.telefone || E.telManual[c.nome] || '') : ''; }
-function colherMensagens() {
+function colherMensagens(forcar) {
   var c = E.conversa, tel = telAtual();
-  if (!E.usuario || !tel || Date.now() - E.convDesde < 2000) return; /* espera a conversa nova acabar de abrir */
+  if (!E.usuario || !tel || (!forcar && Date.now() - E.convDesde < 2000)) return; /* espera a conversa nova acabar de abrir */
   if (W.conversa() && W.conversa().chave !== c.chave) return;
   W.lerMensagens().forEach(function (m) {
     if (E.msgVistas[m.id]) return; E.msgVistas[m.id] = true;
@@ -542,17 +588,24 @@ function bolhas(l, q) {
   return xs.map(function (m) {
     var d = String(m.em || '').slice(0, 10), h = '';
     if (d !== dia) { dia = d; h = '<div class="bd">' + (d ? d.split('-').reverse().join('/') : 'sem data') + '</div>'; }
-    return h + '<div class="bo ' + (m.de === 'eu' ? 'eu' : 'ele') + '">' + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
+    var sel = E.selMsg && E.selMsg[m.id];
+    return h + '<div class="bo ' + (m.de === 'eu' ? 'eu' : 'ele') + (sel ? ' sel' : '') + '"' + (E.selMsg ? ' data-selm="' + esc(m.id) + '" style="cursor:pointer"' : '') + '>' + (E.selMsg ? '<input type="checkbox"' + (sel ? ' checked' : '') + ' tabindex="-1">' : '') + (m.de === 'eu' && m.autor ? '<small>' + esc(m.autor) + '</small>' : '') + (m.tipo && m.tipo !== 'texto' ? '<i>' + esc(TIPOS[m.tipo] || m.tipo) + '</i>' : '') +
       '<span>' + esc(m.texto || '').replace(/\n/g, '<br>') + '</span><em>' + esc(String(m.em || '').slice(11, 16)) + '</em></div>';
   }).join('');
 }
+function mensagensHist() {
+  var por = {}; (E.conv || []).forEach(function (m) { por[m.id] = m; }); E.filaMsg.forEach(function (m) { if (!por[m.id] && m.telefone === telAtual()) por[m.id] = m; });
+  return Object.keys(por).map(function (k) { return por[k]; }).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); });
+}
 function telaHist() {
   var d = E.dados, c = E.conversa;
-  var cab = '<div class="hh"><div class="row" style="justify-content:space-between"><b>💬 Histórico salvo</b><button class="x2" id="histX" title="Fechar o histórico">✕</button></div>';
+  var podeAnexar = d && d.cliente && !d.restrito;
+  var cab = '<div class="hh"><div class="row" style="justify-content:space-between"><b>💬 Histórico salvo</b><span class="row" style="gap:4px"><button class="btn" id="histAt" title="Ler as mensagens novas da conversa e atualizar">↻ Atualizar</button>' +
+    (podeAnexar ? '<button class="btn' + (E.selMsg ? ' pri' : '') + '" id="histSel" title="Escolher mensagens para anexar no CRM">' + (E.selMsg ? 'Cancelar' : 'Selecionar') + '</button>' : '') + '<button class="x2" id="histX" title="Fechar o histórico">✕</button></span></div>' +
+    (E.selMsg ? '<div class="row"><span class="mut" style="flex:1">' + Object.keys(E.selMsg).length + ' selecionada(s). Clique nas mensagens.</span><button class="btn pri" id="histAnx">Anexar ao CRM</button></div>' : '');
   if (!c || c.grupo) return cab + '</div><div class="hl"><p class="mut">Abra a conversa de um cliente.</p></div>';
   /* o que já está no CRM + o que está na tela agora e ainda não subiu */
-  var por = {}; (E.conv || []).forEach(function (m) { por[m.id] = m; }); E.filaMsg.forEach(function (m) { if (!por[m.id] && m.telefone === telAtual()) por[m.id] = m; });
-  var l = Object.keys(por).map(function (k) { return por[k]; }).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); });
+  var l = mensagensHist();
   var nota = !d || !d.cliente ? 'As mensagens desta tela já ficam guardadas pelo telefone. Cadastre o cliente para ver tudo aqui e no CRM.' : d.restrito ? 'Cliente de outra pessoa: o histórico fica só com ela e a Diretoria.' : l.length + ' mensagens · salvo no CRM (aba Conversa). Role a conversa do WhatsApp para cima para salvar as antigas.';
   if (d && d.restrito) l = [];
   return cab + '<input id="histQ" placeholder="Procurar na conversa" value="' + esc(E.convQ) + '"><span class="mut" style="font-size:11px">' + esc(nota) + '</span></div><div class="hl" id="histL">' + (E.conv == null && d && d.cliente && !d.restrito ? '<p class="mut">Carregando…</p>' : bolhas(l, E.convQ)) + '</div>';
@@ -560,6 +613,16 @@ function telaHist() {
 function ligarHist() {
   var x = raiz.getElementById('histX'); if (x) x.onclick = function () { E.historico = false; gravar({ historico: false }); render(); };
   var q = raiz.getElementById('histQ'); if (q) q.oninput = function () { E.convQ = q.value; redesenharHist(); };
+  var at = raiz.getElementById('histAt'); if (at) at.onclick = function () { at.textContent = '…'; E.convDesde = 0; colherMensagens(true); subirMensagens(true); };
+  var se = raiz.getElementById('histSel'); if (se) se.onclick = function () { E.selMsg = E.selMsg ? null : {}; redesenharHist(); };
+  raiz.querySelectorAll('[data-selm]').forEach(function (el) { el.onclick = function () { var id = el.dataset.selm; if (E.selMsg[id]) delete E.selMsg[id]; else E.selMsg[id] = true; var hl = raiz.getElementById('histL'), top = hl ? hl.scrollTop : 0; redesenharHist(); var hl2 = raiz.getElementById('histL'); if (hl2) hl2.scrollTop = top; }; });
+  var ax = raiz.getElementById('histAnx'); if (ax) ax.onclick = function () {
+    var ids = E.selMsg || {}, todas = mensagensHist().filter(function (m) { return ids[m.id]; });
+    if (!todas.length) return;
+    var txt = 'Trecho da conversa no WhatsApp:\n' + todas.map(function (m) { return '[' + String(m.em || '').slice(0, 16).replace('T', ' ').split(' ').map(function (p, i) { return i ? p : p.split('-').reverse().join('/'); }).join(' ') + '] ' + (m.de === 'eu' ? (m.autor || 'Nós') : (E.dados.cliente.nome || 'Cliente')) + ': ' + (m.texto || (m.tipo ? '(' + m.tipo + ')' : '')); }).join('\n');
+    ax.disabled = true;
+    api('crmComentar', { clienteId: E.dados.cliente.id, texto: txt.slice(0, 5000), mencoes: [] }).then(function (r) { E.dados = r; E.selMsg = null; E.aviso = 'Trecho anexado à linha do tempo do CRM.'; render(); }).catch(function (e) { ax.disabled = false; E.aviso = e.message; render(); });
+  };
 }
 setInterval(function () { colherMensagens(); }, 4000);
 setInterval(function () { subirMensagens(E.historico); }, 20000);
@@ -658,7 +721,7 @@ function carregarCalcCfg() {
 }
 function telaCalc() {
   var k = E.calc || (E.calc = novoCalc()), cfg = E.calcCfg, d = E.dados || {};
-  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">🧮 Orçamento' + (d.cliente && !d.restrito ? ' · ' + esc(d.cliente.nome) : '') + '</h3><button class="btn" id="ccVoltar">← Voltar</button></div>';
+  var h = '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">🧮 ' + (E.calcOrc ? 'Editar ' + esc(E.calcOrc.numero + ' ' + E.calcOrc.versao) : 'Orçamento' + (d.cliente && !d.restrito ? ' · ' + esc(d.cliente.nome) : '')) + '</h3><button class="btn" id="ccVoltar">← Voltar</button></div>';
   if (!cfg) return h + '<p class="mut">Carregando a tabela de preços…</p></div>';
   h += '<label style="margin-top:8px">Produto<select id="ccP">' + cfg.produtos.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === k.produto ? ' selected' : '') + '>' + esc(p.nome) + '</option>'; }).join('') + '</select></label>' +
     '<label>Valor do m² (R$)<input id="ccV" inputmode="decimal" value="' + esc(k.valorM2) + '"></label>' +
@@ -671,7 +734,8 @@ function telaCalc() {
     '<div class="row" style="margin-top:8px"><label style="flex:1;margin:0">Desconto<input id="ccD" inputmode="decimal" value="' + esc(k.desconto) + '"></label><label style="width:80px;margin:0">Tipo<select id="ccDT"><option value="valor"' + (k.descTipo === 'valor' ? ' selected' : '') + '>R$</option><option value="pct"' + (k.descTipo === 'pct' ? ' selected' : '') + '>%</option></select></label></div>' +
     '<label style="margin-top:8px">Pagamento<select id="ccF">' + (cfg.formas || ['PIX']).map(function (f) { return '<option' + (f === k.forma ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
     '<div id="ccRes">' + resCalc() + '</div>' +
-    (d.cliente && !d.restrito ? '<button class="btn pri" id="ccCriar" style="width:100%;margin-top:10px">Criar orçamento no sistema</button><p class="mut" style="margin:6px 0 0">Abre a plataforma já com ' + esc(d.cliente.nome) + ', o telefone e estes cômodos.</p>' : '<p class="mut" style="margin:8px 0 0">Cadastre o cliente para criar o orçamento no sistema.</p>') + '</div>';
+    (E.calcOrc ? '<button class="btn pri" id="ccCriar" style="width:100%;margin-top:10px">Salvar como nova versão no sistema</button><p class="mut" style="margin:6px 0 0">Abre a plataforma com a ' + esc(E.calcOrc.versao) + ' copiada e estes cômodos e valores. Confira e clique em Salvar; a versão anterior continua no histórico.</p>' :
+     d.cliente && !d.restrito ? '<button class="btn pri" id="ccCriar" style="width:100%;margin-top:10px">Criar orçamento no sistema</button><p class="mut" style="margin:6px 0 0">Abre a plataforma já com ' + esc(d.cliente.nome) + ', o telefone e estes cômodos.</p>' : '<p class="mut" style="margin:8px 0 0">Cadastre o cliente para criar o orçamento no sistema.</p>') + '</div>';
   return h;
 }
 function resCalc() {
@@ -694,7 +758,7 @@ function calcular() {
 }
 function ligarCalc() {
   var k = E.calc, b; if (!k) return;
-  if ((b = $('ccVoltar'))) b.onclick = function () { E.tela = ''; render(); };
+  if ((b = $('ccVoltar'))) b.onclick = function () { E.tela = ''; if (E.calcOrc) { E.calcOrc = null; E.calc = null; E.calcRes = null; } render(); };
   if ((b = $('ccP'))) b.onchange = function () { k.produto = this.value; var p = (E.calcCfg.produtos || []).filter(function (x) { return x.id === k.produto; })[0]; if (p) { k.valorM2 = String(p.valor); $('ccV').value = k.valorM2; } calcular(); };
   if ((b = $('ccV'))) b.oninput = function () { k.valorM2 = this.value; calcular(); };
   if ((b = $('ccD'))) b.oninput = function () { k.desconto = this.value; calcular(); };
@@ -709,7 +773,101 @@ function ligarCalc() {
   if ((b = $('ccCriar'))) b.onclick = function () {
     var calc = { produto: k.produto, valorM2: n2s(k.valorM2), desconto: n2s(k.desconto), descTipo: k.descTipo, forma: k.forma, comodos: k.comodos.map(function (x) { return { nome: x.nome || 'Cômodo', m2: m2Comodo(x) }; }).filter(function (x) { return x.m2 > 0; }) };
     if (!calc.comodos.length) { var box = raiz.getElementById('ccRes'); if (box) box.innerHTML = '<p class="err">Preencha pelo menos um cômodo com as medidas.</p>'; return; }
-    abrirSite('#/proposta?cliente=' + encodeURIComponent(E.dados.cliente.id) + '&calc=' + encodeURIComponent(JSON.stringify(calc)));
+    if (E.calcOrc) abrirSite('#/proposta?orc=' + encodeURIComponent(E.calcOrc.id) + '&versao=1&calc=' + encodeURIComponent(JSON.stringify(calc)));
+    else abrirSite('#/proposta?cliente=' + encodeURIComponent(E.dados.cliente.id) + '&calc=' + encodeURIComponent(JSON.stringify(calc)));
   };
+}
+
+/* ---------- procurar um cliente e ligar a conversa a ele (não precisa digitar de novo) ---------- */
+function cardProcurar() {
+  var p = E.procura || { q: '', lista: null };
+  return '<div class="card"><h3>Já é cliente?</h3><p class="mut" style="margin-top:0">Procure pelo nome ou telefone e ligue esta conversa ao cliente. Da próxima vez ele abre sozinho.</p>' +
+    '<input id="prQ" placeholder="Nome ou parte do telefone" value="' + esc(p.q) + '">' +
+    '<div id="prL">' + listaProcura(p) + '</div></div>';
+}
+function listaProcura(p) {
+  if (!p || p.lista == null) return '';
+  if (!p.lista.length) return '<p class="mut" style="margin:6px 0 0">Nenhum cliente seu com esse nome.</p>';
+  return p.lista.map(function (c) { return '<button class="pr" data-prc="' + esc(c.id) + '"><b>' + esc(c.nome) + '</b> <span class="mut">' + esc(c.telefone || '') + (c.fase ? ' · ' + esc(c.fase) : '') + '</span></button>'; }).join('');
+}
+var tProc = null;
+function ligarProcurar() {
+  var q = $('prQ'); if (!q) return;
+  q.oninput = function () {
+    var v = q.value; E.procura = { q: v, lista: E.procura ? E.procura.lista : null };
+    clearTimeout(tProc);
+    tProc = setTimeout(function () {
+      api('crmProcurar', { q: v }).then(function (r) { if (!E.procura || E.procura.q !== v) return; E.procura.lista = r.clientes; var l = $('prL'); if (l) { l.innerHTML = listaProcura(E.procura); ligarProcura2(); } }).catch(function () {});
+    }, 350);
+  };
+  ligarProcura2();
+}
+function ligarProcura2() {
+  raiz.querySelectorAll('[data-prc]').forEach(function (b) { b.onclick = function () {
+    var c = (E.procura.lista || []).filter(function (x) { return x.id === b.dataset.prc; })[0], conv = E.conversa; if (!c || !conv) return;
+    E.telManual[conv.nome] = String(c.telefone || '').replace(/\D/g, ''); gravar({ telManual: E.telManual }); E.procura = null;
+    if (E.telManual[conv.nome].length >= 10) buscar(true);
+  }; });
+}
+
+/* ---------- anexos do cliente: enviar foto/arquivo e baixar (PDF do orçamento etc.) ---------- */
+function cardAnexos(d) {
+  var l = d.anexos || [];
+  return '<div class="card"><h3>Anexos do cliente (' + l.length + ')</h3>' +
+    l.slice(0, 12).map(function (e) { var a = e.arquivo || {}; return '<div class="ax"><span title="' + esc(a.nome || '') + '">' + ({ foto: '🖼️', pdf: '📄' }[a.categoria] || '📎') + ' ' + esc(a.nome || e.texto || 'arquivo') + ' <span class="mut">· ' + esc(quando(e.em)) + '</span></span><button class="btn" data-axb="' + esc(e.id) + '">Baixar</button></div>'; }).join('') +
+    '<label style="margin:8px 0 4px">Anexar foto, PDF ou arquivo (até 20 MB)<input type="file" id="axF" multiple></label><input id="axT" placeholder="Descrição (opcional)">' +
+    '<div class="err" id="axE"></div>' + (E.enviandoAnexo ? '<p class="mut" style="margin:4px 0 0">Enviando…</p>' : '') + '</div>';
+}
+function baixarBlob(u8, nome, tipo) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: tipo || 'application/octet-stream' })); a.download = nome || 'arquivo'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }
+function ligarAnexos() {
+  raiz.querySelectorAll('[data-axb]').forEach(function (b) { b.onclick = function () {
+    b.disabled = true; b.textContent = '…';
+    api('crmBaixarAnexo', { eventoId: b.dataset.axb }).then(function (r) {
+      var bin = atob(r.base64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      baixarBlob(u8, r.nome, r.tipo); b.disabled = false; b.textContent = 'Baixar';
+    }).catch(function (e) { b.disabled = false; b.textContent = 'Baixar'; var el = $('axE'); if (el) el.textContent = e.message; });
+  }; });
+  var f = $('axF'); if (!f) return;
+  f.onchange = function () {
+    var arqs = Array.prototype.slice.call(f.files || []), desc = ($('axT') && $('axT').value) || '', cid = E.dados.cliente.id;
+    if (!arqs.length) return;
+    var grande = arqs.filter(function (x) { return x.size > 20 * 1048576; })[0]; if (grande) { $('axE').textContent = grande.name + ' passa de 20 MB.'; return; }
+    E.enviandoAnexo = true; render();
+    arqs.reduce(function (p, x) { return p.then(function () { return lerArquivoB64(x).then(function (b64) { return api('crmAnexar', { clienteId: cid, base64: b64, nomeArquivo: x.name, tipoArquivo: x.type, texto: desc }); }).then(function (r) { E.dados = r; }); }); }, Promise.resolve())
+      .then(function () { E.enviandoAnexo = false; E.aviso = arqs.length + ' anexo(s) salvo(s) na ficha do CRM.'; render(); })
+      .catch(function (e) { E.enviandoAnexo = false; E.aviso = e.message; render(); });
+  };
+}
+
+/* ---------- sugestões de melhoria ---------- */
+function carregarSug() { api('crmSugestoes', {}).then(function (r) { E.sugestoes = r; if (E.tela === 'sug' && !temFoco()) render(); }).catch(function () {}); }
+function telaSug() {
+  var r = E.sugestoes;
+  return '<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">💡 Sugestões de melhoria</h3><button class="btn" id="sgVoltar">← Voltar</button></div>' +
+    '<p class="mut">Viu algo que pode melhorar na extensão ou no CRM? Escreva aqui. A Diretoria recebe tudo.</p>' +
+    '<textarea id="sgT" rows="4" placeholder="Ex.: queria um botão para…"></textarea><div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn pri" id="sgOk">Enviar sugestão</button></div><div class="err" id="sgE"></div></div>' +
+    '<div class="card"><h3>' + (r && r.podeMarcar ? 'Todas as sugestões' : 'Minhas sugestões') + '</h3>' + (!r ? '<p class="mut">Carregando…</p>' : (r.sugestoes || []).length ? r.sugestoes.map(function (x) {
+      return '<div class="sg"><div class="mut">' + esc(quando(x.em)) + ' · ' + esc(x.por) + ' · <b>' + esc({ nova: 'nova', vista: 'vista', feita: 'feita ✓' }[x.status] || x.status) + '</b>' +
+        (r.podeMarcar ? ' · <button class="lnk" data-sgst="' + esc(x.id) + '|vista">vista</button> <button class="lnk" data-sgst="' + esc(x.id) + '|feita">feita</button>' : '') + '</div>' + esc(x.texto) + '</div>';
+    }).join('') : '<p class="mut" style="margin:0">Nenhuma ainda.</p>') + '</div>';
+}
+function ligarSug() {
+  var b;
+  if ((b = $('sgVoltar'))) b.onclick = function () { E.tela = ''; render(); };
+  if ((b = $('sgOk'))) b.onclick = function () {
+    var bt = this, t = $('sgT').value.trim(); if (!t) return;
+    bt.disabled = true;
+    api('crmSugestao', { texto: t, onde: 'extensao', versao: versaoExt() }).then(function () { E.aviso = 'Obrigado! Sugestão enviada.'; carregarSug(); E.tela = ''; render(); }).catch(function (e) { bt.disabled = false; $('sgE').textContent = e.message; });
+  };
+  raiz.querySelectorAll('[data-sgst]').forEach(function (x) { x.onclick = function () { var p = x.dataset.sgst.split('|'); api('crmSugestoes', { id: p[0], status: p[1] }).then(function (r) { E.sugestoes = r; render(); }).catch(function () {}); }; });
+}
+
+/* ---------- diagnóstico (Ajustes) ---------- */
+function ligarDiag() {
+  var t = $('diagT'); if (!t) return;
+  var mostrar = function () { var d = {}; try { d = W.diagnostico(); } catch (e) { d = { erro: e.message }; } d.versao = versaoExt(); d.telGuardado = E.conversa ? (E.telManual[E.conversa.nome] || '') : ''; t.textContent = JSON.stringify(d, null, 1); };
+  mostrar();
+  $('diagR').onclick = mostrar;
+  $('diagC').onclick = function () { try { navigator.clipboard.writeText(t.textContent); this.textContent = 'Copiado'; } catch (e) {} };
 }
 })();

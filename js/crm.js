@@ -156,7 +156,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: 'Fase', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC' };
+var TIPO_EV = { duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -213,7 +213,7 @@ function ficha(clienteId, aba) {
       '<h3>Fase e status</h3><div class="grid"><label class="f">Fase do funil<select id="fFase">' + (n.fase ? '' : '<option value="">Sem fase</option>') + cfg.fases.map(function (f) { return '<option' + (f === n.fase ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f">Status do lead<select id="fSt">' + stOpts(cfg, n.fase || cfg.fases[1], n.status) + '</select></label>' +
       '<label class="f full" id="fMotW" hidden><span id="fMotL">Motivo</span><select id="fMot"></select></label></div>' +
-      '<div class="inline" style="justify-content:flex-end;margin-top:8px"><button class="btn primary small" id="fSalvar" type="button">Salvar fase e status</button></div>' +
+      '<p class="muted" style="font-size:12px;margin:6px 0 0" id="fAuto">Cada mudança de fase ou status é salva na hora e entra na linha do tempo.</p>' +
       '<h3>Comentário</h3><div class="ac-wrap"><textarea id="fCom" rows="3" style="width:100%" placeholder="O que aconteceu, o que foi combinado… Use @ para marcar alguém."></textarea><div class="ac-list" id="fComSug" hidden></div></div>' +
       '<div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="fComOk" type="button">Comentar</button></div>' +
       '</div><div>' +
@@ -268,7 +268,8 @@ function ficha(clienteId, aba) {
     return '<div class="crm-ev crm-ev-' + esc(e.tipo) + '"><span class="muted">' + quandoHora(e.em) + ' · ' + esc(e.por || '') + '</span><div>' + (tipo ? '<b>' + esc(tipo) + ':</b> ' : '') + txt + '</div>' +
       (e.tipo === 'analise' ? '<div class="crm-an">' + (e.bem ? '<p><b>Foi bem:</b> ' + esc(e.bem) + '</p>' : '') + (e.melhorar ? '<p><b>Melhorar:</b> ' + esc(e.melhorar) + '</p>' : '') + '</div>' : '') +
       (e.mensagem && e.mensagem.texto ? '<blockquote>' + esc(e.mensagem.texto) + '</blockquote>' : '') +
-      (e.tipo !== 'bsc' && e.tipo !== 'analise' ? '<button type="button" class="crm-bsc-btn" data-bsc="' + esc(e.id) + '" title="Transformar em atividade do BSC">→ Atividade BSC</button>' : '') + '</div>';
+      (e.tipo !== 'bsc' && e.tipo !== 'analise' ? '<button type="button" class="crm-bsc-btn" data-bsc="' + esc(e.id) + '" title="Transformar em atividade do BSC">→ Atividade BSC</button>' : '') +
+      (NX.eDiretor() ? '<button type="button" class="crm-bsc-btn crm-evx" data-evx="' + esc(e.id) + '" title="Excluir este registro (só gestores)">Excluir</button>' : '') + '</div>';
   }
 
   /* ---------- Anexos ---------- */
@@ -335,7 +336,13 @@ function ficha(clienteId, aba) {
     $$('[data-aba]', m).forEach(function (b) { b.onclick = function () { A = b.dataset.aba; desenhar(); }; });
     $$('.crm-fh [data-star]', m).forEach(function (b) { b.onclick = function () { var v = +b.dataset.star; chamar('crmMudar', { prioridade: (n.prioridade || 0) === v ? v - 1 : v }); }; });
     var rs = $('#fResp', m); if (rs) rs.onchange = function () { chamar('crmMudar', { responsavelId: rs.value }, 'Responsável alterado'); };
-    $$('.crm-steps [data-fase]', m).forEach(function (li) { li.onclick = function () { A = 'resumo'; desenhar(); var s = $('#fFase', M); if (s) { s.value = li.dataset.fase; s.onchange(); s.focus(); } }; });
+    /* clicar numa etapa do funil: a cor muda na hora e a fase já é salva (vai para a linha do tempo) */
+    $$('.crm-steps [data-fase]', m).forEach(function (li) { li.onclick = function () {
+      var f = li.dataset.fase; if (f === n.fase) return;
+      var lis = $$('.crm-steps li', m), k = lis.indexOf(li);
+      lis.forEach(function (x, j) { x.className = j < k ? 'feito' : j === k ? 'atual' : ''; });
+      chamar('crmMudar', { fase: f, status: (cfg.status[f] || [''])[0] }, 'Fase: ' + f + ' · salvo').catch(function (e) { NX.toast(e.message, true); desenhar(); });
+    }; });
     /* resumo */
     var ff = $('#fFase', m);
     if (ff) {
@@ -345,14 +352,17 @@ function ficha(clienteId, aba) {
         $('#fMotL', m).textContent = f === 'Fechado sem sucesso' ? 'Motivo da perda' : 'Motivo de deixar para o futuro';
         $('#fMot', m).innerHTML = '<option value="">Escolha…</option>' + l.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
       };
-      ff.onchange = function () { $('#fSt', m).innerHTML = stOpts(cfg, this.value, ''); motivo(); };
-      motivo();
-      $('#fSalvar', m).onclick = function () {
+      var salvarFase = function (msg) {
         var req = { status: $('#fSt', m).value };
         if (ff.value) req.fase = ff.value;
-        if (!$('#fMotW', m).hidden) req.motivo = $('#fMot', m).value;
-        trava(this, chamar('crmMudar', req, 'CRM atualizado'));
+        if (!$('#fMotW', m).hidden) { req.motivo = $('#fMot', m).value; if (!req.motivo) return; }
+        $('#fAuto', m).textContent = 'Salvando…';
+        chamar('crmMudar', req, msg || 'Salvo no CRM').catch(function (e) { erro(e); var a = $('#fAuto', m); if (a) a.textContent = ''; });
       };
+      ff.onchange = function () { $('#fSt', m).innerHTML = stOpts(cfg, this.value, ''); motivo(); if ($('#fMotW', m).hidden) salvarFase('Fase: ' + ff.value + ' · salvo'); else $('#fAuto', m).textContent = 'Escolha o motivo para salvar.'; };
+      motivo();
+      $('#fSt', m).onchange = function () { salvarFase('Status salvo'); };
+      $('#fMot', m).onchange = function () { salvarFase('Fase e motivo salvos'); };
       var ta = $('#fCom', m); if (NX.mencoes) NX.mencoes(ta, $('#fComSug', m));
       $('#fComOk', m).onclick = function () { trava(this, chamar('crmComentar', { texto: ta.value, mencoes: NX.mencoesDe ? NX.mencoesDe(ta) : [] }, 'Comentário salvo')); };
       $$('[data-pedido]', m).forEach(function (b) { b.onclick = function () { paraBsc(b.dataset.pedido, null); }; });
@@ -377,6 +387,7 @@ function ficha(clienteId, aba) {
     $$('[data-agendar]', m).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); $('#fPx', m).value = b.dataset.agendar; if (!$('#fPxD', m).value) $('#fPxD', m).value = somarDias(1); $('#fPx', m).focus(); }; });
     var lg = $('#lgOk', m); if (lg) lg.onclick = function () { trava(this, chamar('crmLigacao', { resultado: $('#lgR', m).value, minutos: $('#lgM', m).value, texto: $('#lgT', m).value }, 'Ligação registrada')); };
     /* linha do tempo → BSC */
+    $$('[data-evx]', m).forEach(function (b) { b.onclick = function () { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Confirmar exclusão'; return; } chamar('crmExcluirEvento', { eventoId: b.dataset.evx }, 'Registro excluído'); }; });
     $$('[data-bsc]', m).forEach(function (b) { b.onclick = function () { var e = (R.eventos || []).concat(R.atividades || []).filter(function (x) { return x.id === b.dataset.bsc; })[0]; paraBsc('evento', e); }; });
     /* anexos */
     var fa = $('#fArq', m);

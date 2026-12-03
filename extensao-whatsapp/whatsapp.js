@@ -27,20 +27,47 @@ function partesId(id) {
 }
 W.partesId = partesId;
 
-/* conversa aberta: nome do título e o telefone (do título ou das mensagens) */
+/* conversa aberta: nome do título e o telefone (do título, das mensagens ou do autor das mensagens) */
+var IGNORAR_TITULO = /^(clique|click|toque|tap|online|digitando|typing|visto por|last seen|dados do contato|contact info|business account|conta comercial)/i;
+function tituloConversa() {
+  var cands = [];
+  ['#main header [data-testid="conversation-info-header-chat-title"]', '#main header span[dir="auto"][title]', '#main header span[title]', '#main header span[dir="auto"]', '#main header div[role="button"] span'].forEach(function (q) {
+    document.querySelectorAll(q).forEach(function (el) { cands.push(el); });
+  });
+  for (var i = 0; i < cands.length; i++) {
+    var t = (cands[i].getAttribute('title') || cands[i].textContent || '').trim();
+    if (t && t.length <= 80 && !IGNORAR_TITULO.test(t)) return t;
+  }
+  /* reserva: a conversa marcada na lista da esquerda */
+  var sel = document.querySelector('#pane-side [aria-selected="true"] span[title], #pane-side [aria-selected="true"] span[dir="auto"]');
+  return sel ? (sel.getAttribute('title') || sel.textContent || '').trim() : '';
+}
+W.tituloConversa = tituloConversa;
 W.conversa = function () {
   var main = document.querySelector(SEL.conversa); if (!main) return null;
-  var t = document.querySelector(SEL.titulo), nome = t ? (t.getAttribute('title') || t.textContent || '').trim() : '';
+  var nome = tituloConversa();
   var tel = telefoneDoTexto(nome), grupo = false;
   if (!tel) {
     var ms = document.querySelectorAll(SEL.mensagem);
-    for (var i = ms.length - 1; i >= 0 && i >= ms.length - 40; i--) {
+    for (var i = ms.length - 1; i >= 0 && i >= ms.length - 60; i--) {
       var p = partesId(ms[i].getAttribute('data-id'));
       if (p && p.grupo) { grupo = true; break; }
       if (p && p.numero) { tel = p.numero; break; }
+      /* contato não salvo: o autor da mensagem recebida aparece como "+55 81 99999-9999" */
+      if (p && !p.enviada) {
+        var pp = ms[i].querySelector('[data-pre-plain-text]'), au = pp && /\]\s*([^:]+):/.exec(pp.getAttribute('data-pre-plain-text') || '');
+        var t2 = au && telefoneDoTexto(au[1]); if (t2) { tel = t2; break; }
+      }
     }
   }
+  if (!nome && !tel) return null;
   return { nome: nome, telefone: tel, grupo: grupo, chave: nome + '|' + tel };
+};
+/* para o diagnóstico em Ajustes: o que a extensão está conseguindo ler da página */
+W.diagnostico = function () {
+  var main = document.querySelector(SEL.conversa), ms = document.querySelectorAll(SEL.mensagem), ult = ms.length ? ms[ms.length - 1] : null;
+  var pp = ult && ult.querySelector('[data-pre-plain-text]');
+  return { conversaAberta: !!main, titulo: tituloConversa(), mensagens: ms.length, ultimoId: ult ? ult.getAttribute('data-id') : '', autor: pp ? pp.getAttribute('data-pre-plain-text') : '', caixa: !!W.caixa(), conversa: W.conversa() };
 };
 
 W.rodape = function () { return document.querySelector(SEL.rodape); };
