@@ -82,6 +82,7 @@ var IC = NX.IC = {
   ok: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   crm: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>',
+  metas: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
   clientes: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
   materiais: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   notas: '<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7M9 9h2"/></svg>',
@@ -248,6 +249,7 @@ NX.nomeUsuario = function (id) { var u = S.users.filter(function (x) { return x.
 var ROTAS = [
   { id: 'inicio', t: 'Resumo comercial', ic: 'inicio', g: 'comercial' },
   { id: 'crm', t: 'CRM SOMMAR', ic: 'crm', g: 'comercial' },
+  { id: 'metas', t: 'Metas e indicadores', ic: 'metas', mod: 'metas', g: 'comercial' },
   { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta', g: 'comercial' },
   { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico', g: 'comercial' },
   { id: 'clientes', t: 'Clientes', ic: 'clientes', mod: 'clientes', g: 'comercial' },

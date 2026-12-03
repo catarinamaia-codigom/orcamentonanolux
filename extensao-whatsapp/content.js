@@ -42,19 +42,31 @@ function hashTexto(t) {
 var E = {
   usuario: null, largura: 'media', aberto: true, siteUrl: '', apiUrl: '',
   conversa: null, dados: null, carregando: false, erro: '', telManual: {},
-  assinatura: '', assinaturas: [], assinaturaLigada: true, fila: [], ajustes: false
+  assinatura: '', assinaturas: [], assinaturaLigada: true, fila: [], ajustes: false,
+  lado: 'direita', meuDia: null, agendaAberta: false, aviso: '', notas: {}, perfilTentado: {}
 };
 var LARG = { compacta: 300, media: 380, larga: 520 };
+var ALT = { compacta: 210, media: 290, larga: 420 };
+var LADOS = { esquerda: '◧', direita: '◨', cima: '⬒', baixo: '⬓' };
+function horizontal() { return E.lado === 'cima' || E.lado === 'baixo'; }
 
 /* ---------- painel (shadow DOM, para o CSS do WhatsApp não interferir) ---------- */
 var host = document.createElement('div'); host.id = 'sommar-crm';
 var raiz = host.attachShadow({ mode: 'open' });
 var estiloGlobal = document.createElement('style');
 document.documentElement.appendChild(estiloGlobal);
+/* o painel fica em qualquer lado; o WhatsApp encolhe para caber */
 function ajustarWhatsApp() {
-  var w = E.aberto ? LARG[E.largura] : 0;
-  estiloGlobal.textContent = '#app{width:calc(100vw - ' + w + 'px)!important;}';
-  host.style.cssText = 'position:fixed;top:0;right:0;height:100vh;z-index:2147483000;width:' + (E.aberto ? w : 0) + 'px;';
+  var base = 'position:fixed;z-index:2147483000;';
+  if (horizontal()) {
+    var h = E.aberto ? ALT[E.largura] : 0;
+    estiloGlobal.textContent = '#app{height:calc(100vh - ' + h + 'px)!important;' + (E.lado === 'cima' ? 'margin-top:' + h + 'px!important;' : '') + '}';
+    host.style.cssText = base + 'left:0;width:100vw;height:' + h + 'px;' + (E.lado === 'cima' ? 'top:0;' : 'bottom:0;');
+  } else {
+    var w = E.aberto ? LARG[E.largura] : 0;
+    estiloGlobal.textContent = '#app{width:calc(100vw - ' + w + 'px)!important;' + (E.lado === 'esquerda' ? 'margin-left:' + w + 'px!important;' : '') + '}';
+    host.style.cssText = base + 'top:0;height:100vh;width:' + w + 'px;' + (E.lado === 'esquerda' ? 'left:0;' : 'right:0;');
+  }
 }
 var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
   '.p{height:100vh;background:#f3f7f8;border-left:1px solid #dfe8eb;color:#111719;font-size:13px;display:flex;flex-direction:column}' +
@@ -79,20 +91,75 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.prox{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#eef8fb;border:1px solid #c6e8f0;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-weight:600;font-size:12.5px}.prox.atr{background:#fff4f4;border-color:#f2b8b5;color:#b3261e}' +
   '.ck{flex-direction:row;align-items:center;gap:6px;font-weight:500;margin:0 0 4px}.ck input{width:auto}.ck.ok span{text-decoration:line-through;color:#64757d}' +
   '.lnk{all:unset;cursor:pointer;color:#5435a6;font-weight:700;font-size:12px}' +
+  '.p.h{height:100%;border-left:0;border-top:1px solid #dfe8eb}.p.h .c{flex-direction:row;overflow-x:auto;overflow-y:hidden;align-items:stretch}.p.h .card{min-width:300px;max-width:340px;overflow-y:auto;flex:none}' +
+  '.dia{background:#16262c;color:#e3eef1;padding:6px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px}.dia .k{background:#21363d;border-radius:999px;padding:2px 8px;white-space:nowrap}.dia .k b{color:#fff}' +
+  '.dia .k.cok{background:#1f5c35}.dia .k.cam{background:#7a5200}.dia .k.crd{background:#8c1d1d}.p.h .aviso{min-width:230px;flex:none}.top .ib{padding:3px 5px}.dia .ag{all:unset;cursor:pointer;background:#079dbb;color:#fff;border-radius:999px;padding:2px 9px;font-weight:700}' +
+  '.agenda{background:#fff;border-bottom:1px solid #dfe8eb;max-height:220px;overflow-y:auto}.agenda a{display:flex;justify-content:space-between;gap:6px;padding:7px 12px;border-top:1px solid #eef3f5;color:#111719;text-decoration:none;font-size:12.5px}.agenda a:hover{background:#f1fafc}.agenda a.atr b{color:#c62828}' +
+  '.aviso{background:#fff8e1;border:1px solid #f3d27a;border-radius:10px;padding:8px 10px;font-size:12px}.aviso input{margin-top:6px;font-size:11.5px}' +
+  '.aba.cima,.aba.baixo{writing-mode:horizontal-tb;right:20px}.aba.cima{top:0;border-radius:0 0 8px 8px}.aba.baixo{top:auto;bottom:0;border-radius:8px 8px 0 0}.aba.esquerda{right:auto;left:0;border-radius:0 8px 8px 0}' +
   '.aba{position:fixed;top:45%;right:0;writing-mode:vertical-rl;background:#0f1a1e;color:#fff;padding:10px 6px;border-radius:8px 0 0 8px;cursor:pointer;font-weight:800;font-size:12px;letter-spacing:.08em}';
 
 function render() {
   ajustarWhatsApp();
-  if (!E.aberto) { raiz.innerHTML = '<style>' + CSS + '</style><div class="aba" id="abrir" title="Abrir o painel do CRM">SOMMAR</div>'; raiz.getElementById('abrir').onclick = function () { E.aberto = true; gravar({ aberto: true }); render(); }; return; }
-  var topo = '<div class="top"><b>SOMMAR</b><small>CRM</small><span class="sp"></span>' +
-    ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Largura ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
+  if (!E.aberto) { raiz.innerHTML = '<style>' + CSS + '</style><div class="aba ' + E.lado + '" id="abrir" title="Abrir o painel do CRM">SOMMAR</div>'; raiz.getElementById('abrir').onclick = function () { E.aberto = true; gravar({ aberto: true }); render(); }; return; }
+  var topo = '<div class="top"><b>SOMMAR</b>' + (horizontal() || E.largura !== 'compacta' && E.lado !== 'esquerda' ? '<small>CRM</small>' : '') + '<span class="sp"></span>' +
+    Object.keys(LADOS).map(function (k) { return '<button class="ib' + (E.lado === k ? ' on' : '') + '" data-lado="' + k + '" title="Painel ' + (k === 'cima' ? 'em cima' : k === 'baixo' ? 'embaixo' : 'à ' + k) + '">' + LADOS[k] + '</button>'; }).join('') + '<span style="width:4px"></span>' +
+    ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     '<button class="ib" id="aj" title="Ajustes">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
   var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : telaConversa();
-  raiz.innerHTML = '<style>' + CSS + '</style><div class="p">' + topo + '<div class="c">' + corpo + '</div></div>';
+  raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraDia() : '') + '<div class="c">' + corpo + '</div></div>';
+  raiz.querySelectorAll('[data-lado]').forEach(function (b) { b.onclick = function () { E.lado = b.dataset.lado; gravar({ lado: E.lado }); render(); }; });
+  var ag = raiz.getElementById('agTog'); if (ag) ag.onclick = function () { E.agendaAberta = !E.agendaAberta; render(); };
+  raiz.querySelectorAll('[data-abrirtel]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); abrirConversa(a.dataset.abrirtel); }; });
   raiz.querySelectorAll('[data-larg]').forEach(function (b) { b.onclick = function () { E.largura = b.dataset.larg; gravar({ largura: E.largura }); render(); }; });
   raiz.getElementById('fechar').onclick = function () { E.aberto = false; gravar({ aberto: false }); render(); };
   raiz.getElementById('aj').onclick = function () { E.ajustes = !E.ajustes; render(); };
   ligar();
+}
+
+/* ---------- barra de cima: meu dia, metas e agendados de hoje ---------- */
+function corPct(v, meta) { if (!meta) return ''; var p = v / meta; return p >= 1 ? 'cok' : p >= 0.6 ? 'cam' : 'crd'; }
+function reais(v) { return 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR'); }
+function barraDia() {
+  var d = E.meuDia; if (!d) return '<div class="dia"><span class="k">Carregando seu dia…</span></div>';
+  var h = d.hoje, mt = d.meta, ap = (d.semana && d.semana.automaticasPct != null) ? d.semana.automaticasPct : h.automaticasPct;
+  var corAp = ap == null ? '' : ap >= d.limites.automaticas ? 'crd' : ap >= d.limites.automaticasAtencao ? 'cam' : 'cok';
+  var fatEsp = mt.faturamentoMes * (d.esperado.mesDias ? d.esperado.mesDiasPassados / d.esperado.mesDias : 1);
+  var html = '<div class="dia">' +
+    '<span class="k ' + corPct(h.clientes, mt.clientesDia) + '" title="Clientes diferentes com quem você falou hoje">Hoje <b>' + h.clientes + '</b>/' + mt.clientesDia + ' clientes</span>' +
+    '<span class="k ' + corPct(h.atividades, mt.atividadesDia) + '" title="Mensagens enviadas + atualizações no CRM + ligações">Atividades <b>' + h.atividades + '</b>/' + mt.atividadesDia + '</span>' +
+    '<span class="k ' + corPct(h.ligacoes, mt.ligacoesDia) + '">Ligações <b>' + h.ligacoes + '</b>/' + mt.ligacoesDia + '</span>' +
+    '<span class="k" title="Atividades da semana contra a meta dos dias úteis">Semana <b>' + d.semana.atividades + '</b>/' + mt.atividadesDia * d.esperado.semanaDias + '</span>' +
+    '<span class="k ' + (d.mes.faturamento >= fatEsp ? 'cok' : 'cam') + '" title="Faturamento do mês contra a meta mensal">Mês <b>' + reais(d.mes.faturamento) + '</b> de ' + reais(mt.faturamentoMes) + '</span>' +
+    '<span class="k ' + corAp + '" title="Mensagens da semana que foram resposta rápida ou texto repetido. Vermelho a partir de ' + d.limites.automaticas + '%.">Automáticas <b>' + (ap == null ? '—' : ap + '%') + '</b></span>' +
+    (d.agenda.length ? '<button class="ag" id="agTog">' + d.agenda.length + ' agendado(s) hoje' + (d.atrasados ? ' · ' + d.atrasados + ' atrasado(s)' : '') + ' ' + (E.agendaAberta ? '▲' : '▼') + '</button>' : '<span class="k">Nada agendado hoje</span>') +
+    '</div>';
+  if (E.agendaAberta && d.agenda.length) html += '<div class="agenda">' + d.agenda.map(function (a) {
+    return '<a href="#" data-abrirtel="' + esc(a.telefone || '') + '" class="' + (a.atrasado ? 'atr' : '') + '"><span>' + (a.prioridade ? '<span style="color:#f5a623">' + new Array(a.prioridade + 1).join('★') + '</span> ' : '') + esc(a.nome) + '</span><b>' + esc((a.tipo && a.tipo !== a.titulo ? a.tipo + ' · ' : '') + (a.titulo || '')) + (a.atrasado ? ' · ' + esc(a.em.split('-').reverse().slice(0, 2).join('/')) : '') + '</b></a>';
+  }).join('') + '</div>';
+  return html;
+}
+function carregarDia() { if (!E.usuario) return; api('crmMeuDia', {}).then(function (r) { E.meuDia = r; if (!temFoco()) render(); }).catch(function () {}); }
+function temFoco() { var f = raiz.activeElement; return !!(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)); }
+/* abre a conversa de um telefone no próprio WhatsApp Web */
+function abrirConversa(tel) {
+  var d = String(tel || '').replace(/[^0-9]/g, ''); if (!d) return;
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  location.href = 'https://web.whatsapp.com/send?phone=' + d;
+}
+function linkCrm(id) { return (E.siteUrl || '').replace(/#.*$/, '') + '#/crm?cliente=' + encodeURIComponent(id); }
+/* põe o link do CRM nas notas do contato (para quem abre pelo celular); se não der, copia o link */
+function notaCrm(cliente, manual) {
+  if (!cliente || (!manual && E.notas[cliente.id])) return;
+  var link = linkCrm(cliente.id), txt = 'CRM SOMMAR: ' + link;
+  W.adicionarNota(txt).then(function (ok) {
+    if (ok) { E.notas[cliente.id] = true; gravar({ notas: E.notas }); E.aviso = 'Link do CRM salvo nas notas do contato.'; }
+    else {
+      try { navigator.clipboard.writeText(txt); } catch (e) {}
+      E.aviso = 'Não achei o campo de notas deste contato. Copiei o link do CRM: cole nas notas do contato.|' + link;
+    }
+    render();
+  });
 }
 
 /* ---------- telas ---------- */
@@ -106,13 +173,19 @@ function telaLogin() {
     '<label>Login, nome ou e-mail<input id="lgU" autocomplete="username"></label><label>Senha<input id="lgS" type="password" autocomplete="current-password"></label>' +
     '<button class="btn pri" id="lgOk" style="width:100%">Entrar</button><div class="err" id="lgE">' + esc(E.erro) + '</div></div>';
 }
-function telaConversa() {
+function telaAviso() {
+  if (!E.aviso) return '';
+  var p = E.aviso.split('|');
+  return '<div class="aviso">' + esc(p[0]) + (p[1] ? '<input readonly value="' + esc(p[1]) + '">' : '') + ' <button class="btn" id="avisoX" style="margin-top:6px;padding:3px 8px">ok</button></div>';
+}
+function telaConversa() { return telaAviso() + telaConversa0(); }
+function telaConversa0() {
   var c = E.conversa;
   if (!c) return '<div class="card"><p class="mut" style="margin:0">Abra uma conversa para ver o cliente.</p></div>' + cardAssinatura();
   if (c.grupo) return '<div class="card"><p class="nome">' + esc(c.nome) + '</p><p class="mut">Conversa em grupo: o CRM acompanha só conversas individuais.</p></div>' + cardAssinatura();
   var tel = c.telefone || E.telManual[c.nome] || '';
-  if (!tel) return '<div class="card"><p class="nome">' + esc(c.nome) + '</p><p class="mut">Não consegui ler o telefone desta conversa. Digite uma vez e eu guardo para este contato.</p>' +
-    '<label>Telefone com DDD<input id="tmT" placeholder="81 99999-9999"></label><button class="btn pri" id="tmOk">Usar este telefone</button></div>' + cardAssinatura();
+  if (!tel) return '<div class="card"><p class="nome">' + esc(c.nome) + '</p>' + '<p class="mut">' + (E.perfilTentado[c.chave] === 'lendo' ? 'Lendo o telefone no perfil do contato…' : 'O WhatsApp não mostra o número nesta conversa. Leio no perfil do contato ou você digita uma vez; eu guardo.') + '</p>' +
+    '<button class="btn" id="tmPerfil" style="width:100%;margin-bottom:8px">Ler o telefone no perfil do contato</button><label>Ou digite o telefone com DDD<input id="tmT" placeholder="81 99999-9999"></label><button class="btn pri" id="tmOk">Usar este telefone</button></div>' + cardAssinatura();
   if (E.carregando && !E.dados) return '<div class="card"><p class="mut" style="margin:0">Procurando ' + esc(c.nome) + '…</p></div>';
   if (E.erro && !E.dados) return '<div class="card"><p class="err">' + esc(E.erro) + '</p><button class="btn" id="tentar">Tentar de novo</button></div>';
   var d = E.dados || {};
@@ -166,7 +239,7 @@ function telaCliente(d) {
   html += '<div class="card"><h3>Orçamentos</h3>' + ((d.orcamentos || []).slice(0, 6).map(function (o) {
     return '<div class="orc"><div><b>' + esc(o.numero) + ' ' + esc(o.versao) + '</b><div class="mut">' + brl(o.valorFinal) + (o.area > 0 ? ' · ' + m2(o.area) : '') + '</div></div><button class="btn" data-orc="' + esc(o.id) + '">Abrir</button></div>';
   }).join('') || '<p class="mut" style="margin:0 0 6px">Nenhum orçamento ainda.</p>') +
-    '<div class="row" style="margin-top:8px"><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verCrm">Ficha completa no CRM</button></div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn" id="novoOrc">+ Novo orçamento</button><button class="btn" id="verCrm">Ficha completa no CRM</button><button class="btn" id="notaCrm" title="Escreve o link do CRM nas notas do contato no WhatsApp">Link do CRM nas notas</button></div>' +
     ((d.anexos || []).length ? '<p class="mut" style="margin:8px 0 0">' + d.anexos.length + ' anexo(s) na ficha do CRM</p>' : '') + '</div>';
   html += '<div class="card"><h3>Linha do tempo</h3>' + ((d.eventos || []).slice(0, 8).map(function (e) {
     return '<div class="ev"><div class="mut">' + esc(quando(e.em)) + ' · ' + esc(e.por || '') + '</div>' + esc(e.texto || '') + '</div>';
@@ -189,7 +262,7 @@ function ligar() {
   if ((b = $('lgOk'))) {
     var entrar = function () {
       $('lgOk').disabled = true; E.erro = '';
-      api('login', { login: $('lgU').value, senha: $('lgS').value }).then(function (r) { E.usuario = r.usuario; E.dados = null; buscar(true); sincronizarAssinaturas(); render(); })
+      api('login', { login: $('lgU').value, senha: $('lgS').value }).then(function (r) { E.usuario = r.usuario; E.dados = null; buscar(true); sincronizarAssinaturas(); render(); carregarDia(); })
         .catch(function (e) { E.erro = e.message; render(); });
     };
     b.onclick = entrar; $('lgS').onkeydown = function (ev) { if (ev.key === 'Enter') entrar(); };
@@ -199,9 +272,12 @@ function ligar() {
     var t = $('tmT').value.replace(/\D/g, ''); if (t.length < 10) return;
     E.telManual[E.conversa.nome] = t; gravar({ telManual: E.telManual }); buscar(true);
   };
+  if ((b = $('avisoX'))) b.onclick = function () { E.aviso = ''; render(); };
+  if ((b = $('notaCrm'))) b.onclick = function () { notaCrm(E.dados.cliente, true); };
+  if ((b = $('tmPerfil'))) b.onclick = function () { lerPerfil(true); };
   if ((b = $('cdOk'))) b.onclick = function () {
     var bt = this; bt.disabled = true;
-    api('crmCadastrar', { cliente: { nome: $('cdN').value, telefone: $('cdT').value, origem: $('cdO').value } }).then(function (r) { E.dados = r; render(); })
+    api('crmCadastrar', { cliente: { nome: $('cdN').value, telefone: $('cdT').value, origem: $('cdO').value } }).then(function (r) { E.dados = r; render(); carregarDia(); if (r.cliente) notaCrm(r.cliente); })
       .catch(function (e) { bt.disabled = false; $('cdE').textContent = e.message; });
   };
   if ((b = $('fFase'))) {
@@ -259,10 +335,20 @@ function ligarCliente() {
 
 /* ---------- conversa aberta → cliente ---------- */
 var seqBusca = 0;
+function lerPerfil(manual) {
+  var c = E.conversa; if (!c || c.grupo) return;
+  if (!manual && E.perfilTentado[c.chave]) return;
+  E.perfilTentado[c.chave] = 'lendo'; render();
+  W.lerTelefoneDoPerfil().then(function (tel) {
+    E.perfilTentado[c.chave] = 'feito';
+    if (E.conversa !== c) return;
+    if (tel && tel.length >= 10) { E.telManual[c.nome] = tel; gravar({ telManual: E.telManual }); buscar(true); } else render();
+  });
+}
 function buscar(forcar) {
   var c = E.conversa; if (!E.usuario || !c || c.grupo) { render(); return; }
   var tel = c.telefone || E.telManual[c.nome] || '';
-  if (!tel) { E.dados = null; render(); return; }
+  if (!tel) { E.dados = null; render(); lerPerfil(false); return; }
   var meu = ++seqBusca; E.carregando = true; E.erro = ''; if (forcar) E.dados = null; render();
   api('crmBuscar', { telefone: tel }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
     .catch(function (e) { if (meu !== seqBusca) return; E.carregando = false; E.erro = e.message; render(); });
@@ -270,7 +356,7 @@ function buscar(forcar) {
 setInterval(function () {
   var c = W.conversa(), k = c ? c.chave : '';
   if (k !== (E.conversa ? E.conversa.chave : '')) {
-    E.conversa = c; E.dados = null;
+    E.conversa = c; E.dados = null; E.aviso = '';
     /* enquanto o painel está aberto num campo, não troca a tela no meio da digitação */
     buscar(true);
   }
@@ -346,7 +432,7 @@ function subirFila() {
   if (!E.usuario || !E.fila.length) return;
   var lote = E.fila.slice(0, 200);
   api('crmToques', { itens: lote }).then(function () {
-    E.fila = E.fila.slice(lote.length); gravar({ fila: E.fila });
+    E.fila = E.fila.slice(lote.length); gravar({ fila: E.fila }); carregarDia();
     if (E.dados && E.dados.cliente) buscarSilencioso();
   }).catch(function () { /* fica na fila e tenta de novo */ });
 }
@@ -356,17 +442,19 @@ function buscarSilencioso() {
   api('crmBuscar', { telefone: tel }).then(function (r) { E.dados = r; render(); }).catch(function () {});
 }
 setInterval(subirFila, 30000);
+setInterval(carregarDia, 120000);
 window.addEventListener('beforeunload', subirFila);
 
 /* ---------- início ---------- */
-ler(['usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
+ler(['lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
   E.usuario = st.token ? st.usuario : null;
   E.largura = LARG[st.largura] ? st.largura : 'media'; E.aberto = st.aberto !== false;
+  E.lado = LADOS[st.lado] ? st.lado : 'direita'; E.notas = st.notas || {};
   E.apiUrl = st.apiUrl || SX_CONFIG.apiUrl; E.siteUrl = st.siteUrl || SX_CONFIG.siteUrl;
   if (!st.apiUrl) gravar({ apiUrl: E.apiUrl });
   E.telManual = st.telManual || {}; E.assinatura = st.assinatura || ''; E.assinaturas = st.assinaturas || [];
   E.assinaturaLigada = st.assinaturaLigada !== false; E.fila = st.fila || [];
   document.documentElement.appendChild(host);
-  render();
+  render(); carregarDia();
 });
 })();

@@ -96,4 +96,83 @@ W.observarEnvios = function (cb) {
   }, 700);
   new MutationObserver(function () { olhar(); }).observe(document.body, { childList: true, subtree: true });
 };
+
+/* ---------- dados do contato (gaveta que abre ao clicar no nome da conversa) ----------
+   Quando o WhatsApp não mostra o número na conversa (contato salvo com nome ou id "@lid"),
+   abrimos a gaveta do contato, lemos o telefone e fechamos. Tudo por código, sem IA. */
+var RE_TEL = /\+?\d{2}[\s().-]*\d{2}[\s().-]*\d{4,5}[\s.-]*\d{4}/;
+function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+function fora(el) { return !el.closest('#main') && !el.closest('#sommar-crm') && !el.closest('#side') && !el.closest('#pane-side'); }
+function textosTel() {
+  var out = new Map();
+  document.querySelectorAll('span, div[role="button"] > span, a').forEach(function (el) {
+    if (el.children.length > 2 || !fora(el) || !el.getClientRects().length) return;
+    var t = (el.textContent || '').trim(); if (t.length > 40) return;
+    var m = RE_TEL.exec(t); if (m) out.set(el, m[0]);
+  });
+  return out;
+}
+function cabecalhoClicavel() {
+  var t = document.querySelector(SEL.titulo); if (!t) return document.querySelector(SEL.cabecalho);
+  return t.closest('[role="button"]') || t.closest('header > div') || t;
+}
+function fecharGaveta(perto) {
+  var el = perto, achou = null;
+  for (var i = 0; el && i < 14 && !achou; i++, el = el.parentElement) {
+    achou = el.querySelector && el.querySelector('[aria-label="Fechar"], [aria-label="Close"], [data-icon="x"], [data-icon="close"], [data-icon="x-alt"]');
+  }
+  if (achou) { (achou.closest('button, [role="button"]') || achou).click(); return true; }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return false;
+}
+W.abrirGaveta = function () {
+  var antes = textosTel(), alvo = cabecalhoClicavel(); if (!alvo) return Promise.resolve(null);
+  alvo.click();
+  var t0 = Date.now();
+  return (function procurar() {
+    return espera(200).then(function () {
+      var novos = []; textosTel().forEach(function (v, el) { if (!antes.has(el)) novos.push([el, v]); });
+      if (novos.length) return { el: novos[0][0], telefone: digitos(novos[0][1]) };
+      if (Date.now() - t0 > 3000) return { el: null, telefone: '' };
+      return procurar();
+    });
+  })();
+};
+W.lerTelefoneDoPerfil = function () {
+  return W.abrirGaveta().then(function (g) {
+    if (!g) return '';
+    if (g.el) fecharGaveta(g.el); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return g.telefone;
+  });
+};
+/* notas do contato (WhatsApp Business): escreve o texto (o link do CRM) e salva.
+   Se não achar o campo de notas, devolve false e a extensão copia o link. */
+function porTexto(re, raiz) {
+  var l = (raiz || document).querySelectorAll('button, [role="button"], div[tabindex], span');
+  for (var i = 0; i < l.length; i++) { var t = (l[i].textContent || '').trim(); if (t.length < 40 && re.test(t) && fora(l[i])) return l[i].closest('button, [role="button"], div[tabindex]') || l[i]; }
+  return null;
+}
+W.adicionarNota = function (texto) {
+  return W.abrirGaveta().then(function (g) {
+    var perto = g && g.el;
+    var botao = porTexto(/^(adicionar nota|notas?|add note|notes?)$/i);
+    if (!botao) { if (perto) fecharGaveta(perto); return false; }
+    botao.click();
+    return espera(700).then(function () {
+      var campos = Array.prototype.slice.call(document.querySelectorAll('div[contenteditable="true"], textarea')).filter(function (el) { return fora(el); });
+      var campo = campos[campos.length - 1];
+      if (!campo) return false;
+      campo.focus();
+      var atual = campo.value != null ? campo.value : campo.innerText || '';
+      if (atual.indexOf(texto) >= 0) return true;
+      if (campo.tagName === 'TEXTAREA') { campo.value = (atual ? atual + '\n' : '') + texto; campo.dispatchEvent(new Event('input', { bubbles: true })); }
+      else { var r = document.createRange(); r.selectNodeContents(campo); r.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('insertText', false, (atual.trim() ? '\n' : '') + texto); }
+      return espera(300).then(function () {
+        var salvar = porTexto(/^(salvar|save|concluir|ok)$/i);
+        if (salvar) salvar.click();
+        return espera(500).then(function () { if (perto) fecharGaveta(perto); return !!salvar; });
+      });
+    });
+  }).catch(function () { return false; });
+};
 })();
