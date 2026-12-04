@@ -510,6 +510,9 @@ var seqBusca = 0;
 function lerPerfil(manual) {
   var c = E.conversa; if (!c || c.grupo) return;
   if (!manual && E.perfilTentado[c.chave]) return;
+  /* ler o perfil abre a gaveta do contato e tira o cursor da caixa: no automático, só quando a pessoa não está escrevendo */
+  if (!manual && W.digitando && W.digitando()) { E.perfilDepois = c.chave; return; }
+  E.perfilDepois = '';
   E.perfilTentado[c.chave] = 'lendo'; render();
   W.lerTelefoneDoPerfil().then(function (tel) {
     E.perfilTentado[c.chave] = 'feito';
@@ -537,8 +540,23 @@ function buscar(forcar) {
   api('crmBuscar', { telefone: tel, nome: c.nome }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (E.historico) carregarConv(); if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
     .catch(function (e) { if (meu !== seqBusca) return; E.carregando = false; E.erro = e.message; render(); });
 }
+/* a mesma conversa às vezes "pisca" na leitura da página (o cabeçalho muda, mensagens novas entram, o número some por um instante).
+   Só troca de conversa quando o nome muda, e só depois de ver a troca em duas leituras seguidas; o número achado fica guardado. */
+var trocaVista = '';
+function conversaEstavel() {
+  var c = W.conversa(), a = E.conversa;
+  if (a && c && c.nome === a.nome && c.grupo === a.grupo) {
+    if (!c.telefone || c.telefone === a.telefone) { trocaVista = ''; return a; }
+    if (!a.telefone) { a.telefone = c.telefone; a.chave = c.chave; trocaVista = ''; if (!E.dados || !E.dados.cliente) buscar(false); return a; }
+  }
+  var k = c ? c.nome + '|' + (c.grupo ? 'g' : '') : '';
+  if (!a && c) { trocaVista = ''; return c; }           /* abriu a primeira conversa */
+  if (trocaVista !== k) { trocaVista = k; return a; }   /* espera confirmar na próxima leitura */
+  trocaVista = ''; return c;
+}
 setInterval(function () {
-  var c = W.conversa(), k = c ? c.chave : '';
+  var c = conversaEstavel(), k = c ? c.chave : '';
+  if (E.perfilDepois && E.conversa && E.perfilDepois === E.conversa.chave && !W.digitando()) lerPerfil(false);
   if (k !== (E.conversa ? E.conversa.chave : '')) {
     E.conversa = c; E.dados = null; E.aviso = ''; E.conv = null; E.convQ = ''; E.convDesde = Date.now(); E.calc = null; E.calcRes = null; E.calcOrc = null; E.selMsg = null; E.salvoInfo = null; E.salvoNovas = 0; E.procura = null; E.confirmarParecido = false; if (E.tela === 'calc') E.tela = '';
     /* enquanto o painel está aberto num campo, não troca a tela no meio da digitação */
