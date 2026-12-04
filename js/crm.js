@@ -31,8 +31,8 @@ function touchTxt(t, curto) {
   if (t.touchesBase) p.push('base do Asana: ' + t.touchesBase + ' até ' + NX.dataBR(String(t.touchesBaseEm || '').slice(0, 10)));
   var dias = (t.touchesLista || []).map(function (d) { return d.dia.split('-').reverse().slice(0, 2).join('/') + (d.por.length ? ' ' + d.por.join(', ') : '') + (d.ligacao ? ' (ligação)' : d.historico ? ' (histórico)' : ''); });
   var tit = 'Touch = 1 por dia com mensagem enviada ou ligação, não importa quantas mensagens.' + (dias.length ? '\nDias: ' + dias.join(' · ') : '') + (p.length ? '\n' + p.join('') : '');
-  return '<b title="' + esc(tit) + '" style="cursor:help">' + n + '</b> touch' + (n === 1 ? '' : 'es') + (!curto && p.length ? ' <span class="muted">(' + p.join('') + ')</span>' : '') +
-    (!curto && dias.length ? ' <span class="muted" title="' + esc(tit) + '">· dias: ' + esc(dias.slice(-6).join(' · ')) + '</span>' : '') +
+  return '<span title="' + esc(tit) + '" style="cursor:help"><b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (!curto && t.touchesBase ? ' <span class="muted">(com Asana)</span>' : '') + '</span>' +
+
     (t.touchesFase != null ? ' <span class="muted">· <b>' + t.touchesFase + '</b> na fase</span>' : '');
 }
 /* 1ª resposta ainda pendente (lead novo do CRM; quem veio do Asana não tem esse registro) */
@@ -361,7 +361,7 @@ function ficha(clienteId, aba) {
         info('1ª resposta', !r.resposta ? '—' : r.resposta.respondido ? (r.resposta.antesDoCadastro ? 'antes do cadastro' : fmtMin(r.resposta.minutos) + ' <span class="muted">(' + fmtMin(r.resposta.minutosUteis) + ' em horário comercial) · ' + (r.resposta.via === 'ligacao' ? 'ligação' : 'mensagem') + (r.resposta.por ? ' · ' + esc(r.resposta.por) : '') + '</span>') :
           r.resposta.importado ? '<span class="muted">não medida (lead veio do Asana)</span>' : r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
-        (r.toques && r.toques.atividades != null ? info('Atividades', '<b>' + r.toques.atividades + '</b> <span class="muted">· ' + (r.toques.atividadesHoje || 0) + ' hoje (1 por conversa no dia + 1 por orçamento feito + visitas/reuniões feitas)</span>') : '') +
+        (r.toques && r.toques.atividades != null ? info('Atividades', '<span title="Por cliente e por dia: 1 por conversa (mensagens e/ou ligação), 1 por orçamento feito e 1 por visita, medição, reunião ou aplicação feita. Mudar fase ou agendar não conta." style="cursor:help"><b>' + r.toques.atividades + '</b> <span class="muted">· ' + (r.toques.atividadesHoje || 0) + ' hoje</span></span>') : '') +
         info('Cliente falou', s.ultimoCliente ? NX.dataBR(s.ultimoCliente) + ' <span class="muted">(' + quando(s.ultimoCliente) + ')</span>' : '<span class="muted">sem mensagem dele salva</span>') +
         info('Nós falamos', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
         info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
