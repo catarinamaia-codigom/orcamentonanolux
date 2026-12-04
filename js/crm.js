@@ -28,8 +28,11 @@ function estrelas(n, editavel) {
 /* touch = mensagem enviada ou ligação tentada; no máximo 1 por dia */
 function touchTxt(t, curto) {
   t = t || {}; var n = t.touches || 0, p = [];
-  if (t.touchesBase) p.push(t.touchesBase + ' do Asana + ' + (t.touchesDias || 0) + ' no CRM');
-  return '<b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (!curto && p.length ? ' <span class="muted">(' + p.join('') + ')</span>' : '') +
+  if (t.touchesBase) p.push('base do Asana: ' + t.touchesBase + ' até ' + NX.dataBR(String(t.touchesBaseEm || '').slice(0, 10)));
+  var dias = (t.touchesLista || []).map(function (d) { return d.dia.split('-').reverse().slice(0, 2).join('/') + (d.por.length ? ' ' + d.por.join(', ') : '') + (d.ligacao ? ' (ligação)' : d.historico ? ' (histórico)' : ''); });
+  var tit = 'Touch = 1 por dia com mensagem enviada ou ligação, não importa quantas mensagens.' + (dias.length ? '\nDias: ' + dias.join(' · ') : '') + (p.length ? '\n' + p.join('') : '');
+  return '<span title="' + esc(tit) + '" style="cursor:help"><b>' + n + '</b> touch' + (n === 1 ? '' : 'es') + (!curto && t.touchesBase ? ' <span class="muted">(com Asana)</span>' : '') + '</span>' +
+
     (t.touchesFase != null ? ' <span class="muted">· <b>' + t.touchesFase + '</b> na fase</span>' : '');
 }
 /* 1ª resposta ainda pendente (lead novo do CRM; quem veio do Asana não tem esse registro) */
@@ -50,7 +53,7 @@ NX.paginas.crm = function (view) {
   var q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('ver') && VER[q.get('ver')] != null) F.ver = q.get('ver');
   view.innerHTML = '<div class="crm-orbs" aria-hidden="true"><i></i><i></i><i></i></div><div class="page crm-glass"><div class="page-head"><div><h1>CRM SOMMAR</h1><div class="sub">Funil por fase, próxima atividade, atrasados e parados. Tudo o que é feito pela extensão do WhatsApp aparece aqui.</div></div>' +
-    '<div class="actions"><div class="seg" id="crmModo"><button type="button" data-modo="kanban">▦ Kanban</button><button type="button" data-modo="calendario">📅 Calendário</button></div><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
+    '<div class="actions"><div class="seg" id="crmModo"><button type="button" data-modo="kanban">▦ Kanban</button><button type="button" data-modo="calendario">📅 Calendário</button></div><button class="btn ghost" id="crmLeads" type="button" title="Traz agora os leads novos da planilha do formulário (o sistema também confere sozinho a cada minuto)">Atualizar leads formulário</button><button class="btn ghost" id="crmRef" type="button">Atualizar</button><button class="btn primary" id="crmNovo" type="button">+ Novo cliente</button></div></div>' +
     '<div class="card" style="padding:14px 16px;margin-bottom:14px"><div class="grid" style="grid-template-columns:2fr ' + (dir ? '1fr ' : '') + '1fr"><label class="f">Buscar<input type="search" id="crmQ" placeholder="Nome ou telefone" value="' + esc(F.q) + '"></label>' +
       (dir ? '<label class="f">Responsável<select id="crmResp"><option value="">Todos</option></select></label>' : '') +
       '<label class="f">Mostrar<select id="crmVer">' + Object.keys(VER).map(function (k) { return '<option value="' + k + '">' + VER[k] + '</option>'; }).join('') + '</select></label></div>' +
@@ -70,6 +73,7 @@ NX.paginas.crm = function (view) {
   $('#crmVer').value = F.ver;
   $('#crmVer').onchange = function () { F.ver = this.value; quadro(); };
   $('#crmNovo').onclick = function () { novoCliente(); };
+  $('#crmLeads').onclick = function () { atualizarLeads(this); };
   $('#crmRef').onclick = function () { var b = this; b.disabled = true; carregar().then(function () { b.disabled = false; quadro(); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
   $('#crmCores').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
   $('#crmSum').addEventListener('click', function (e) { var t = e.target.closest('[data-ver]'); if (!t) return; F.ver = F.ver === t.dataset.ver ? '' : t.dataset.ver; $('#crmVer').value = F.ver; quadro(); });
@@ -149,8 +153,9 @@ function quadro() {
   var cb = function (k, txt) { return '<button type="button" class="crm-cor ' + k + (F.ver === k ? ' on' : '') + '" data-ver="' + k + '"><i></i><b>' + nc(k) + '</b> ' + txt + '</button>'; };
   $('#crmCores').innerHTML = cb('vermelho', 'mais de ' + L.vermelho + ' dias sem contato nosso e nada agendado') + cb('amarelo', 'mais de ' + L.amarelo + ' dias sem retorno do cliente') + cb('verde', 'cliente falou nos últimos ' + L.verde + ' dias');
   $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
-  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
+  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmLeadsCfg" type="button">Leads do formulário: ajustes</button><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
   var ba = $('#crmAsana'); if (ba) ba.onclick = importarAsana;
+  var blc = $('#crmLeadsCfg'); if (blc) blc.onclick = ajustesLeads;
   var bl = $('#crmLigOrc'); if (bl) bl.onclick = ligarOrcamentos;
   var bc = $('#crmCriar');
   if (bc) bc.onclick = function () {
@@ -282,11 +287,52 @@ function funilHtml() {
       return '<div class="crm-cv' + (x.pct != null && x.pct < 40 ? ' baixo' : '') + '" title="' + x.avancaram + ' de ' + x.chegaram + ' avançaram"><small>' + esc(x.de) + ' →</small><b>' + pct(x.pct) + '</b><i style="width:' + (x.pct || 0) + '%"></i></div>';
     }).join('') + '</div></details>';
 }
+/* ---------- leads do formulário (planilha Leads Facebook) ---------- */
+function resumoLeads(r) {
+  var p = [];
+  if (r.novos.length) p.push(r.novos.length + ' novo(s)');
+  if (r.novamente.length) p.push('🔥 ' + r.novamente.length + ' cadastrou(aram) novamente');
+  if (r.repetidos.length) p.push(r.repetidos.length + ' repetido(s) em menos de 2 dias');
+  if (r.semTelefone.length) p.push(r.semTelefone.length + ' sem telefone');
+  return p.length ? p.join(' · ') : 'Nenhum lead novo na planilha';
+}
+function atualizarLeads(b) {
+  b.disabled = true; var t0 = b.textContent; b.textContent = 'Buscando leads…';
+  NX.api('crmLeadsAtualizar', {}).then(function (r) { b.disabled = false; b.textContent = t0; NX.toast(resumoLeads(r)); return carregar().then(quadro); })
+    .catch(function (e) { b.disabled = false; b.textContent = t0; NX.toast(e.message, true); });
+}
+function ajustesLeads() {
+  NX.api('crmLeadsConfig', {}).then(function (r) {
+    var c = r.config, ult = c.ultimoResultado;
+    NX.modal('<div class="modal-h"><div><h2>Leads do formulário</h2><p>Cada lead novo da planilha vira cliente na fase Leads Formulário, com nome, telefone e a descrição (onde o sol incomoda, data, campanha e ads). Quem se cadastrar de novo 2 dias ou mais depois ganha a tag "Cadastrou novamente", um aviso e sobe na fila.</p></div><button class="iconbtn" data-fechar type="button">✕</button></div>' +
+      '<div class="modal-b"><div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">' +
+      '<label class="f full">Planilha<input type="text" id="lpP" value="' + esc('https://docs.google.com/spreadsheets/d/' + c.planilha) + '"></label>' +
+      '<label class="f">Trazer leads cadastrados a partir de<input type="date" id="lpD" value="' + esc(c.desde || new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)) + '"></label>' +
+      '<label class="f">Responsável pelos leads novos<select id="lpR"><option value="">Automático (1º vendedor)</option>' + r.equipe.map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === c.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="chk full"><input type="checkbox" id="lpA"' + (c.ativo ? ' checked' : '') + '> Conferir a planilha sozinho a cada minuto</label></div>' +
+      '<p class="muted" style="font-size:12.5px;margin-top:10px">' + (c.ultimaVez ? 'Última conferência: ' + esc(NX.dataBR(c.ultimaVez.slice(0, 10))) + ' ' + esc(new Date(c.ultimaVez).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) + (ult ? ' · ' + ult.novos + ' novo(s), ' + ult.novamente + ' de novo · por ' + esc(ult.por) : '') : 'Ainda não conferiu nenhuma vez.') + '</p>' +
+      '<div id="lpPrev"></div></div>' +
+      '<div class="modal-f" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="lpG" type="button" title="Liga a conferência automática no Apps Script (uma vez)">Ligar conferência automática</button><button class="btn ghost" id="lpS" type="button">Prévia (não grava)</button><button class="btn primary" id="lpOk" type="button">Salvar e trazer agora</button></div>', function (m, fechar) {
+    var salvar = function () { return NX.api('crmLeadsConfig', { planilha: $('#lpP', m).value, desde: $('#lpD', m).value, responsavelId: $('#lpR', m).value, ativo: $('#lpA', m).checked }); };
+    $('#lpS', m).onclick = function () {
+      var b = this; b.disabled = true;
+      salvar().then(function () { return NX.api('crmLeadsAtualizar', { simular: true }); }).then(function (x) {
+        b.disabled = false;
+        var l = function (t, arr) { return arr.length ? '<p style="margin:8px 0 2px"><b>' + t + '</b></p><ul style="margin:0;padding-left:18px;font-size:12.5px">' + arr.slice(0, 40).map(function (i) { return '<li>' + esc(i.nome || '—') + ' · ' + esc(i.telefone) + ' · ' + esc(NX.dataBR(i.em.slice(0, 10))) + (i.cliente ? ' (já é ' + esc(i.cliente) + ')' : '') + '</li>'; }).join('') + (arr.length > 40 ? '<li>… e mais ' + (arr.length - 40) + '</li>' : '') + '</ul>' : ''; };
+        $('#lpPrev', m).innerHTML = '<div class="card" style="padding:12px;margin-top:10px"><b>' + esc(resumoLeads(x)) + '</b> <span class="muted">· ' + x.total + ' lead(s) desde ' + esc(NX.dataBR(x.desde)) + ' · responsável: ' + esc(x.responsavel || '—') + '</span>' + l('Novos clientes', x.novos) + l('🔥 Cadastraram novamente', x.novamente) + '</div>';
+      }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); });
+    };
+    $('#lpOk', m).onclick = function () { var b = this; b.disabled = true; salvar().then(function () { return NX.api('crmLeadsAtualizar', {}); }).then(function (x) { NX.toast(resumoLeads(x)); fechar(); return carregar().then(quadro); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); }); };
+    $('#lpG', m).onclick = function () { var b = this; b.disabled = true; NX.api('crmLeadsGatilho', {}).then(function () { b.textContent = '✓ Conferência automática ligada'; NX.toast('Pronto: a planilha será conferida a cada minuto'); }).catch(function (e) { b.disabled = false; NX.toast('O Apps Script ainda não tem permissão para gatilhos. Abra o editor, escolha a função instalarGatilhoLeads e clique em Executar uma vez. (' + e.message + ')', true); }); };
+    });
+  }).catch(function (e) { NX.toast(e.message, true); });
+}
+function tagsHtml(n) { return (n && n.tags || []).map(function (t) { return '<span class="crm-tagq">🔥 ' + esc(t) + '</span>'; }).join(''); }
 function cartao(c) {
   var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
   var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
   return '<div role="button" tabindex="0" class="crm-card' + (s.cor ? ' cor-' + s.cor : '') + '" data-cli="' + esc(c.cliente.id) + '">' +
-    '<div class="crm-card-h"><b>' + esc(c.cliente.nome) + '</b>' + estrelas(n.prioridade, true) + '</div>' +
+    '<div class="crm-card-h"><b>' + esc(c.cliente.nome) + '</b>' + estrelas(n.prioridade, true) + '</div>' + (n.tags && n.tags.length ? '<div>' + tagsHtml(n) + '</div>' : '') +
     (n.status ? '<span class="crm-st">' + esc(n.status) + '</span>' : '') +
     '<span class="crm-ln">' + (o ? brl(o.valorFinal) + (o.area > 0 ? ' · ' + f2(o.area) + ' m²' : '') : (n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + (n.asana.area > 0 ? ' · ' + f2(n.asana.area) + ' m²' : '') + ' <span class="muted">· Asana</span>' : '<span class="muted">sem orçamento</span>')) + '</span>' +
     '<span class="crm-ln muted" title="Última mensagem do cliente salva pela extensão">Cliente falou: ' + (s.ultimoCliente ? dataCurta(s.ultimoCliente) + ' (' + quando(s.ultimoCliente) + ')' : 'sem mensagem salva') + '</span>' +
@@ -325,7 +371,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['contato', 'Contato'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
+var TIPO_EV = { recadastro: '🔥 Cadastrou novamente', importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -347,7 +393,7 @@ function ficha(clienteId, aba) {
     var r = R, c = r.cliente, n = r.negocio || {}, cfg = r.config, s = r.situacao || {}, v = r.vigente, wa = linkWhats(c.telefone), dir = NX.eDiretor();
     var cont = $('#crmFicha', M); if (!cont) return;
     M.style.maxWidth = A === 'gestao' ? '1320px' : '1040px';
-    cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) +
+    cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) + tagsHtml(n) +
         (s.atrasado ? '<span class="tag crm-tag-atr">Atrasado</span>' : s.parado ? '<span class="tag crm-tag-parado">Parado</span>' : '') + '</div>' +
         '<p>' + esc(c.telefone || 'sem telefone') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p></div>' +
         '<div class="inline" style="gap:8px">' + (wa ? '<a class="btn small crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener">' + WA + ' Abrir no WhatsApp</a>' : '') + '<button class="btn ghost small" id="fxF" type="button">Fechar</button></div></div>' +
@@ -358,6 +404,7 @@ function ficha(clienteId, aba) {
         info('1ª resposta', !r.resposta ? '—' : r.resposta.respondido ? (r.resposta.antesDoCadastro ? 'antes do cadastro' : fmtMin(r.resposta.minutos) + ' <span class="muted">(' + fmtMin(r.resposta.minutosUteis) + ' em horário comercial) · ' + (r.resposta.via === 'ligacao' ? 'ligação' : 'mensagem') + (r.resposta.por ? ' · ' + esc(r.resposta.por) : '') + '</span>') :
           r.resposta.importado ? '<span class="muted">não medida (lead veio do Asana)</span>' : r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
+        (r.toques && r.toques.atividades != null ? info('Atividades', '<span title="Por cliente e por dia: 1 por conversa (mensagens e/ou ligação), 1 por orçamento feito e 1 por visita, medição, reunião ou aplicação feita. Mudar fase ou agendar não conta." style="cursor:help"><b>' + r.toques.atividades + '</b> <span class="muted">· ' + (r.toques.atividadesHoje || 0) + ' hoje</span></span>') : '') +
         info('Cliente falou', s.ultimoCliente ? NX.dataBR(s.ultimoCliente) + ' <span class="muted">(' + quando(s.ultimoCliente) + ')</span>' : '<span class="muted">sem mensagem dele salva</span>') +
         info('Nós falamos', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
         info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +

@@ -186,7 +186,7 @@ function render() {
 }
 
 /* ---------- barra de alertas: o que a gestão comentou, análises, marcações e atrasados, com texto que roda ---------- */
-var ROT_AL = { analise: 'Análise da gestão na sua conversa', obsMsg: 'A gestão comentou uma mensagem', comentario: 'Você foi marcado(a) num comentário', pedidoAcesso: 'Pedido de acesso a cliente', acesso: 'Acesso liberado', kpi: 'Análise estratégica', importacao: 'Histórico importado' };
+var ROT_AL = { recadastro: '🔥 Lead se cadastrou novamente! Quentinho!', cadastro: 'Novo lead do formulário', analise: 'Análise da gestão na sua conversa', obsMsg: 'A gestão comentou uma mensagem', comentario: 'Você foi marcado(a) num comentário', pedidoAcesso: 'Pedido de acesso a cliente', acesso: 'Acesso liberado', kpi: 'Análise estratégica', importacao: 'Histórico importado' };
 function listaAlertas() {
   var a = (E.meuDia && E.meuDia.alertas) || {}, l = [];
   (a.mencoes || []).slice().reverse().forEach(function (x) { l.push({ id: x.id, clienteId: x.clienteId, tel: x.telefone, gestao: /analise|obsMsg/.test(x.tipo), t: (ROT_AL[x.tipo] || 'Novidade no CRM') + (x.cliente ? ': ' + x.cliente : ''), s: (x.por ? x.por + ' · ' : '') + String(x.texto || '').replace(/\s+/g, ' ') }); });
@@ -314,9 +314,9 @@ function telaCliente(d) {
   var estr = ''; for (var i = 1; i <= 5; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5">★</button>';
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
   var dd = function (x) { return x === 0 ? 'hoje' : x === 1 ? '1 dia' : x + ' dias'; }, dt = function (x) { return esc(x.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(x)) + ')</span>'; };
-  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' +
+  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' + ((n.tags || []).length ? '<p style="margin:0 0 4px">' + n.tags.map(function (t) { return '<span class="tag red" style="margin-right:4px">🔥 ' + esc(t) + '</span>'; }).join('') + '</p>' : '') +
     '<div class="row" style="justify-content:space-between;margin:2px 0 6px;flex-wrap:nowrap"><p class="mut" style="margin:0">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p><button class="btn mini crm" id="abrirCrm" title="Abrir a ficha deste cliente no CRM SOMMAR">↗ Abrir no CRM</button></div>' +
-    '<span class="tch" title="Touch = mensagem enviada ou ligação tentada (atendida ou não), no máximo 1 por dia"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">' + (t.touchesFase != null ? '&nbsp;· ' + t.touchesFase + ' na fase atual' : '') + (t.touchesBase ? ' · ' + t.touchesBase + ' do Asana' : '') + '</span></span>' +
+    '<span class="tch" title="' + esc('Touch = 1 por dia com mensagem enviada ou ligação, não importa quantas mensagens.' + ((t.touchesLista || []).length ? '\nDias: ' + t.touchesLista.map(function (d) { return d.dia.split('-').reverse().slice(0, 2).join('/') + (d.por.length ? ' ' + d.por.join(', ') : ''); }).join(' · ') : '') + (t.touchesBase ? '\nBase do Asana: ' + t.touchesBase : '')) + '"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">' + (t.touchesFase != null ? '&nbsp;· ' + t.touchesFase + ' na fase atual' : '') + (t.touchesBase ? ' · ' + t.touchesBase + ' do Asana' : '') + '</span></span>' +
     (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : '') +
     (si.diasSemRetorno ? '<p class="tag ' + (si.cor === 'vermelho' ? 'red' : si.cor === 'amarelo' ? 'al' : si.cor === 'verde' ? 'ok' : '') + '" style="margin:0 4px 6px 0" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + dd(si.diasSemRetorno) + '</p>' : '') +
     (si.parado ? '<p class="tag al" style="margin:0 4px 6px 0" title="Dias desde a última vez que nós falamos com o cliente">Parado há ' + (si.diasSemContato == null ? 'muito tempo' : dd(si.diasSemContato)) + '</p>' : '') +
@@ -325,6 +325,7 @@ function telaCliente(d) {
     '<div class="kv"><span>Fase</span><b>' + esc(n.fase || 'sem fase') + '</b>' + (n.status ? '<span>Status</span><b>' + esc(n.status) + '</b>' : '') +
     '<span>Responsável</span><b>' + esc(n.responsavel || '—') + '</b>' +
     '<span>Touches no mês</span><b>' + (t.touchesMes || 0) + '</b>' +
+    (t.atividades != null ? '<span>Atividades</span><b>' + t.atividades + (t.atividadesHoje ? ' <span class="mut">(' + t.atividadesHoje + ' hoje)</span>' : '') + '</b>' : '') +
     '<span>Cliente falou</span><b>' + (si.ultimoCliente ? dt(si.ultimoCliente) : '<span class="mut">sem mensagem salva</span>') + '</b>' +
     '<span>Nós falamos</span><b>' + (si.ultimoContato ? dt(si.ultimoContato) : 'nunca') + '</b>' +
     '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : 'nada agendado') + '</b>' +
@@ -510,6 +511,9 @@ var seqBusca = 0;
 function lerPerfil(manual) {
   var c = E.conversa; if (!c || c.grupo) return;
   if (!manual && E.perfilTentado[c.chave]) return;
+  /* ler o perfil abre a gaveta do contato e tira o cursor da caixa: no automático, só quando a pessoa não está escrevendo */
+  if (!manual && W.digitando && W.digitando()) { E.perfilDepois = c.chave; return; }
+  E.perfilDepois = '';
   E.perfilTentado[c.chave] = 'lendo'; render();
   W.lerTelefoneDoPerfil().then(function (tel) {
     E.perfilTentado[c.chave] = 'feito';
@@ -537,8 +541,23 @@ function buscar(forcar) {
   api('crmBuscar', { telefone: tel, nome: c.nome }).then(function (r) { if (meu !== seqBusca) return; E.carregando = false; E.dados = r; if (E.historico) carregarConv(); if (r.assinaturas && r.assinaturas.length && !E.assinaturas.length) { E.assinaturas = r.assinaturas; barraAssinatura(true); } render(); })
     .catch(function (e) { if (meu !== seqBusca) return; E.carregando = false; E.erro = e.message; render(); });
 }
+/* a mesma conversa às vezes "pisca" na leitura da página (o cabeçalho muda, mensagens novas entram, o número some por um instante).
+   Só troca de conversa quando o nome muda, e só depois de ver a troca em duas leituras seguidas; o número achado fica guardado. */
+var trocaVista = '';
+function conversaEstavel() {
+  var c = W.conversa(), a = E.conversa;
+  if (a && c && c.nome === a.nome && c.grupo === a.grupo) {
+    if (!c.telefone || c.telefone === a.telefone) { trocaVista = ''; return a; }
+    if (!a.telefone) { a.telefone = c.telefone; a.chave = c.chave; trocaVista = ''; if (!E.dados || !E.dados.cliente) buscar(false); return a; }
+  }
+  var k = c ? c.nome + '|' + (c.grupo ? 'g' : '') : '';
+  if (!a && c) { trocaVista = ''; return c; }           /* abriu a primeira conversa */
+  if (trocaVista !== k) { trocaVista = k; return a; }   /* espera confirmar na próxima leitura */
+  trocaVista = ''; return c;
+}
 setInterval(function () {
-  var c = W.conversa(), k = c ? c.chave : '';
+  var c = conversaEstavel(), k = c ? c.chave : '';
+  if (E.perfilDepois && E.conversa && E.perfilDepois === E.conversa.chave && !W.digitando()) lerPerfil(false);
   if (k !== (E.conversa ? E.conversa.chave : '')) {
     E.conversa = c; E.dados = null; E.aviso = ''; E.conv = null; E.convQ = ''; E.convDesde = Date.now(); E.calc = null; E.calcRes = null; E.calcOrc = null; E.selMsg = null; E.salvoInfo = null; E.salvoNovas = 0; E.procura = null; E.confirmarParecido = false; if (E.tela === 'calc') E.tela = '';
     /* enquanto o painel está aberto num campo, não troca a tela no meio da digitação */
@@ -1120,7 +1139,7 @@ function renderAgenda() {
     '<button class="ch' + (E.agSoAtr ? ' on' : '') + '" id="agAtr">Só atrasadas</button></div><div class="l">' +
     (dias.length ? dias.map(function (k) {
       return '<div class="d">' + esc(nomeDia(k)) + ' · ' + porDia[k].length + '</div>' + porDia[k].map(function (a) {
-        return '<div class="i' + (a.atrasado ? ' atr' : '') + '"><div class="x" data-agabrir="' + esc(a.telefone || '') + '" title="Abrir a conversa no WhatsApp"><b>' + (a.prioridade ? '<span style="color:#f5a623">' + new Array(a.prioridade + 1).join('★') + '</span> ' : '') + esc(a.nome) + '</b>' +
+        return '<div class="i' + (a.atrasado ? ' atr' : '') + '"><div class="x" data-agabrir="' + esc(a.telefone || '') + '" title="Abrir a conversa no WhatsApp"><b>' + (a.quente ? '🔥 ' : '') + (a.prioridade ? '<span style="color:#f5a623">' + new Array(a.prioridade + 1).join('★') + '</span> ' : '') + esc(a.nome) + '</b>' +
           '<div class="s">' + esc((a.tipo && a.tipo !== a.titulo ? a.tipo + ' · ' : '') + (a.titulo || '')) + '</div>' + (a.atrasado ? '<div class="r">desde ' + esc(String(a.em).split('-').reverse().slice(0, 2).join('/')) + '</div>' : '') + '</div>' +
           '<div class="bt"><button class="b" data-agfeita="' + esc(a.clienteId) + '" title="Marcar como feita">✓</button>' + (a.em !== hoje ? '<button class="b" data-aghoje="' + esc(a.clienteId) + '" title="Jogar para hoje">Hoje</button>' : '') + '</div></div>';
       }).join('');

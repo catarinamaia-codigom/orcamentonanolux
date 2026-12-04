@@ -50,7 +50,7 @@ function lado(el, id) {
 W.lado = lado;
 
 /* conversa aberta: nome do título e o telefone (do título, das mensagens ou do autor das mensagens) */
-var IGNORAR_TITULO = /^(clique|click|toque|tap|online|digitando|typing|visto por|last seen|dados do contato|contact info|business account|conta comercial)/i;
+var IGNORAR_TITULO = /^(clique|click|toque|tap|online|digitando|typing|gravando|recording|visto por|last seen|dados do contato|contact info|business account|conta comercial|\d+ selecionad|\d+ selected|etiqueta|label)/i;
 function tituloConversa() {
   var cands = [];
   ['#main header [data-testid="conversation-info-header-chat-title"]', '#main header span[dir="auto"][title]', '#main header span[title]', '#main header span[dir="auto"]', '#main header div[role="button"] span'].forEach(function (q) {
@@ -99,6 +99,11 @@ W.diagnostico = function () {
 W.rodape = function () { return document.querySelector(SEL.rodape); };
 W.caixa = function () { return document.querySelector(SEL.caixa); };
 W.botaoEnviar = function () { var b = document.querySelector(SEL.enviar); return b ? (b.closest('button') || b) : null; };
+var ultimaTecla = 0;
+['keydown', 'input', 'paste'].forEach(function (t) { document.addEventListener(t, function (ev) { var c = W.caixa(); if (c && ev.target && c.contains(ev.target)) ultimaTecla = Date.now(); }, true); });
+/* a pessoa está escrevendo? (digitou ou colou algo na caixa nos últimos 8 s) */
+W.digitando = function () { return Date.now() - ultimaTecla < 8000; };
+function cursorNoFim(c) { c.focus(); var r = document.createRange(); r.selectNodeContents(c); r.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
 W.textoCaixa = function () { var c = W.caixa(); return c ? (c.innerText || '').replace(/​/g, '').trim() : ''; };
 /* coloca um texto no começo da caixa de mensagem (a assinatura) */
 /* põe a assinatura no começo; com quebra, a mensagem continua na linha de baixo (como Shift+Enter) */
@@ -113,32 +118,84 @@ function caixaTexto(c) { return (c.innerText || '').replace(/\u200b/g, ''); }
 var espere = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
 /* a assinatura já está na primeira linha, sozinha? */
 W.assinaturaOk = function (txt) { var c = W.caixa(); if (!c) return false; var t = caixaTexto(c); return t.indexOf(txt) === 0 && /^\r?\n/.test(t.slice(txt.length)); };
-W.prefixar = function (txt, quebra) {
+/* espera o editor do WhatsApp registrar onde está o cursor. Em computadores mais lentos (ou Chrome mais antigo)
+   o editor só "vê" o cursor novo um instante depois; colar antes disso põe o texto no lugar antigo (no fim). */
+function cursorAssentou(ms) {
+  return new Promise(function (ok) {
+    var feito = false, fim = function () { if (feito) return; feito = true; document.removeEventListener('selectionchange', ev); setTimeout(ok, ms); };
+    var ev = function () { fim(); };
+    document.addEventListener('selectionchange', ev);
+    setTimeout(fim, 250);
+  });
+}
+/* tempo extra para o editor registrar o cursor; se uma vez não deu, a extensão passa a esperar mais neste computador */
+var folga = 80;
+function normal(t) { return String(t || '').replace(/​/g, '').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').trim(); }
+/* a caixa tem exatamente a assinatura + o texto que a pessoa escreveu? */
+function so(txt, antes) { var t = normal(caixaTexto(W.caixa() || document.body)); return t.indexOf(txt) === 0 && normal(t.slice(txt.length)) === normal(antes); }
+/* tira um trecho que entrou no lugar errado: seleciona exatamente o trecho e apaga */
+function apagarTrecho(c, ini, n) {
+  var w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), no, pos = 0, r = document.createRange(), ok1 = false, ok2 = false;
+  while ((no = w.nextNode())) {
+    var l = no.textContent.length;
+    if (!ok1 && ini <= pos + l) { r.setStart(no, ini - pos); ok1 = true; }
+    if (ok1 && ini + n <= pos + l) { r.setEnd(no, ini + n - pos); ok2 = true; break; }
+    pos += l;
+  }
+  if (!ok2) return Promise.resolve(false);
+  var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  return cursorAssentou(folga).then(function () { document.execCommand('delete'); return espere(60); }).then(function () { return true; });
+}
+W.assinaturaOk = function (txt) { var c = W.caixa(); if (!c) return false; var t = caixaTexto(c); return t.indexOf(txt) === 0 && /^\r?\n/.test(t.slice(txt.length)); };
+/* põe a assinatura sozinha na primeira linha. Devolve true só se a caixa ficar exatamente "assinatura + quebra + texto da pessoa";
+   em qualquer outro caso desfaz o que a extensão pôs e devolve false (a mensagem NÃO é enviada torta nem duplicada). */
+W.prefixar = function (txt, quebra, tentativa) {
   var c = W.caixa(); if (!c) return Promise.resolve(false);
-  var antes = caixaTexto(c), ja = antes.indexOf(txt) === 0;
+  var antes = caixaTexto(c), antesN = normal(antes);
+  if (antes.indexOf(txt) === 0 && (!quebra || W.assinaturaOk(txt))) return Promise.resolve(true);
   c.focus(); noComeco(c);
-  /* 1) colar "assinatura + quebra": o editor do WhatsApp transforma a quebra em linha nova */
-  if (!ja) try {
-    var dt = new DataTransfer(); dt.setData('text/plain', txt + (quebra ? '\n' : ''));
-    c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  } catch (e) {}
-  return espere(40).then(function () {
-    var t = caixaTexto(c);
-    if (t.indexOf(txt) !== 0) {
-      /* a colagem não entrou: volta ao texto original e escreve a assinatura */
-      if (t !== antes) { document.execCommand('selectAll'); document.execCommand('insertText', false, antes.trim()); }
-      noComeco(c); document.execCommand('insertText', false, txt);
+  return cursorAssentou(folga).then(function () {
+    /* o cursor tem que estar mesmo no começo da caixa */
+    var sel = window.getSelection(), r0 = sel.rangeCount ? sel.getRangeAt(0) : null, pre = r0 && document.createRange();
+    if (pre) { pre.selectNodeContents(c); pre.setEnd(r0.startContainer, r0.startOffset); }
+    if (!pre || pre.toString().replace(/​/g, '') !== '') return false;
+    if (antes.indexOf(txt) !== 0) {
+      try {
+        var dt = new DataTransfer(); dt.setData('text/plain', txt + (quebra ? '\n' : ''));
+        c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      } catch (e) {}
     }
-    if (!quebra || W.assinaturaOk(txt)) return true;
-    /* 2) falta a quebra: Shift+Enter logo depois da assinatura */
-    cursorDepois(c, txt.length);
-    var k = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: true, bubbles: true, cancelable: true };
-    c.dispatchEvent(new KeyboardEvent('keydown', k)); c.dispatchEvent(new KeyboardEvent('keypress', k)); c.dispatchEvent(new KeyboardEvent('keyup', k));
-    return espere(40).then(function () {
-      if (W.assinaturaOk(txt)) return true;
+    return espere(60).then(function () {
+      var t = caixaTexto(c);
+      if (normal(t) === antesN) {
+        /* a colagem não fez nada: escreve a assinatura no cursor (que já está no começo) */
+        document.execCommand('insertText', false, txt);
+        return espere(60).then(function () { return caixaTexto(c); });
+      }
+      return t;
+    }).then(function (t) {
+      if (t.indexOf(txt) !== 0) {
+        /* entrou no lugar errado: tira só o que a extensão pôs e não envia */
+        var i = t.lastIndexOf(txt);
+        folga = Math.min(folga * 4, 900);
+        return (i > 0 ? apagarTrecho(c, i, txt.length + (t.charAt(i + txt.length) === '\n' ? 1 : 0)) : Promise.resolve(false)).then(function () {
+          /* tenta de novo, com mais calma, se a caixa voltou a ser só o texto da pessoa */
+          return !tentativa && normal(caixaTexto(c)) === antesN ? W.prefixar(txt, quebra, 1) : false;
+        });
+      }
+      if (!quebra || W.assinaturaOk(txt)) return so(txt, antes);
+      /* falta a quebra: Shift+Enter logo depois da assinatura */
       cursorDepois(c, txt.length);
-      if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph');
-      return espere(40).then(function () { return W.assinaturaOk(txt); });
+      return cursorAssentou(folga).then(function () {
+        var k = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey: true, bubbles: true, cancelable: true };
+        c.dispatchEvent(new KeyboardEvent('keydown', k)); c.dispatchEvent(new KeyboardEvent('keypress', k)); c.dispatchEvent(new KeyboardEvent('keyup', k));
+        return espere(60);
+      }).then(function () {
+        if (W.assinaturaOk(txt)) return so(txt, antes);
+        cursorDepois(c, txt.length);
+        return cursorAssentou(folga).then(function () { if (!document.execCommand('insertLineBreak')) document.execCommand('insertParagraph'); return espere(60); })
+          .then(function () { return W.assinaturaOk(txt) && so(txt, antes); });
+      });
     });
   });
 };
@@ -211,32 +268,42 @@ function cabecalhoClicavel() {
   var t = document.querySelector(SEL.titulo); if (!t) return document.querySelector(SEL.cabecalho);
   return t.closest('[role="button"]') || t.closest('header > div') || t;
 }
-function fecharGaveta(perto) {
-  var el = perto, achou = null;
-  for (var i = 0; el && i < 14 && !achou; i++, el = el.parentElement) {
-    achou = el.querySelector && el.querySelector('[aria-label="Fechar"], [aria-label="Close"], [data-icon="x"], [data-icon="close"], [data-icon="x-alt"]');
+/* botões de fechar/voltar que estão na tela agora (fora da conversa e fora do painel da extensão) */
+var SEL_FECHAR = '[aria-label="Fechar"], [aria-label="Close"], [aria-label="Voltar"], [aria-label="Back"], [data-icon="x"], [data-icon="close"], [data-icon="x-alt"], [data-icon="back"], [data-icon="arrow-back"], [data-icon="ic-close"], [data-icon="close-refreshed"], [data-icon="wds-ic-close"]';
+function botoesFechar() { return Array.prototype.filter.call(document.querySelectorAll(SEL_FECHAR), function (b) { return !b.closest('#main') && !b.closest('#sommar-crm') && !b.closest('#side') && !b.closest('#pane-side') && b.getClientRects().length; }); }
+/* fecha a gaveta do contato que a extensão abriu: só clica num botão que apareceu junto com a gaveta.
+   Nunca manda Esc para a página: no WhatsApp o Esc fecha a conversa inteira. */
+function fecharGaveta(perto, antes) {
+  var novos = botoesFechar().filter(function (b) { return !antes || antes.indexOf(b) < 0; });
+  if (perto && novos.length > 1) {
+    var el = perto, achou = null;
+    for (var i = 0; el && i < 14 && !achou; i++, el = el.parentElement) achou = novos.filter(function (b) { return el.contains(b); })[0] || null;
+    if (achou) novos = [achou];
   }
-  if (achou) { (achou.closest('button, [role="button"]') || achou).click(); return true; }
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  return false;
+  if (!novos.length) return false;
+  (novos[0].closest('button, [role="button"]') || novos[0]).click();
+  return true;
 }
 W.abrirGaveta = function () {
-  var antes = textosTel(), alvo = cabecalhoClicavel(); if (!alvo) return Promise.resolve(null);
+  var antes = textosTel(), fechar = botoesFechar(), alvo = cabecalhoClicavel(); if (!alvo) return Promise.resolve(null);
   alvo.click();
   var t0 = Date.now();
   return (function procurar() {
     return espera(200).then(function () {
       var novos = []; textosTel().forEach(function (v, el) { if (!antes.has(el)) novos.push([el, v]); });
-      if (novos.length) return { el: novos[0][0], telefone: digitos(novos[0][1]) };
-      if (Date.now() - t0 > 3000) return { el: null, telefone: '' };
+      if (novos.length) return { el: novos[0][0], telefone: digitos(novos[0][1]), fechar: fechar };
+      if (Date.now() - t0 > 3000) return { el: null, telefone: '', fechar: fechar };
       return procurar();
     });
   })();
 };
 W.lerTelefoneDoPerfil = function () {
+  var c0 = W.caixa(), tinhaFoco = !!c0 && c0.contains(document.activeElement);
   return W.abrirGaveta().then(function (g) {
     if (!g) return '';
-    if (g.el) fecharGaveta(g.el); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fecharGaveta(g.el, g.fechar);
+    /* devolve o cursor para a caixa de mensagem, se estava lá */
+    var c = W.caixa(); if (tinhaFoco && c) setTimeout(function () { cursorNoFim(c); }, 150);
     return g.telefone;
   });
 };
@@ -251,7 +318,7 @@ W.adicionarNota = function (texto) {
   return W.abrirGaveta().then(function (g) {
     var perto = g && g.el;
     var botao = porTexto(/^(adicionar nota|notas?|add note|notes?)$/i);
-    if (!botao) { if (perto) fecharGaveta(perto); return false; }
+    if (!botao) { fecharGaveta(perto, g && g.fechar); return false; }
     botao.click();
     return espera(700).then(function () {
       var campos = Array.prototype.slice.call(document.querySelectorAll('div[contenteditable="true"], textarea')).filter(function (el) { return fora(el); });
@@ -265,7 +332,7 @@ W.adicionarNota = function (texto) {
       return espera(300).then(function () {
         var salvar = porTexto(/^(salvar|save|concluir|ok)$/i);
         if (salvar) salvar.click();
-        return espera(500).then(function () { if (perto) fecharGaveta(perto); return !!salvar; });
+        return espera(500).then(function () { fecharGaveta(perto, g && g.fechar); return !!salvar; });
       });
     });
   }).catch(function () { return false; });
