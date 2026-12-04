@@ -36,7 +36,16 @@ function touchTxt(t, curto) {
     (t.touchesFase != null ? ' <span class="muted">· <b>' + t.touchesFase + '</b> na fase</span>' : '');
 }
 /* 1ª resposta ainda pendente (lead novo do CRM; quem veio do Asana não tem esse registro) */
-function aguarda1a(c) { var r = c.resposta; return !!(r && !r.respondido && !r.fechado && !r.importado); }
+function aguarda1a(c) { var r = c.resposta; return !!(r && !r.respondido && !r.fechado && !r.importado && !r.manual); }
+/* 🔥 Cadastrou novamente: frase inteira por quenteDias desde o último recadastro; depois só 🔥 + número de cadastros (o 1º + os de novo) */
+function tagTexto(t, n, cfg) {
+  if (t !== 'Cadastrou novamente') return '🔥 ' + t;
+  var qtd = 1 + ((n && n.recadastros) || []).length, ult = (n && (n.ultimoRecadastro || n.quente)) || '', dias = (cfg && cfg.quenteDias) || 15;
+  var quente = ult && (Date.now() - new Date(ult).getTime()) / 864e5 < dias;
+  return quente ? '🔥 Cadastrou novamente' + (qtd > 2 ? ' (' + qtd + 'º cadastro)' : '') : '🔥 ' + qtd;
+}
+NX.crmTagTexto = tagTexto;
+function respNome(n) { return n.proximoResponsavel && n.proximoResponsavelId && n.proximoResponsavelId !== n.responsavelId ? n.proximoResponsavel : ''; }
 function diasTxt(d) { return d === 0 ? 'hoje' : d === 1 ? '1 dia' : d + ' dias'; }
 function fmtMin(m) { if (m == null) return '—'; m = Math.round(m); if (m < 60) return m + ' min'; if (m < 1440) return Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'min' : ''); var d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d + 'd' + (h ? ' ' + h + 'h' : ''); }
 NX.fmtMin = fmtMin;
@@ -64,7 +73,7 @@ NX.paginas.crm = function (view) {
         '<label class="f">Origem<select data-filtro="origem"><option value="">Todas</option></select></label>' +
         '<label class="f" style="flex-direction:row;align-items:center;gap:6px;margin-top:20px"><input type="checkbox" data-filtro="semResposta"' + (F.semResposta ? ' checked' : '') + ' style="width:auto"> Lead ainda sem resposta</label>' +
         '<div class="f"><span>&nbsp;</span><button class="btn small ghost" id="crmLimpar" type="button">Limpar filtros</button></div></div></details>' +
-      '<div id="crmAviso"></div></div>' +
+      '<div id="crmAviso"></div><div id="crmFimDia"></div></div>' +
     '<div class="tiles" id="crmSum"></div><div class="crm-cores" id="crmCores"></div><div id="crmFunil"></div><div class="crm-ordem" id="crmOrdem"></div><div class="crm-board" id="crmBoard"><div class="muted" style="padding:18px">Carregando o CRM…</div></div></div>';
   $('#crmQ').oninput = function () { F.q = this.value; quadro(); };
   $$('#crmModo [data-modo]').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === F.modo); b.onclick = function () { F.modo = b.dataset.modo; $$('#crmModo [data-modo]').forEach(function (x) { x.classList.toggle('on', x === b); }); quadro(); }; });
@@ -137,8 +146,50 @@ function filtrados() {
     return true;
   });
 }
+/* ---------- fim de expediente: clientes mexidos hoje que ficaram sem próxima atividade ---------- */
+function semAgendaHoje() {
+  var hj = hojeISO(), eu = S.user && S.user.id, dir = NX.eDiretor(), fech = (D.config && D.config.fasesFechadas) || [];
+  return D.cards.filter(function (c) {
+    var n = c.negocio, t = c.toques || {};
+    if (fech.indexOf(n.fase) >= 0 || t.ultimoDia !== hj) return false;
+    if (dir ? (F.resp && n.responsavelId !== F.resp) : (n.responsavelId !== eu && n.proximoResponsavelId !== eu)) return false;
+    return !n.proximoPassoEm || n.proximoPassoEm < hj;
+  });
+}
+var LAT = { aberta: false };
+function lateralSemAgenda() {
+  var el = $('#crmLat');
+  if (!LAT.aberta) { if (el) el.hidden = true; return; }
+  if (!el) { el = document.createElement('aside'); el.id = 'crmLat'; el.className = 'crm-lat'; document.body.appendChild(el); }
+  el.hidden = false;
+  var l = semAgendaHoje();
+  el.innerHTML = '<div class="crm-lat-h"><b>Sem próxima atividade</b><button type="button" class="iconbtn" id="crmLatX" title="Fechar">✕</button></div>' +
+    '<p class="muted" style="margin:0 0 8px;font-size:12.5px">Clientes que tiveram movimento hoje e ficaram sem nada agendado (ou com a atividade vencida). Clique, agende a próxima e ele sai da lista.</p>' +
+    (l.length ? l.map(function (c) { var n = c.negocio; return '<button type="button" class="crm-lat-i" data-latcli="' + esc(c.cliente.id) + '"><b>' + esc(c.cliente.nome) + '</b><span>' + esc(n.fase || '') + (n.status ? ' · ' + esc(n.status) : '') + (n.proximoPassoEm ? ' · <span class="crm-red">vencida ' + dataCurta(n.proximoPassoEm) + '</span>' : ' · ⚠ nada agendado') + '</span></button>'; }).join('') : '<p class="crm-ok-msg">✓ Todos os clientes de hoje estão com a próxima atividade agendada.</p>');
+  $('#crmLatX').onclick = function () { LAT.aberta = false; lateralSemAgenda(); };
+  $$('[data-latcli]', el).forEach(function (b) { b.onclick = function () { ficha(b.dataset.latcli, 'atividades'); }; });
+}
+function avisoFimDia() {
+  var box = $('#crmFimDia'); if (!box) return;
+  var l = semAgendaHoje(), hr = (D.config && D.config.avisoFimExpediente) || '', agora = new Date(), hm = NX.pad(agora.getHours()) + ':' + NX.pad(agora.getMinutes());
+  box.innerHTML = l.length ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn tiny ghost crm-semag-b" id="crmSemAg">⚠ ' + l.length + ' cliente(s) mexido(s) hoje sem próxima atividade</button></div>' : '';
+  var b = $('#crmSemAg'); if (b) b.onclick = function () { LAT.aberta = true; lateralSemAgenda(); };
+  if (LAT.aberta) lateralSemAgenda();
+  /* depois do horário do aviso, avisa uma vez por dia */
+  var chave = 'nx_fimdia_' + hojeISO(), visto = false; try { visto = localStorage.getItem(chave) === '1'; } catch (e) {}
+  if (hr && hm >= hr && l.length && !visto && NX.rotaAtual() === 'crm') {
+    try { localStorage.setItem(chave, '1'); } catch (e) {}
+    var fechar = NX.modal('<div class="modal-h"><div><h2>Fim de expediente</h2><p>' + l.length + ' cliente(s) que você mexeu hoje estão sem próxima atividade agendada. Agende antes de sair para nenhum ficar parado.</p></div><button class="iconbtn" data-fechar type="button">✕</button></div>' +
+      '<div class="modal-f"><button class="btn ghost" data-fechar type="button">Depois</button><button class="btn primary" id="crmFimVer" type="button">Ver a lista</button></div>', function (m) {
+        $('#crmFimVer', m).onclick = function () { fechar(); LAT.aberta = true; lateralSemAgenda(); };
+      });
+  }
+}
+NX.crmSemAgendaHoje = semAgendaHoje;
+window.addEventListener('hashchange', function () { if (NX.rotaAtual() !== 'crm' && LAT.aberta) { LAT.aberta = false; lateralSemAgenda(); } });
 function quadro() {
   if (!D.carregado) return;
+  setTimeout(avisoFimDia, 0);
   var lista = filtrados(), cfg = D.config, dir = NX.eDiretor();
   var base = D.cards.filter(function (c) { return !F.resp || c.negocio.responsavelId === F.resp; });
   var n = function (f) { return base.filter(f).length; };
@@ -282,10 +333,13 @@ function funilHtml() {
     t('Ticket médio', f.ticketMedio ? brl(f.ticketMedio) : '—', 'das vendas fechadas', 'Média do orçamento dos negócios fechados com sucesso') +
     t('Ciclo de venda', dias(f.cicloMediana), 'mediana do cadastro ao fechamento', 'Dias entre o cadastro do lead e a entrada em Fechado com sucesso') +
     t('Pipeline aberto', brl(f.pipelineAberto || 0), 'orçado nas fases abertas', 'Soma dos orçamentos das fases da escada ainda não fechadas') +
-    t('Previsão ponderada', brl(f.pipelinePonderado || 0), 'pipeline × chance histórica da fase', 'Cada orçamento × % de negócios daquela fase que já fecharam com sucesso') +
+    t('Previsão ponderada', brl(f.pipelinePonderado || 0), 'todo o pipeline aberto', 'Cada orçamento × % de negócios daquela fase que já fecharam com sucesso') +
+    (f.previsao ? t('Previsão da semana', brl(f.previsao.semana), f.previsao.qtdSemana + ' negócio(s) com fechamento previsto', 'Negócios com previsão de fechamento nesta semana: orçamento × chance da fase') +
+      t('Previsão do mês', brl(f.previsao.mes), f.previsao.qtdMes + ' negócio(s)', 'Negócios com previsão de fechamento neste mês: orçamento × chance da fase') +
+      t('Previsão do trimestre', brl(f.previsao.trimestre), f.previsao.qtdTrimestre + ' negócio(s)' + (f.previsao.semData ? ' · ' + f.previsao.semData + ' sem data' : ''), 'Negócios com previsão de fechamento neste trimestre. Negócios sem a data não entram: preencha "Previsão de fechamento" na ficha.') : '') +
     '</div><div class="crm-conv-f">' + f.conversao.map(function (x) {
-      return '<div class="crm-cv' + (x.pct != null && x.pct < 40 ? ' baixo' : '') + '" title="' + x.avancaram + ' de ' + x.chegaram + ' avançaram"><small>' + esc(x.de) + ' →</small><b>' + pct(x.pct) + '</b><i style="width:' + (x.pct || 0) + '%"></i></div>';
-    }).join('') + '</div></details>';
+      return '<div class="crm-cv' + (x.pct != null && x.pct < 40 ? ' baixo' : '') + '" title="Imediata: ' + x.avancaram + ' de ' + x.chegaram + ' passaram para ' + esc(x.para) + '. Total: ' + (x.ganharam || 0) + ' de ' + x.chegaram + ' chegaram a Fechado com sucesso."><small>' + esc(x.de) + ' →</small><b>' + pct(x.pct) + '</b><small class="crm-cv-t">total ' + pct(x.total) + '</small><i style="width:' + (x.pct || 0) + '%"></i></div>';
+    }).join('') + '</div><p class="muted" style="font-size:12px;margin:6px 2px 0">Número grande: conversão imediata (para a fase seguinte). "Total": desta fase até Fechado com sucesso.</p></details>';
 }
 /* ---------- leads do formulário (planilha Leads Facebook) ---------- */
 function resumoLeads(r) {
@@ -327,7 +381,7 @@ function ajustesLeads() {
     });
   }).catch(function (e) { NX.toast(e.message, true); });
 }
-function tagsHtml(n) { return (n && n.tags || []).map(function (t) { return '<span class="crm-tagq">🔥 ' + esc(t) + '</span>'; }).join(''); }
+function tagsHtml(n, cfg) { cfg = cfg || D.config; return (n && n.tags || []).map(function (t) { var tx = tagTexto(t, n, cfg); return '<span class="crm-tagq" title="' + esc(t + ': ' + (1 + (n.recadastros || []).length) + ' cadastro(s) no formulário' + (n.ultimoRecadastro ? ', o último em ' + NX.dataBR(String(n.ultimoRecadastro).slice(0, 10)) : '')) + '">' + esc(tx) + '</span>'; }).join(''); }
 function cartao(c) {
   var t = c.toques || {}, o = c.orcamento, s = c.situacao || {}, n = c.negocio, wa = linkWhats(c.cliente.telefone);
   var prox = n.proximoPassoEm ? (n.proximoTipo ? esc(n.proximoTipo) + ' · ' : '') + dataCurta(n.proximoPassoEm) : '';
@@ -338,7 +392,7 @@ function cartao(c) {
     '<span class="crm-ln muted" title="Última mensagem do cliente salva pela extensão">Cliente falou: ' + (s.ultimoCliente ? dataCurta(s.ultimoCliente) + ' (' + quando(s.ultimoCliente) + ')' : 'sem mensagem salva') + '</span>' +
     '<span class="crm-ln muted" title="Última mensagem nossa, ligação ou touch do Asana">Nós falamos: ' + (s.ultimoContato ? dataCurta(s.ultimoContato) + ' (' + quando(s.ultimoContato) + ')' : 'nunca') + '</span>' +
     '<span class="crm-ln crm-touch" title="Touch = mensagem enviada ou ligação tentada, no máximo 1 por dia. Total e na fase atual.">' + touchTxt(t, true) + '</span>' +
-    '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox : '<span class="muted">Nada agendado</span>') + '</span>' +
+    '<span class="crm-ln' + (s.atrasado ? ' crm-red' : '') + '">' + (s.atrasado ? '● Atrasado: ' + prox : prox ? 'Próxima: ' + prox + (respNome(n) ? ' <span class="muted">· ' + esc(respNome(n)) + '</span>' : '') : '<span class="crm-semag" title="Cliente sem próxima atividade agendada">⚠ Nada agendado</span>') + '</span>' +
     (s.diasSemRetorno ? '<span class="tag crm-tag-ret ' + (s.cor || '') + '" title="Dias desde a última vez que o cliente falou">Sem retorno há ' + diasTxt(s.diasSemRetorno) + '</span>' : '') +
     (s.parado ? '<span class="tag crm-tag-parado" title="Dias desde a última vez que nós falamos com o cliente' + (s.semContatoRegistrado ? ' (nenhum contato registrado: conta desde a entrada do lead)' : '') + '">Parado há ' + (s.diasSemContato == null ? 'muito tempo' : diasTxt(s.diasSemContato)) + '</span>' : '') +
     (t.poucoPersonalizada ? '<span class="tag alerta">Conversa pouco personalizada</span>' : '') +
@@ -393,7 +447,7 @@ function ficha(clienteId, aba) {
     var r = R, c = r.cliente, n = r.negocio || {}, cfg = r.config, s = r.situacao || {}, v = r.vigente, wa = linkWhats(c.telefone), dir = NX.eDiretor();
     var cont = $('#crmFicha', M); if (!cont) return;
     M.style.maxWidth = A === 'gestao' ? '1320px' : '1040px';
-    cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) + tagsHtml(n) +
+    cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) + tagsHtml(n, cfg) +
         (s.atrasado ? '<span class="tag crm-tag-atr">Atrasado</span>' : s.parado ? '<span class="tag crm-tag-parado">Parado</span>' : '') + '</div>' +
         '<p>' + esc(c.telefone || 'sem telefone') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p></div>' +
         '<div class="inline" style="gap:8px">' + (wa ? '<a class="btn small crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener">' + WA + ' Abrir no WhatsApp</a>' : '') + '<button class="btn ghost small" id="fxF" type="button">Fechar</button></div></div>' +
@@ -402,12 +456,13 @@ function ficha(clienteId, aba) {
         info('Responsável', dir ? '<select id="fResp" class="crm-inl">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === n.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' : esc(n.responsavel || c.vendedor || '—')) +
         info('Cliente', esc(c.nome) + (c.cidade ? ' · ' + esc(c.cidade) : '')) +
         info('1ª resposta', !r.resposta ? '—' : r.resposta.respondido ? (r.resposta.antesDoCadastro ? 'antes do cadastro' : fmtMin(r.resposta.minutos) + ' <span class="muted">(' + fmtMin(r.resposta.minutosUteis) + ' em horário comercial) · ' + (r.resposta.via === 'ligacao' ? 'ligação' : 'mensagem') + (r.resposta.por ? ' · ' + esc(r.resposta.por) : '') + '</span>') :
-          r.resposta.importado ? '<span class="muted">não medida (lead veio do Asana)</span>' : r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
+          r.resposta.importado ? '<span class="muted">não medida (lead veio do Asana)</span>' : r.resposta.manual ? '<span class="muted">não medida (cliente cadastrado à mão)</span>' : r.resposta.fechado ? '<span class="muted">sem resposta registrada</span>' : '<span class="crm-red">aguardando há ' + fmtMin(r.resposta.minutos) + ' (' + fmtMin(r.resposta.minutosUteis) + ' úteis)</span>') +
         info('Touches', touchTxt(r.toques) + (r.toques && r.toques.touchesMes != null ? ' <span class="muted">· ' + r.toques.touchesMes + ' este mês</span>' : '')) +
         (r.toques && r.toques.atividades != null ? info('Atividades', '<span title="Por cliente e por dia: 1 por conversa (mensagens e/ou ligação), 1 por orçamento feito e 1 por visita, medição, reunião ou aplicação feita. Mudar fase ou agendar não conta." style="cursor:help"><b>' + r.toques.atividades + '</b> <span class="muted">· ' + (r.toques.atividadesHoje || 0) + ' hoje</span></span>') : '') +
         info('Cliente falou', s.ultimoCliente ? NX.dataBR(s.ultimoCliente) + ' <span class="muted">(' + quando(s.ultimoCliente) + ')</span>' : '<span class="muted">sem mensagem dele salva</span>') +
         info('Nós falamos', s.ultimoContato ? NX.dataBR(s.ultimoContato) + ' <span class="muted">(' + quando(s.ultimoContato) + ')</span>' : 'nunca') +
-        info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' : '<span class="crm-red">nada agendado</span>') +
+        info('Próxima atividade', n.proximoPassoEm || n.proximoPasso ? '<span class="' + (s.atrasado ? 'crm-red' : '') + '">' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + NX.dataBR(n.proximoPassoEm) : '') + (s.atrasado ? ' (atrasada)' : '') + '</span>' + (n.proximoResponsavel || n.proximoPor ? ' <span class="muted">· ' + (n.proximoResponsavel ? 'resp. ' + esc(n.proximoResponsavel) : '') + (n.proximoPor && n.proximoPorId !== n.proximoResponsavelId ? ' · agendada por ' + esc(n.proximoPor) : '') + '</span>' : '') : '<span class="crm-red">⚠ nada agendado</span>') +
+        info('Previsão de fechamento', '<input type="date" id="fPrev" class="crm-inl" value="' + esc(n.previsaoFechamento || '') + '" title="Data em que o negócio deve fechar: entra na previsão ponderada da semana, do mês e do trimestre">') +
         info('Orçamento', v ? brl(v.valorFinal) + (v.comodos.length ? ' <span class="muted">· ' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ')) + '</span>' : '') : n.asana && n.asana.orcamento ? brl(n.asana.orcamento) + ' <span class="muted">· no Asana</span>' : '<span class="muted">nenhum</span>') +
       '</div>' +
       '<div class="crm-abas">' + ABAS.map(function (a) {
@@ -516,12 +571,12 @@ function ficha(clienteId, aba) {
     var n = r.negocio || {}, cfg = r.config, s = r.situacao || {};
     var tipos = cfg.tiposAtividade || [];
     return '<div class="crm-2col"><div>' +
-      '<h3>Próxima atividade</h3>' + (n.proximoPasso || n.proximoPassoEm ? '<div class="crm-prox' + (s.atrasado ? ' atrasado' : '') + '"><div><b>' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '(sem título)') + '</b><div class="muted">' + (n.proximoPassoEm ? NX.dataBR(n.proximoPassoEm) + (s.atrasado ? ' · atrasada' : '') : 'sem data') + '</div></div><button class="btn small primary" id="fFeita" type="button">✓ Feita</button><button class="btn small ghost crm-nao" id="fNao" type="button" title="A atividade não aconteceu (ex.: cliente não atendeu a visita)">✕ Não realizada</button></div>' : '<p class="crm-red" style="margin:0 0 8px">Nada agendado. Cliente sem próxima atividade fica parado.</p>') +
+      '<h3>Próxima atividade</h3>' + (n.proximoPasso || n.proximoPassoEm ? '<div class="crm-prox' + (s.atrasado ? ' atrasado' : '') + '"><div><b>' + (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '(sem título)') + '</b><div class="muted">' + (n.proximoPassoEm ? NX.dataBR(n.proximoPassoEm) + (s.atrasado ? ' · atrasada' : '') : 'sem data') + '</div></div><select id="fFeitaP" title="Quem fez a atividade (conta nas metas dessa pessoa)" style="max-width:150px">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === (S.user && S.user.id) ? ' selected' : '') + '>Feita por ' + esc(u.nome) + '</option>'; }).join('') + '</select><button class="btn small primary" id="fFeita" type="button">✓ Feita</button><button class="btn small ghost crm-nao" id="fNao" type="button" title="A atividade não aconteceu (ex.: cliente não atendeu a visita)">✕ Não realizada</button></div>' : '<p class="crm-red" style="margin:0 0 8px">Nada agendado. Cliente sem próxima atividade fica parado.</p>') +
       '<div class="crm-tags" id="fTipos">' + tipos.map(function (t) { return '<button type="button" class="crm-chip' + (t === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
       '<div class="grid" style="margin-top:8px"><label class="f full">O que fazer<input type="text" id="fPx" value="' + esc(n.proximoPasso || '') + '" placeholder="Ex.: ligar para combinar a medição"></label>' +
       '<label class="f">Data<input type="date" id="fPxD" value="' + esc(n.proximoPassoEm || '') + '"></label><div class="f"><span>&nbsp;</span><div class="crm-tags">' +
         [['Hoje', 0], ['Amanhã', 1], ['+2 dias', 2], ['+1 semana', 7]].map(function (d) { return '<button type="button" class="crm-chip" data-dias="' + d[1] + '">' + d[0] + '</button>'; }).join('') + '</div></div></div>' +
-      '<div class="inline" style="justify-content:flex-end;margin-top:8px"><button class="btn small primary" id="fPxOk" type="button">Agendar</button></div>' +
+      '<div class="inline" style="justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><label class="f" style="margin:0;min-width:180px">Responsável pela atividade<select id="fPxR">' + equipe().map(function (u) { var sel = (n.proximoResponsavelId || n.responsavelId) === u.id; return '<option value="' + esc(u.id) + '"' + (sel ? ' selected' : '') + '>' + esc(u.nome) + (u.id === n.responsavelId ? ' (dono do cliente)' : '') + '</option>'; }).join('') + '</select></label><button class="btn small primary" id="fPxOk" type="button">Agendar</button></div>' +
       '<h3>Registrar ligação</h3><div class="grid"><label class="f">Resultado<select id="lgR">' + RES_LIG.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></label><label class="f">Minutos<input type="number" id="lgM" min="0" max="600" placeholder="opcional"></label>' +
       '<label class="f full">Anotação<input type="text" id="lgT" placeholder="O que foi falado"></label></div><div class="inline" style="justify-content:flex-end;margin-top:6px"><button class="btn small" id="lgOk" type="button">Registrar ligação</button></div>' +
       '</div><div>' +
@@ -596,17 +651,27 @@ function ficha(clienteId, aba) {
   function abaMetricas(r) {
     var m = r.metricas || {}, t = function (k, v, s, cls) { return '<div class="tile' + (cls ? ' ' + cls : '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + (s || '') + '</div></div>'; };
     var q = m.qualidade, qc = q == null ? '' : q >= 75 ? 'ok' : q >= 50 ? 'amber' : 'red';
+    var pc = { ok: 'ok', amber: 'amber', red: 'red' }[m.proporcaoCor] || '', bR = m.bancoRapport || {}, PL = m.proporcaoLimites || {};
+    var partes = (m.qualidadePartes || []).map(function (p) { return '<li>' + esc(p.nome) + ': <b>' + p.nota + '</b>/100 <span class="muted">(peso ' + p.peso + (p.perde ? ', tira ' + p.perde + ' pontos' : '') + ')</span></li>'; }).join('');
     return '<div class="tiles crm-met">' +
-      t('Qualidade do atendimento', q == null ? '—' : q + '/100', m.qualidadeTexto, qc) +
+      t('Qualidade do atendimento', q == null ? '—' : q + '/100', m.qualidadeTexto + (m.qualidadePesa ? ' · mais pesa: ' + esc(m.qualidadePesa) : ''), qc) +
+      t('Mensagens SOMMAR ÷ cliente', m.proporcao == null ? (m.mensagensNossas ? 'só nós' : '—') : String(m.proporcao).replace('.', ','), (m.mensagensNossas || 0) + ' nossas · ' + (m.mensagensCliente || 0) + ' do cliente · verde até ' + String(PL.verde).replace('.', ',') + ', vermelho a partir de ' + String(PL.vermelho).replace('.', ','), pc) +
+      t('Rapport', m.rapport == null ? '—' : m.rapport + '%', 'nossas mensagens que usam palavras do cliente', m.rapport != null && m.rapport < 30 ? 'red' : m.rapport != null && m.rapport >= 60 ? 'ok' : '') +
+      t('Tempo de resposta ao cliente', m.respostaMedianaMin == null ? '—' : fmtMin(m.respostaMedianaMin), 'mediana em horário comercial · ideal até ' + ((m.respostaLimites || {}).ideal || 5) + ' min', m.respostaMedianaMin == null ? '' : m.respostaMedianaMin <= (m.respostaLimites || {}).ideal ? 'ok' : m.respostaMedianaMin >= (m.respostaLimites || {}).ruim ? 'red' : 'amber') +
       t('Touches', m.touches || 0, (m.touchesFase != null ? m.touchesFase + ' na fase atual · ' : '') + '1 por dia com mensagem enviada ou ligação' + (m.touchesBase ? ' (' + m.touchesBase + ' do Asana)' : ''), 'crm-touch-t') +
-      t('Mensagens enviadas', m.mensagens || 0, (m.rapidas || 0) + ' rápidas · ' + (m.repetidas || 0) + ' repetidas') +
-      t('Personalização', m.personalizacao == null ? '—' : m.personalizacao + '%', 'mensagens escritas para o cliente', m.personalizacao != null && m.personalizacao < 40 ? 'red' : '') +
+      t('Mensagens enviadas', Math.max(m.mensagens || 0, m.mensagensNossas || 0), (m.rapidas || 0) + ' rápidas · ' + (m.repetidas || 0) + ' repetidas') +
+      t('Personalização', m.personalizacao == null ? '—' : m.personalizacao + '%', 'mensagens com diálogo real (conectivos, pergunta ou palavra do cliente)', m.personalizacao != null && m.personalizacao < 40 ? 'red' : '') +
       t('Ligações', m.ligacoes || 0, (m.ligacoesAtendidas || 0) + ' atendidas') +
       t('Tempo médio entre atividades', m.tempoMedioDias == null ? '—' : String(m.tempoMedioDias).replace('.', ',') + ' dias', (m.diasComAtividade || 0) + ' dias com atividade', m.tempoMedioDias > 7 ? 'red' : '') +
-      t('Atividades feitas', m.atividadesFeitas || 0, (m.comentarios || 0) + ' comentários') +
+      t('Atividades feitas', m.atividadesFeitas || 0, (m.atividadesAuto ? m.atividadesAuto + ' concluída(s) pelo sistema · ' : '') + (m.atividadesNaoRealizadas || 0) + ' não realizada(s)') +
+      t('Atividades atrasadas', m.atividadesAtrasadas || 0, 'passaram da data sem ser concluídas', m.atividadesAtrasadas ? 'red' : '') +
       t('No funil há', m.diasNoFunil == null ? '—' : m.diasNoFunil + ' dias', 'nesta fase há ' + (m.diasNaFase == null ? '—' : m.diasNaFase + ' dias')) +
       t('Nota da gestão', m.notaGestao == null ? '—' : String(m.notaGestao).replace('.', ',') + '/5', (m.analises || 0) + ' análise(s)') +
-      '</div><p class="muted" style="font-size:12.5px;margin-top:10px">Qualidade do atendimento = personalização (40%), regularidade dos contatos (30%, ideal até 3 dias entre atividades) e nota da gestão (30%). O que ainda não tem dado fica de fora da conta.</p>';
+      '</div>' + (partes ? '<div class="card" style="padding:10px 14px;margin-top:10px"><b>Como saiu a nota de qualidade</b><ul style="margin:6px 0 0;padding-left:18px;font-size:13px">' + partes + '</ul><p class="muted" style="font-size:12px;margin:6px 0 0">Os pesos e o tempo ideal de resposta são definidos pela Diretoria (Diretoria → CRM). O que ainda não tem dado fica de fora.</p></div>' : '') +
+      '<div class="card" style="padding:10px 14px;margin-top:10px"><b>Banco de rapport</b> <span class="muted" style="font-size:12px">· o que o cliente contou, tirado das mensagens dele</span>' +
+      '<p style="margin:6px 0 2px;font-size:13px"><span class="muted">Problema:</span> ' + ((bR.problema || []).length ? bR.problema.map(function (x) { return '<span class="tag">' + esc(x) + '</span>'; }).join(' ') : '<span class="muted">ainda não falou</span>') + '</p>' +
+      '<p style="margin:2px 0;font-size:13px"><span class="muted">Local:</span> ' + ((bR.local || []).length ? bR.local.map(function (x) { return '<span class="tag">' + esc(x) + '</span>'; }).join(' ') : '<span class="muted">ainda não falou</span>') + '</p>' +
+      '<p style="margin:2px 0;font-size:13px"><span class="muted">Palavras que ele mais usa:</span> ' + ((bR.palavras || []).length ? esc(bR.palavras.join(', ')) : '—') + '</p></div>';
   }
 
   /* ---------- Análise da gestão ---------- */
@@ -703,9 +768,11 @@ function ficha(clienteId, aba) {
       var t = $('#fPx', m).value.trim(), d = $('#fPxD', m).value;
       if (!t && !tipo) return erro(new Error('Escolha o tipo ou escreva o que fazer.'));
       if (!d) return erro(new Error('Escolha a data da próxima atividade.'));
-      trava(this, chamar('crmMudar', { proximoPasso: t || tipo, proximoPassoEm: d, proximoTipo: tipo }, 'Próxima atividade agendada'));
+      var pr = $('#fPxR', m);
+      trava(this, chamar('crmMudar', { proximoPasso: t || tipo, proximoPassoEm: d, proximoTipo: tipo, proximoResponsavelId: pr ? pr.value : '' }, 'Próxima atividade agendada'));
     };
-    var fe = $('#fFeita', m); if (fe) fe.onclick = function () { trava(this, chamar('crmMudar', { concluirProxima: true }, 'Atividade feita. Agende a próxima.')); };
+    var fe = $('#fFeita', m); if (fe) fe.onclick = function () { var fp = $('#fFeitaP', m); trava(this, chamar('crmMudar', { concluirProxima: true, feitaPorId: fp ? fp.value : '' }, 'Atividade feita. Agende a próxima.')); };
+    var fpv = $('#fPrev', m); if (fpv) fpv.onchange = function () { chamar('crmMudar', { previsaoFechamento: fpv.value }, fpv.value ? 'Previsão de fechamento salva' : 'Previsão de fechamento apagada').catch(erro); };
     var fn = $('#fNao', m); if (fn) fn.onclick = function () {
       if (fn.dataset.ok !== '1') { fn.dataset.ok = '1'; fn.insertAdjacentHTML('afterend', '<input type="text" id="fNaoM" class="crm-nao-m" placeholder="Por quê? (opcional)">'); fn.textContent = 'Confirmar: não realizada'; var mi = $('#fNaoM', m); if (mi) mi.focus(); return; }
       var mo = $('#fNaoM', m); trava(this, chamar('crmMudar', { naoRealizada: true, motivo: mo ? mo.value : '' }, 'Marcada como não realizada. Agende a próxima.'));
@@ -987,7 +1054,20 @@ function desenharEd(el, r) {
   el.innerHTML = '<p class="muted" style="margin-top:0">Uma linha por item. O status aparece na escolha "Status do lead"; os passos formam o checklist da fase (ligue abaixo para mostrar na ficha e na extensão).</p>' +
     '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
       '<label class="f">Horário comercial: início<input type="time" id="edHi" value="' + esc(h.inicio) + '"></label><label class="f">Fim<input type="time" id="edHf" value="' + esc(h.fim) + '"></label>' +
-      '<label class="f">Cliente parado após (dias)<input type="number" min="1" max="90" id="edPar" value="' + esc(r.diasParado) + '"></label></div>' +
+      '<label class="f">Cliente parado após (dias sem contato nosso)<input type="number" min="1" max="90" id="edPar" value="' + esc(r.diasParado) + '"></label>' +
+      '<label class="f">Aviso de fim de expediente às<input type="time" id="edFim" value="' + esc(r.avisoFimExpediente || '') + '"></label></div>' +
+    '<h4 style="margin:12px 0 4px">Etiquetas e cores do cartão</h4><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' +
+      '<label class="f">Verde: cliente falou até (dias)<input type="number" min="1" id="edCv" value="' + esc((r.cores || {}).verde) + '"></label>' +
+      '<label class="f">Amarelo: sem retorno há mais de (dias)<input type="number" min="1" id="edCa" value="' + esc((r.cores || {}).amarelo) + '"></label>' +
+      '<label class="f">Vermelho: sem contato nosso há mais de (dias)<input type="number" min="1" id="edCr" value="' + esc((r.cores || {}).vermelho) + '"></label>' +
+      '<label class="f">🔥 Cadastrou novamente: frase inteira por (dias)<input type="number" min="1" id="edQd" value="' + esc(r.quenteDias) + '"></label></div>' +
+    '<h4 style="margin:12px 0 4px">Métricas do cliente</h4><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' +
+      '<label class="f">Mensagens SOMMAR ÷ cliente: verde até<input type="number" step="0.1" min="0" id="edPv" value="' + esc((r.proporcao || {}).verde) + '"></label>' +
+      '<label class="f">Vermelho a partir de<input type="number" step="0.1" min="0" id="edPr" value="' + esc((r.proporcao || {}).vermelho) + '"></label>' +
+      '<label class="f">Resposta ao cliente: ideal até (min)<input type="number" min="0" id="edRi" value="' + esc((r.qualidade || {}).respIdealMin) + '"></label>' +
+      '<label class="f">Ruim a partir de (min)<input type="number" min="1" id="edRr" value="' + esc((r.qualidade || {}).respRuimMin) + '"></label></div>' +
+    '<p class="muted" style="margin:10px 0 4px;font-size:12.5px">Pesos da nota de qualidade do atendimento (a nota é a média ponderada; peso 0 tira a parte da conta):</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
+      [['pers', 'Personalização'], ['regular', 'Regularidade'], ['nota', 'Nota da gestão'], ['resposta', 'Tempo de resposta']].map(function (x) { return '<label class="f">' + x[1] + '<input type="number" min="0" max="100" data-edq="' + x[0] + '" value="' + esc((r.qualidade || {})[x[0]]) + '"></label>'; }).join('') + '</div>' +
     '<div class="inline" style="gap:10px;flex-wrap:wrap;margin:6px 0 10px"><span class="muted">Dias úteis:</span>' + DIAS_NOME.map(function (d, i) { return '<label class="chk"><input type="checkbox" data-eddia="' + i + '"' + ((h.dias || []).indexOf(i) >= 0 ? ' checked' : '') + '> ' + d + '</label>'; }).join('') + '</div>' +
     '<label class="f">Tipos de próxima atividade (um por linha)<textarea id="edTipos" rows="3">' + esc((r.tiposAtividade || []).join('\n')) + '</textarea></label>' +
     '<label class="chk" style="margin:10px 0"><input type="checkbox" id="edMostrar"' + (r.mostrarPassos ? ' checked' : '') + '> Mostrar o checklist de passos na ficha do CRM e na extensão</label>' +
@@ -998,7 +1078,10 @@ function desenharEd(el, r) {
     '<div class="inline" style="justify-content:flex-end;margin-top:10px"><span class="muted" id="edMsg"></span><button class="btn primary small" id="edSalvar" type="button">Salvar CRM</button></div>';
   var linhas = function (t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); };
   $('#edSalvar', el).onclick = function () {
+    var q = { respIdealMin: $('#edRi', el).value, respRuimMin: $('#edRr', el).value }; $$('[data-edq]', el).forEach(function (i) { q[i.dataset.edq] = i.value; });
     var b = this, cfg = { status: {}, passos: {}, mostrarPassos: $('#edMostrar', el).checked, tiposAtividade: linhas($('#edTipos', el).value), diasParado: $('#edPar', el).value,
+      avisoFimExpediente: $('#edFim', el).value, quenteDias: $('#edQd', el).value, cores: { verde: $('#edCv', el).value, amarelo: $('#edCa', el).value, vermelho: $('#edCr', el).value },
+      proporcao: { verde: $('#edPv', el).value, vermelho: $('#edPr', el).value }, qualidade: q,
       horario: { inicio: $('#edHi', el).value, fim: $('#edHf', el).value, dias: $$('[data-eddia]', el).filter(function (c) { return c.checked; }).map(function (c) { return +c.dataset.eddia; }) } };
     $$('[data-edst]', el).forEach(function (t) { cfg.status[t.dataset.edst] = linhas(t.value); });
     $$('[data-edps]', el).forEach(function (t) { cfg.passos[t.dataset.edps] = linhas(t.value); });

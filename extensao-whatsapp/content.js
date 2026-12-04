@@ -167,6 +167,7 @@ function render() {
   var hl = raiz.getElementById('histL'); if (hl && !E.convQ) hl.scrollTop = hl.scrollHeight;
   raiz.querySelectorAll('[data-lado]').forEach(function (b) { b.onclick = function () { E.lado = b.dataset.lado; gravar({ lado: E.lado }); render(); }; });
   var ag = raiz.getElementById('agTog'); if (ag) ag.onclick = function () { E.agendaAberta = !E.agendaAberta; render(); };
+  var sa = raiz.getElementById('saTog'); if (sa) sa.onclick = function () { E.saAberto = !E.saAberto; E.saFimDia = false; render(); };
   raiz.querySelectorAll('[data-abrirtel]').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); abrirConversa(a.dataset.abrirtel); }; });
   raiz.querySelectorAll('[data-larg]').forEach(function (b) { b.onclick = function () { E.largura = b.dataset.larg; gravar({ largura: E.largura }); render(); }; });
   raiz.getElementById('fechar').onclick = function () { E.aberto = false; gravar({ aberto: false }); render(); };
@@ -225,19 +226,30 @@ function barraDia() {
   var fatEsp = mt.faturamentoMes * (d.esperado.mesDias ? d.esperado.mesDiasPassados / d.esperado.mesDias : 1);
   var html = '<div class="dia">' + chipSessao() +
     '<span class="k ' + corPct(h.clientes, mt.clientesDia) + '" title="Clientes diferentes com quem você falou hoje">Hoje <b>' + h.clientes + '</b>/' + mt.clientesDia + ' clientes</span>' +
-    '<span class="k ' + corPct(h.atividades, mt.atividadesDia) + '" title="Mensagens enviadas + atualizações no CRM + ligações">Atividades <b>' + h.atividades + '</b>/' + mt.atividadesDia + '</span>' +
+    '<span class="k ' + corPct(h.atividades, mt.atividadesDia) + '" title="Por cliente e por dia: mensagem enviada, ligação, orçamento, medição, visita ou aplicação">Atividades <b>' + h.atividades + '</b>/' + mt.atividadesDia + '</span>' +
     '<span class="k ' + corPct(h.ligacoes, mt.ligacoesDia) + '">Ligações <b>' + h.ligacoes + '</b>/' + mt.ligacoesDia + '</span>' +
-    '<span class="k" title="Atividades da semana contra a meta dos dias úteis">Semana <b>' + d.semana.atividades + '</b>/' + mt.atividadesDia * d.esperado.semanaDias + '</span>' +
+    '<span class="k" title="Atividades da semana contra a meta dos dias úteis">Semana <b>' + d.semana.atividades + '</b>/' + (d.metaSemana ? d.metaSemana.atividades : mt.atividadesDia * d.esperado.semanaDias) + '</span>' +
     '<span class="k ' + (d.mes.faturamento >= fatEsp ? 'cok' : 'cam') + '" title="Faturamento do mês contra a meta mensal">Mês <b>' + reais(d.mes.faturamento) + '</b> de ' + reais(mt.faturamentoMes) + '</span>' +
     '<span class="k ' + corAp + '" title="Mensagens da semana que foram resposta rápida ou texto repetido. Vermelho a partir de ' + d.limites.automaticas + '%.">Automáticas <b>' + (ap == null ? '—' : ap + '%') + '</b></span>' +
     (d.agenda.length ? '<button class="ag" id="agTog">' + d.agenda.length + ' agendado(s) hoje' + (d.atrasados ? ' · ' + d.atrasados + ' atrasado(s)' : '') + ' ' + (E.agendaAberta ? '▲' : '▼') + '</button>' : '<span class="k">Nada agendado hoje</span>') +
+    ((d.semAgendaHoje || []).length ? '<button class="ag" id="saTog" style="background:#a35a00" title="Clientes que você mexeu hoje e ficaram sem próxima atividade">⚠ ' + d.semAgendaHoje.length + ' sem próxima atividade ' + (E.saAberto ? '▲' : '▼') + '</button>' : '') +
     '</div>';
+  if (E.saAberto && (d.semAgendaHoje || []).length) html += '<div class="agenda"><div class="mut" style="padding:4px 2px">' + (E.saFimDia ? '<b>Fim de expediente:</b> ' : '') + 'clientes que você mexeu hoje sem próxima atividade. Abra a conversa, agende e ele sai da lista.</div>' + d.semAgendaHoje.map(function (a) {
+    return '<a href="#" data-abrirtel="' + esc(a.telefone || '') + '"><span>' + esc(a.nome) + '</span><b>' + esc(a.fase || '') + (a.atrasada ? ' · vencida ' + esc(a.atrasada.split('-').reverse().slice(0, 2).join('/')) : ' · nada agendado') + '</b></a>';
+  }).join('') + '</div>';
   if (E.agendaAberta && d.agenda.length) html += '<div class="agenda">' + d.agenda.map(function (a) {
     return '<a href="#" data-abrirtel="' + esc(a.telefone || '') + '" class="' + (a.atrasado ? 'atr' : '') + '"><span>' + (a.prioridade ? '<span style="color:#f5a623">' + new Array(a.prioridade + 1).join('★') + '</span> ' : '') + esc(a.nome) + '</span><b>' + esc((a.tipo && a.tipo !== a.titulo ? a.tipo + ' · ' : '') + (a.titulo || '')) + (a.atrasado ? ' · ' + esc(a.em.split('-').reverse().slice(0, 2).join('/')) : '') + '</b></a>';
   }).join('') + '</div>';
   return html;
 }
-function carregarDia() { if (!E.usuario) return; api('crmMeuDia', {}).then(function (r) { E.meuDia = r; if (!temFoco()) render(); }).catch(function () {}); }
+function carregarDia() { if (!E.usuario) return; api('crmMeuDia', {}).then(function (r) { E.meuDia = r; avisoFimDia(r); if (!temFoco()) render(); }).catch(function () {}); }
+/* depois do horário de fim de expediente (Diretoria → CRM), abre a lista dos clientes sem próxima atividade uma vez por dia */
+function avisoFimDia(r) {
+  var l = r.semAgendaHoje || [], hr = r.avisoFimExpediente || '', d = new Date(), p2 = function (x) { return (x < 10 ? '0' : '') + x; };
+  var hoje = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()), hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  if (!l.length) { E.saAberto = false; return; }
+  if (hr && hm >= hr && E.fimDiaVisto !== hoje) { E.fimDiaVisto = hoje; gravar({ fimDia: hoje }); E.saAberto = true; E.saFimDia = true; }
+}
 function temFoco() { var f = raiz.activeElement; return !!(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName)); }
 /* abre a conversa de um telefone no próprio WhatsApp Web */
 function abrirConversa(tel) {
@@ -307,6 +319,12 @@ function telaCadastro(c, tel) {
     '<label>Origem<select id="cdO">' + (cfg.origens || ['Direto no WhatsApp']).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
     '<button class="btn pri" id="cdOk" style="width:100%">' + (E.confirmarParecido ? 'Não é a mesma pessoa, cadastrar' : 'Cadastrar no CRM') + '</button><div class="err" id="cdE"></div></div>';
 }
+/* 🔥 Cadastrou novamente: frase inteira por quenteDias desde o último recadastro; depois só 🔥 + número de cadastros */
+function tagTx(t, n, cfg) {
+  if (t !== 'Cadastrou novamente') return '🔥 ' + t;
+  var qtd = 1 + ((n && n.recadastros) || []).length, ult = (n && (n.ultimoRecadastro || n.quente)) || '', dias = (cfg && cfg.quenteDias) || 15;
+  return ult && (Date.now() - new Date(ult).getTime()) / 864e5 < dias ? '🔥 Cadastrou novamente' + (qtd > 2 ? ' (' + qtd + 'º)' : '') : '🔥 ' + qtd;
+}
 function telaCliente(d) {
   var c = d.cliente, n = d.negocio || {}, cfg = d.config, t = d.toques || {}, v = d.vigente, si = d.situacao || {};
   var fases = cfg.fases, sts = (cfg.status[n.fase || fases[1]] || []).slice(); if (n.status && sts.indexOf(n.status) < 0) sts.unshift(n.status);
@@ -314,7 +332,7 @@ function telaCliente(d) {
   var estr = ''; for (var i = 1; i <= 5; i++) estr += '<button class="st' + (i <= (n.prioridade || 0) ? ' on' : '') + '" data-star="' + i + '" title="Qualidade do lead: ' + i + ' de 5">★</button>';
   var prox = n.proximoPasso || n.proximoPassoEm ? (n.proximoTipo && n.proximoTipo !== n.proximoPasso ? esc(n.proximoTipo) + ' · ' : '') + esc(n.proximoPasso || '') + (n.proximoPassoEm ? ' · ' + esc(n.proximoPassoEm.split('-').reverse().slice(0, 2).join('/')) : '') : '';
   var dd = function (x) { return x === 0 ? 'hoje' : x === 1 ? '1 dia' : x + ' dias'; }, dt = function (x) { return esc(x.split('-').reverse().join('/')) + ' <span class="mut">(' + esc(quando(x)) + ')</span>'; };
-  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' + ((n.tags || []).length ? '<p style="margin:0 0 4px">' + n.tags.map(function (t) { return '<span class="tag red" style="margin-right:4px">🔥 ' + esc(t) + '</span>'; }).join('') + '</p>' : '') +
+  var html = '<div class="card' + (si.cor ? ' cor-' + si.cor : si.atrasado ? ' atr' : '') + '"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="nome">' + esc(c.nome) + '</p><span class="estr">' + estr + '</span></div>' + ((n.tags || []).length ? '<p style="margin:0 0 4px">' + n.tags.map(function (t) { return '<span class="tag red" style="margin-right:4px" title="' + esc((1 + (n.recadastros || []).length) + ' cadastro(s) no formulário') + '">' + esc(tagTx(t, n, cfg)) + '</span>'; }).join('') + '</p>' : '') +
     '<div class="row" style="justify-content:space-between;margin:2px 0 6px;flex-wrap:nowrap"><p class="mut" style="margin:0">' + esc(c.telefone || '') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p><button class="btn mini crm" id="abrirCrm" title="Abrir a ficha deste cliente no CRM SOMMAR">↗ Abrir no CRM</button></div>' +
     '<span class="tch" title="' + esc('Touch = 1 por dia com mensagem enviada ou ligação, não importa quantas mensagens.' + ((t.touchesLista || []).length ? '\nDias: ' + t.touchesLista.map(function (d) { return d.dia.split('-').reverse().slice(0, 2).join('/') + (d.por.length ? ' ' + d.por.join(', ') : ''); }).join(' · ') : '') + (t.touchesBase ? '\nBase do Asana: ' + t.touchesBase : '')) + '"><b>' + (t.touches || 0) + '</b> touch' + (t.touches === 1 ? '' : 'es') + '<span style="font-weight:400;color:#b9c9ce">' + (t.touchesFase != null ? '&nbsp;· ' + t.touchesFase + ' na fase atual' : '') + (t.touchesBase ? ' · ' + t.touchesBase + ' do Asana' : '') + '</span></span>' +
     (si.atrasado ? '<p class="tag red" style="margin:0 4px 6px 0">● Atrasado</p>' : '') +
@@ -328,15 +346,17 @@ function telaCliente(d) {
     (t.atividades != null ? '<span>Atividades</span><b>' + t.atividades + (t.atividadesHoje ? ' <span class="mut">(' + t.atividadesHoje + ' hoje)</span>' : '') + '</b>' : '') +
     '<span>Cliente falou</span><b>' + (si.ultimoCliente ? dt(si.ultimoCliente) : '<span class="mut">sem mensagem salva</span>') + '</b>' +
     '<span>Nós falamos</span><b>' + (si.ultimoContato ? dt(si.ultimoContato) : 'nunca') + '</b>' +
-    '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : 'nada agendado') + '</b>' +
+    '<span>Próxima</span><b class="' + (si.atrasado || !prox ? 'red' : '') + '">' + (prox ? prox + (si.atrasado ? ' (atrasada)' : '') : '⚠ nada agendado') + '</b>' +
+    (prox && (n.proximoResponsavel || n.proximoPor) ? '<span>Resp. atividade</span><b>' + esc(n.proximoResponsavel || n.responsavel || '—') + (n.proximoPor && n.proximoPorId !== n.proximoResponsavelId ? ' <span class="mut">· agendada por ' + esc(n.proximoPor) + '</span>' : '') + '</b>' : '') +
     (v ? '<span>Orçamento</span><b>' + brl(v.valorFinal) + (v.area > 0 ? ' · ' + m2(v.area) : '') + (v.status === 'faturado' ? ' <span class="tag fat">faturado</span>' : '') + '</b>' +
       '<span>Cômodos</span><b>' + esc(v.comodos.map(function (x) { return x.nome; }).join(', ') || '—') + '</b>' : '<span>Orçamento</span><b class="mut">nenhum ainda</b>') +
     '</div></div>';
   /* próxima atividade, com tags, datas rápidas e os passos da fase */
-  html += '<div class="card"><h3>Próxima atividade</h3>' + (prox ? '<div class="prox' + (si.atrasado ? ' atr' : '') + '"><span>' + prox + '</span><span class="px-bts"><button class="btn" id="pxFeita">✓ Feita</button><button class="btn ghost" id="pxNao" title="A atividade não aconteceu">✕ Não realizada</button></span></div>' : '') +
+  html += '<div class="card"><h3>Próxima atividade</h3>' + (prox ? '<div class="prox' + (si.atrasado ? ' atr' : '') + '"><span>' + prox + '</span><span class="px-bts"><select id="pxFp" title="Quem fez (conta nas metas dessa pessoa)" style="width:auto;max-width:120px">' + (cfg.equipe || []).map(function (u) { return '<option value="' + esc(u.id) + '"' + (E.usuario && u.id === E.usuario.id ? ' selected' : '') + '>' + esc(u.nome.split(' ')[0]) + '</option>'; }).join('') + '</select><button class="btn" id="pxFeita">✓ Feita</button><button class="btn ghost" id="pxNao" title="A atividade não aconteceu">✕ Não realizada</button></span></div>' : '') +
     '<div class="chips" id="pxTipos">' + (cfg.tiposAtividade || []).map(function (x) { return '<button class="chip' + (x === n.proximoTipo ? ' on' : '') + '" data-tipo="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
     '<label style="margin-top:6px">O que fazer<input id="fPx" value="' + esc(n.proximoPasso || '') + '"></label>' +
     '<div class="row"><input id="fPxD" type="date" value="' + esc(n.proximoPassoEm || '') + '" style="flex:1;width:auto">' + [['Hoje', 0], ['Amanhã', 1], ['+2d', 2], ['+7d', 7]].map(function (x) { return '<button class="chip" data-dias="' + x[1] + '">' + x[0] + '</button>'; }).join('') + '</div>' +
+    ((cfg.equipe || []).length ? '<label style="margin-top:6px">Responsável pela atividade<select id="pxR">' + cfg.equipe.map(function (u) { return '<option value="' + esc(u.id) + '"' + ((n.proximoResponsavelId || n.responsavelId || (E.usuario && E.usuario.id)) === u.id ? ' selected' : '') + '>' + esc(u.nome) + (u.id === n.responsavelId ? ' (dono do cliente)' : '') + '</option>'; }).join('') + '</select></label>' : '') +
     '<button class="btn pri" id="pxOk" style="width:100%;margin-top:8px">Agendar</button><div class="err" id="pxE"></div>' +
     (cfg.mostrarPassos && ((cfg.passos || {})[n.fase] || []).length ? '<h3 style="margin-top:12px">Passos de ' + esc(n.fase) + '</h3>' + cfg.passos[n.fase].map(function (p) { var ok = ((n.passos || {})[n.fase] || {})[p]; return '<label class="ck' + (ok ? ' ok' : '') + '"><input type="checkbox" data-passo="' + esc(p) + '"' + (ok ? ' checked' : '') + '> <span>' + esc(p) + '</span></label>'; }).join('') : '') +
     '</div>';
@@ -495,9 +515,9 @@ function ligarCliente() {
     var t = $('fPx').value.trim(), dt = $('fPxD').value;
     if (!t && !tipo) { $('pxE').textContent = 'Escolha o tipo ou escreva o que fazer.'; return; }
     if (!dt) { $('pxE').textContent = 'Escolha a data.'; return; }
-    mudar({ proximoPasso: t || tipo, proximoPassoEm: dt, proximoTipo: tipo }, this);
+    mudar({ proximoPasso: t || tipo, proximoPassoEm: dt, proximoTipo: tipo, proximoResponsavelId: $('pxR') ? $('pxR').value : '' }, this);
   };
-  if ((b = $('pxFeita'))) b.onclick = function () { mudar({ concluirProxima: true }, this); };
+  if ((b = $('pxFeita'))) b.onclick = function () { mudar({ concluirProxima: true, feitaPorId: $('pxFp') ? $('pxFp').value : '' }, this); };
   if ((b = $('pxNao'))) b.onclick = function () { var mo = prompt('Por que não foi realizada? (opcional)'); if (mo === null) return; mudar({ naoRealizada: true, motivo: mo }, this); };
   if ((b = $('liOk'))) b.onclick = function () {
     var bt = this; bt.disabled = true;
@@ -631,8 +651,8 @@ setInterval(function () { if (E.agAberto) carregarAgenda(); }, 180000);
 window.addEventListener('beforeunload', subirFila);
 
 /* ---------- início ---------- */
-ler(['agAberto', 'agPeriodo', 'historico', 'lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
-  E.usuario = st.token ? st.usuario : null;
+ler(['fimDia', 'agAberto', 'agPeriodo', 'historico', 'lado', 'notas', 'usuario', 'token', 'largura', 'aberto', 'apiUrl', 'siteUrl', 'telManual', 'assinatura', 'assinaturas', 'assinaturaLigada', 'fila']).then(function (st) {
+  E.usuario = st.token ? st.usuario : null; E.fimDiaVisto = st.fimDia || '';
   E.largura = LARG[st.largura] ? st.largura : 'media'; E.aberto = st.aberto !== false;
   E.lado = LADOS[st.lado] ? st.lado : 'direita'; E.notas = st.notas || {}; E.historico = !!st.historico; E.agAberto = !!st.agAberto; E.agPeriodo = st.agPeriodo === 'semana' ? 'semana' : 'hoje';
   E.apiUrl = st.apiUrl || SX_CONFIG.apiUrl; E.siteUrl = st.siteUrl || SX_CONFIG.siteUrl;

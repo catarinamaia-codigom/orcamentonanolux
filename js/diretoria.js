@@ -189,13 +189,18 @@ function editorMetas(el) {
       '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">' + CAMPOS_META.map(function (x) { return '<label class="f">' + x[1] + '<input type="number" min="0" data-dm="' + x[0] + '" value="' + esc(m[x[0]] != null ? m[x[0]] : '') + '"></label>'; }).join('') + '</div>' +
       '<div class="tbl-wrap" style="margin-top:12px"><table class="t mt-ed-t"><thead><tr><th>Pessoa</th>' + CAMPOS_PESSOA.map(function (x) { return '<th>' + x[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
       pessoas.map(function (p) { var o = (m.porPessoa || {})[p.id] || {}; return '<tr data-dmp="' + esc(p.id) + '"><td><b>' + esc(p.nome) + '</b></td>' + CAMPOS_PESSOA.map(function (x) { return '<td><input type="number" min="0" data-dpk="' + x[0] + '" value="' + esc(o[x[0]] != null ? o[x[0]] : '') + '" placeholder="' + esc(m[x[0]]) + '"></td>'; }).join('') + '</tr>'; }).join('') +
-      '</tbody></table></div><div class="inline" style="justify-content:space-between;margin-top:10px"><a href="#/metas" class="muted" style="font-size:12.5px">Ver Metas e indicadores →</a><button class="btn primary small" id="dMetasOk" type="button">Salvar metas</button></div>';
+      '</tbody></table></div><div class="inline" style="justify-content:space-between;align-items:flex-end;margin-top:10px;flex-wrap:wrap;gap:10px">' + (NX.metasDesdeHtml ? NX.metasDesdeHtml() : '') + '<span class="inline" style="gap:12px"><a href="#/metas" class="muted" style="font-size:12.5px">Ver Metas e indicadores →</a><button class="btn primary small" id="dMetasOk" type="button">Salvar metas</button></span></div><div data-mhist></div>';
     $('#dMetasOk', el).onclick = function () {
       var b = this, metas = { porPessoa: {} }; b.disabled = true;
       $$('[data-dm]', el).forEach(function (i) { metas[i.dataset.dm] = i.value; });
       $$('[data-dmp]', el).forEach(function (tr) { var o = {}; $$('[data-dpk]', tr).forEach(function (i) { if (i.value !== '') o[i.dataset.dpk] = i.value; }); metas.porPessoa[tr.dataset.dmp] = o; });
-      NX.api('crmSalvarMetas', { metas: metas, periodo: 'mes' }).then(function () { b.disabled = false; NX.toast('Metas salvas'); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); });
+      var ds = el.querySelector('[data-mdesde]');
+      NX.api('crmSalvarMetas', { metas: metas, periodo: 'mes', desde: ds ? ds.value : '' }).then(function () { b.disabled = false; NX.toast('Metas salvas'); editorMetas(el); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); });
     };
+    if (NX.metasHistorico) NX.metasHistorico(el, r, function (h) {
+      var v = h.valores || {}; $$('[data-dm]', el).forEach(function (i) { i.value = v[i.dataset.dm] != null ? v[i.dataset.dm] : ''; });
+      $$('[data-dmp]', el).forEach(function (tr) { var o = (h.porPessoa || {})[tr.dataset.dmp] || {}; $$('[data-dpk]', tr).forEach(function (i) { i.value = o[i.dataset.dpk] != null ? o[i.dataset.dpk] : ''; }); });
+    }, function () { editorMetas(el); });
   }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
 }
 
