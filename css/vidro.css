@@ -1,0 +1,88 @@
+/* ============ SOMMAR · estilo vidro (glass) em toda a plataforma ============
+   Fundo com luzes nas cores SOMMAR (teal #079dbb e verde #60c24b), cartões translúcidos com desfoque,
+   menu lateral em vidro escuro e ícones menores. Carregado por último: só sobrepõe aparência. */
+:root{
+  --vidro:rgba(255,255,255,.62); --vidro-forte:rgba(255,255,255,.84); --vidro-borda:rgba(255,255,255,.88);
+  --vidro-sombra:0 1px 1px rgba(5,60,80,.04),0 12px 32px -18px rgba(5,60,80,.35);
+  --bg:#e9f3f5; --line:rgba(5,60,80,.10);
+}
+html,body{background:var(--bg)}
+/* luzes de fundo (fixas, atrás de tudo) */
+body::before{content:"";position:fixed;inset:-10vmax;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(42vmax 42vmax at 8% 12%,rgba(7,157,187,.30),transparent 62%),
+    radial-gradient(38vmax 38vmax at 92% 18%,rgba(96,194,75,.26),transparent 60%),
+    radial-gradient(46vmax 46vmax at 70% 96%,rgba(20,168,194,.22),transparent 62%),
+    radial-gradient(30vmax 30vmax at 28% 78%,rgba(96,194,75,.16),transparent 60%),
+    linear-gradient(160deg,#eef7f9,#e6f2ef)}
+.shell,.main,#view{background:transparent}
+/* o CRM já desenha as próprias luzes; com o fundo global elas ficam mais suaves */
+.crm-orbs{opacity:.55}
+
+/* cartões, blocos e tabelas em vidro */
+.card,.tile,.cbox,.tbl-wrap,.gate-card,details.fold,.crm-col,.crm-cal-l,.cd-card,.cd-final{
+  background:var(--vidro)!important;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid var(--vidro-borda)!important;box-shadow:var(--vidro-sombra)}
+.card .card,.card .tbl-wrap,.card .cbox,.modal .card,.modal .tbl-wrap{background:rgba(255,255,255,.55)!important;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.tile{border-radius:16px}
+.card,details.fold{border-radius:18px}
+.t th{background:rgba(255,255,255,.55)}
+.t tr:hover td{background:rgba(7,157,187,.05)}
+
+/* botões e campos */
+.btn.ghost,.seg{background:var(--vidro);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-color:var(--vidro-borda)}
+.btn.ghost:hover:not([disabled]){background:var(--vidro-forte)}
+.btn.add{background:rgba(230,246,249,.7)}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{background:rgba(255,255,255,.72);border-color:rgba(5,60,80,.13)}
+input:focus,select:focus,textarea:focus{background:rgba(255,255,255,.92)}
+
+/* menu lateral: vidro escuro */
+.side{background:rgba(12,24,29,.82)!important;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border-right:1px solid rgba(255,255,255,.06)}
+.nav-a{padding:8px 10px;gap:10px;font-size:13px}
+.nav-a.on{background:linear-gradient(90deg,rgba(7,157,187,.28),rgba(96,194,75,.12))}
+
+/* janelas */
+.modal{background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);border:1px solid var(--vidro-borda)}
+.modal-bg{background:rgba(10,24,30,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+
+/* barra de cima */
+.nx-barra{background:rgba(10,22,27,.8)!important;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+
+/* ícones menores */
+.nav-a svg{width:16px!important;height:16px!important;stroke-width:2}
+.nav-gh svg{width:12px!important;height:12px!important}
+.iconbtn svg{width:16px!important;height:16px!important}
+.btn svg{width:15px;height:15px}
+.collapse-btn svg{width:12px!important;height:12px!important}
+.nb-sino svg{width:16px!important;height:16px!important}
+.hub-card svg{max-width:20px;max-height:20px}
+
+/* Painel da Diretoria: sub-abas e subpastas */
+.dir-abas{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:6px;border-radius:14px;background:var(--vidro);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--vidro-borda);box-shadow:var(--vidro-sombra)}
+.dir-abas button{all:unset;cursor:pointer;padding:8px 14px;border-radius:10px;font-weight:700;font-size:13px;color:#33474f;display:inline-flex;gap:6px;align-items:center}
+.dir-abas button:hover{background:rgba(255,255,255,.7)}
+.dir-abas button.on{background:linear-gradient(90deg,#14a8c2,#60c24b);color:#fff;box-shadow:0 4px 14px -6px rgba(20,168,194,.6)}
+.dir-abas button .n{font-size:11px;background:rgba(0,0,0,.08);border-radius:999px;padding:1px 7px}
+.dir-abas button.on .n{background:rgba(255,255,255,.25)}
+.dir-painel{display:flex;flex-direction:column;gap:14px}
+.dir-painel[hidden]{display:none!important}
+.dir-sub{display:flex;flex-direction:column;gap:10px}
+.dir-sub-t{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4d6670;margin:4px 2px -2px;display:flex;align-items:center;gap:6px}
+.dir-sub-t::before{content:"📁";font-size:13px;letter-spacing:0}
+.dir-dica{font-size:12.5px;color:var(--muted);margin:-4px 2px 2px}
+/* editores de metas e KPIs */
+.kpi-ed{display:flex;flex-direction:column;gap:10px}
+.kpi-it{border:1px solid rgba(5,60,80,.10);border-radius:12px;padding:10px 12px;background:rgba(255,255,255,.6)}
+.kpi-it-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kpi-it-h input[data-kk]{flex:1;min-width:200px;font-weight:700}
+.kpi-it textarea{width:100%;margin-top:8px;font-size:12.5px}
+.kpi-it .chk{font-size:12.5px}
+.mt-ed-t input{width:90px}
+/* HUB: fundo escuro até o fim da tela, cartões em vidro escuro e ícones menores */
+body:has(.hub){background:#06131a}
+body:has(.hub)::before{display:none}
+.hub-card{-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+.hub-ic{width:38px!important;height:38px!important;border-radius:12px!important}
+.hub-ic svg{width:18px!important;height:18px!important}
+@media (max-width:900px){.topbar{background:rgba(255,255,255,.7)!important;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border-bottom-color:var(--vidro-borda)}}
+.kpi-it textarea{max-height:120px}

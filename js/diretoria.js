@@ -33,7 +33,9 @@ NX.paginas.diretoria = function (view) {
             '<div id="uRegras" style="margin-top:8px" hidden></div></div>' +
           '<div class="full inline" style="justify-content:flex-end"><button class="btn ghost small" id="uLimpar" type="button">Limpar</button><button class="btn dark small" id="uSalvar" type="button">Salvar acesso</button></div>' +
           '<div class="err full" id="uErr"></div></div></div>', true) +
-      dobra('crmcfg', 'CRM: status e passos de cada fase', 'horário comercial e tipos de atividade', '<div id="dCrmCfg"><p class="muted">Carregando…</p></div>') +
+      dobra('metasv', 'Metas de vendas', 'da equipe e de cada pessoa', '<div id="dMetas"><p class="muted">Carregando…</p></div>', true) +
+      dobra('crmcfg', 'Atividades do CRM', 'tipos de atividade, status e passos de cada fase, horário comercial', '<div id="dCrmCfg"><p class="muted">Carregando…</p></div>', true) +
+      dobra('kpi', 'KPIs de análise', 'campos que o vendedor preenche na análise do negócio', '<div id="dKpi"><p class="muted">Carregando…</p></div>', true) +
       dobra('textos', 'Textos padrão da proposta', 'projeto para cliente final',
         '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Preenchem cada orçamento novo de cliente final. O vendedor ainda pode ajustar em “Mais opções” e usar “restaurar padrão”. Os textos de kit e de estoque ficam em Tabelas e comissões → Tipos de orçamento.</p><div class="grid">' +
         '<label class="f full">Texto de apresentação (quadro cinza da pág. 1)<textarea id="tIntro" rows="6"></textarea></label>' +
@@ -77,6 +79,9 @@ NX.paginas.diretoria = function (view) {
     '</div></div>' +
     '<div class="savebar"><div class="inner"><span class="muted" id="dMsg" style="font-size:12.5px">Textos padrão, motivos e links.</span><button class="btn primary" id="dSalvar" type="button">Salvar configurações</button></div></div></div>';
   NX.dobras(view, 'diretoria');
+  organizarAbas(view);
+  editorMetas($('#dMetas'));
+  editorKpi($('#dKpi'));
   var emp = cfg.empresa || C.CONFIG_PADRAO.empresa; $$('[data-emp]').forEach(function (i) { i.value = emp[i.dataset.emp] || ''; });
   $('#dAsana').value = cfg.asanaUrl || ''; $('#dWa').value = cfg.whatsapp || ''; $('#dNfse').value = cfg.nfseUrl || ''; $('#dWaNF').value = cfg.whatsappNF || '';
   var tx = cfg.textos || {};
@@ -131,6 +136,99 @@ NX.paginas.diretoria = function (view) {
   $('#dUsers').addEventListener('click', function (e) { var b = e.target.closest('[data-uedit]'); if (!b) return; var u = S.users.filter(function (x) { return x.id === b.dataset.uedit; })[0]; if (u) editarU(u); });
   if (NX.crmEditor) NX.crmEditor($('#dCrmCfg'));
 };
+/* ---------- sub-abas e subpastas do Painel da Diretoria ---------- */
+var ABAS_DIR = [
+  { id: 'comercial', t: 'Metas, atividades e KPIs', pastas: [['Metas de vendas', ['metasv']], ['Atividades', ['crmcfg']], ['KPIs de análise', ['kpi']]] },
+  { id: 'pessoas', t: 'Pessoas e acessos', pastas: [['Usuários', ['usuarios']]] },
+  { id: 'proposta', t: 'Proposta', pastas: [['Textos', ['textos']], ['Pagamento', ['condicoes']], ['Exclusão de orçamento', ['motivos']]], salvar: true },
+  { id: 'empresa', t: 'Empresa e links', pastas: [['Empresa', ['empresa']], ['Links', ['links']]], salvar: true },
+  { id: 'materiais', t: 'Materiais', pastas: [['Biblioteca', ['materiais']]], salvar: true },
+  { id: 'solic', t: 'Solicitações', pastas: [['Solicitações Sistema SOMMAR', ['corr']]] }
+];
+function organizarAbas(view) {
+  var grade = $('.dir-grid', view); if (!grade) return;
+  var q = new URLSearchParams((location.hash.split('?')[1]) || ''), atual = q.get('aba');
+  if (!atual) try { atual = localStorage.getItem('nx_dir_aba'); } catch (e) {}
+  if (!ABAS_DIR.some(function (a) { return a.id === atual; })) atual = ABAS_DIR[0].id;
+  var barra = document.createElement('div'); barra.className = 'dir-abas'; barra.setAttribute('role', 'tablist');
+  var caixa = document.createElement('div');
+  ABAS_DIR.forEach(function (a) {
+    var b = document.createElement('button'); b.type = 'button'; b.dataset.dirAba = a.id; b.setAttribute('role', 'tab'); b.innerHTML = esc(a.t) + (a.id === 'solic' ? ' <span class="n" id="dAbaCorr"></span>' : '');
+    barra.appendChild(b);
+    var p = document.createElement('div'); p.className = 'dir-painel'; p.dataset.painel = a.id;
+    a.pastas.forEach(function (pa) {
+      var sub = document.createElement('section'); sub.className = 'dir-sub';
+      sub.innerHTML = '<div class="dir-sub-t">' + esc(pa[0]) + '</div>';
+      pa[1].forEach(function (id) { var f = $('[data-fold="' + id + '"]', grade); if (f) sub.appendChild(f); });
+      p.appendChild(sub);
+    });
+    caixa.appendChild(p);
+  });
+  /* o que sobrar (dobras novas) vai para a primeira aba */
+  $$('[data-fold]', grade).forEach(function (f) { caixa.firstChild.appendChild(f); });
+  grade.parentNode.insertBefore(barra, grade); grade.parentNode.insertBefore(caixa, grade); grade.parentNode.removeChild(grade);
+  var mostrar = function (id) {
+    $$('[data-dir-aba]', barra).forEach(function (b) { var on = b.dataset.dirAba === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    $$('[data-painel]', caixa).forEach(function (p) { p.hidden = p.dataset.painel !== id; });
+    var def = ABAS_DIR.filter(function (a) { return a.id === id; })[0], sb = $('.savebar', view); if (sb) sb.hidden = !(def && def.salvar);
+    try { localStorage.setItem('nx_dir_aba', id); } catch (e) {}
+  };
+  barra.onclick = function (e) { var b = e.target.closest('[data-dir-aba]'); if (b) mostrar(b.dataset.dirAba); };
+  mostrar(atual);
+  var n = $('#dCorrN'), na = $('#dAbaCorr'); if (n && na) { var at = function () { na.textContent = (n.textContent || '').replace(/\D+/g, ''); na.hidden = !na.textContent; }; at(); new MutationObserver(at).observe(n, { childList: true, subtree: true, characterData: true }); }
+}
+
+/* ---------- metas de vendas (as mesmas de Metas e indicadores) ---------- */
+var CAMPOS_META = [['atividadesDia', 'Atividades por dia'], ['ligacoesDia', 'Ligações por dia'], ['clientesDia', 'Clientes falados por dia'], ['analisesSemana', 'Análises por semana'], ['faturamentoMes', 'Faturamento por mês (R$)'], ['automaticasAtencao', 'Automáticas: amarelo a partir de (%)'], ['automaticasLimite', 'Automáticas: vermelho a partir de (%)']];
+var CAMPOS_PESSOA = [['atividadesDia', 'Atividades/dia'], ['ligacoesDia', 'Ligações/dia'], ['clientesDia', 'Clientes/dia'], ['faturamentoMes', 'Faturamento/mês (R$)']];
+function editorMetas(el) {
+  if (!el) return;
+  NX.api('crmMetas', { periodo: 'mes' }).then(function (r) {
+    var m = r.metas || {}, pessoas = (r.pessoas || []).filter(function (p) { return p.papel !== 'representante'; });
+    el.innerHTML = '<p class="dir-dica" style="margin:0 0 10px">Valem para todos. Para uma pessoa com meta diferente, preencha a linha dela embaixo (em branco = usa a da equipe). Aparecem em Metas e indicadores e na barra da extensão.</p>' +
+      '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">' + CAMPOS_META.map(function (x) { return '<label class="f">' + x[1] + '<input type="number" min="0" data-dm="' + x[0] + '" value="' + esc(m[x[0]] != null ? m[x[0]] : '') + '"></label>'; }).join('') + '</div>' +
+      '<div class="tbl-wrap" style="margin-top:12px"><table class="t mt-ed-t"><thead><tr><th>Pessoa</th>' + CAMPOS_PESSOA.map(function (x) { return '<th>' + x[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      pessoas.map(function (p) { var o = (m.porPessoa || {})[p.id] || {}; return '<tr data-dmp="' + esc(p.id) + '"><td><b>' + esc(p.nome) + '</b></td>' + CAMPOS_PESSOA.map(function (x) { return '<td><input type="number" min="0" data-dpk="' + x[0] + '" value="' + esc(o[x[0]] != null ? o[x[0]] : '') + '" placeholder="' + esc(m[x[0]]) + '"></td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div><div class="inline" style="justify-content:space-between;margin-top:10px"><a href="#/metas" class="muted" style="font-size:12.5px">Ver Metas e indicadores →</a><button class="btn primary small" id="dMetasOk" type="button">Salvar metas</button></div>';
+    $('#dMetasOk', el).onclick = function () {
+      var b = this, metas = { porPessoa: {} }; b.disabled = true;
+      $$('[data-dm]', el).forEach(function (i) { metas[i.dataset.dm] = i.value; });
+      $$('[data-dmp]', el).forEach(function (tr) { var o = {}; $$('[data-dpk]', tr).forEach(function (i) { if (i.value !== '') o[i.dataset.dpk] = i.value; }); metas.porPessoa[tr.dataset.dmp] = o; });
+      NX.api('crmSalvarMetas', { metas: metas, periodo: 'mes' }).then(function () { b.disabled = false; NX.toast('Metas salvas'); }).catch(function (e) { b.disabled = false; NX.toast(e.message, true); });
+    };
+  }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+}
+
+/* ---------- KPIs de análise: nome do campo, opções (uma por linha) e se aceita várias ---------- */
+function editorKpi(el) {
+  if (!el) return;
+  var L = [], padrao = [];
+  var desenhar = function () {
+    el.innerHTML = '<p class="dir-dica" style="margin:0 0 10px">São os campos da análise estratégica que o vendedor preenche na ficha do cliente (aba Análise). As respostas ficam guardadas pelo nome do campo: se você renomear, as respostas antigas continuam salvas com o nome antigo.</p>' +
+      '<div class="kpi-ed">' + L.map(function (d, i) {
+        return '<div class="kpi-it" data-ki="' + i + '"><div class="kpi-it-h"><input type="text" data-kk value="' + esc(d.k) + '" placeholder="Nome do KPI">' +
+          '<label class="chk"><input type="checkbox" data-km' + (d.multi ? ' checked' : '') + '> várias escolhas</label>' +
+          '<button class="btn tiny ghost" type="button" data-kmov="-1" title="Subir"' + (i ? '' : ' disabled') + '>↑</button><button class="btn tiny ghost" type="button" data-kmov="1" title="Descer"' + (i < L.length - 1 ? '' : ' disabled') + '>↓</button>' +
+          '<button class="btn tiny ghost" type="button" data-kdel title="Tirar este KPI">✕</button></div>' +
+          '<textarea rows="' + Math.min(5, Math.max(2, d.o.length)) + '" data-ko placeholder="Uma opção por linha">' + esc(d.o.join('\n')) + '</textarea></div>';
+      }).join('') + '</div>' +
+      '<div class="inline" style="justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><span class="inline" style="gap:8px"><button class="btn add small" id="dKpiAdd" type="button">+ KPI</button><button class="btn ghost small" id="dKpiPadrao" type="button">Voltar à lista padrão</button></span><button class="btn primary small" id="dKpiOk" type="button">Salvar KPIs</button></div>';
+  };
+  var ler = function () {
+    $$('[data-ki]', el).forEach(function (it) { var d = L[+it.dataset.ki]; d.k = $('[data-kk]', it).value.trim(); d.multi = $('[data-km]', it).checked; d.o = $('[data-ko]', it).value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); });
+  };
+  el.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var it = b.closest('[data-ki]'), i = it ? +it.dataset.ki : -1;
+    if (b.dataset.kmov) { ler(); var j = i + +b.dataset.kmov, x = L[i]; L[i] = L[j]; L[j] = x; desenhar(); }
+    else if (b.hasAttribute('data-kdel')) { ler(); if (confirm('Tirar o KPI "' + (L[i].k || 'sem nome') + '"? As respostas já salvas continuam guardadas.')) { L.splice(i, 1); desenhar(); } }
+    else if (b.id === 'dKpiAdd') { ler(); L.push({ k: '', multi: false, o: [] }); desenhar(); var n = $$('[data-kk]', el).pop(); if (n) n.focus(); }
+    else if (b.id === 'dKpiPadrao') { if (!confirm('Voltar à lista padrão de KPIs (a que veio do Asana)?')) return; b.disabled = true; NX.api('crmSalvarKpi', { padrao: true }).then(function (r) { L = JSON.parse(JSON.stringify(r.kpi)); desenhar(); NX.toast('Lista padrão de KPIs de volta'); }).catch(function (er) { b.disabled = false; NX.toast(er.message, true); }); }
+    else if (b.id === 'dKpiOk') { ler(); b.disabled = true; NX.api('crmSalvarKpi', { kpi: L }).then(function (r) { L = JSON.parse(JSON.stringify(r.kpi)); desenhar(); NX.toast('KPIs salvos'); }).catch(function (er) { b.disabled = false; NX.toast(er.message, true); }); }
+  });
+  NX.api('crmCfgEditar', {}).then(function (r) { L = JSON.parse(JSON.stringify(r.kpi || [])); padrao = r.kpiPadrao || []; desenhar(); }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+}
+
 function modoEnvio() {
   var t = $('#mTipo').value, link = t === 'link';
   $('#mEsp').disabled = t === 'capa'; $('#mArqBox').hidden = link; $('#mLinkBox').hidden = !link; $('#mLinkNomeBox').hidden = !link;

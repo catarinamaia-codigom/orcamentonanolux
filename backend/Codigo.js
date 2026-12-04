@@ -619,6 +619,7 @@ function nxRotear(req) {
   if (a === 'crmProcurar') return nxCrmProcurar(u, req);
   if (a === 'crmCfgEditar') return nxCrmCfgEditar(u);
   if (a === 'crmSalvarCfg') return nxComTrava(function () { return nxCrmSalvarCfg(u, req); });
+  if (a === 'crmSalvarKpi') return nxComTrava(function () { return nxCrmSalvarKpi(u, req); });
   if (a === 'crmSugestao') return nxComTrava(function () { return nxCrmSugestao(u, req); });
   if (a === 'crmSugestoes') return nxCrmSugestoes(u, req);
   if (a === 'crmExcluirEvento') return nxComTrava(function () { return nxCrmExcluirEvento(u, req); });
@@ -1556,7 +1557,7 @@ var NX_CRM_KPI = [
 /* nome antigo no Asana → nome aqui */
 var NX_CRM_KPI_ALIAS = { '[!!!!] O que falta para avança??': 'O que falta para avançar' };
 function nxCrmCfgPublica(cfg) {
-  return { kpi: NX_CRM_KPI, fases: cfg.fases, faseInicial: cfg.faseInicial, status: cfg.status, origens: cfg.origens, motivosPerda: cfg.motivosPerda, motivosFuturo: cfg.motivosFuturo,
+  return { kpi: cfg.kpi || NX_CRM_KPI, fases: cfg.fases, faseInicial: cfg.faseInicial, status: cfg.status, origens: cfg.origens, motivosPerda: cfg.motivosPerda, motivosFuturo: cfg.motivosFuturo,
            fasesFechadas: cfg.fasesFechadas, diasParado: cfg.diasParado, cores: cfg.cores, tiposAtividade: cfg.tiposAtividade, passos: cfg.passos, mostrarPassos: !!cfg.mostrarPassos, horario: cfg.horario };
 }
 function nxCrmCfg() {
@@ -1564,7 +1565,7 @@ function nxCrmCfg() {
   for (k in c) if (c[k] != null) out[k] = c[k];
   /* o que a Diretoria editou em Diretoria → CRM (linha 'crm' da aba Config) */
   var linha = nxLer('Config').filter(function (x) { return x.chave === 'crm'; })[0], v = (linha && linha.valor) || {};
-  ['status', 'passos', 'mostrarPassos', 'horario', 'tiposAtividade', 'diasParado'].forEach(function (k2) { if (v[k2] != null) out[k2] = v[k2]; });
+  ['status', 'passos', 'mostrarPassos', 'horario', 'tiposAtividade', 'diasParado', 'kpi'].forEach(function (k2) { if (v[k2] != null) out[k2] = v[k2]; });
   return out;
 }
 
@@ -2360,7 +2361,7 @@ function nxCrmKpiDe(neg) {
   if (neg && neg.kpi) return neg.kpi;
   var c = (neg && neg.asana && neg.asana.campos) || {}, campos = {};
   Object.keys(c).forEach(function (k) {
-    var kk = NX_CRM_KPI_ALIAS[k] || k, def = NX_CRM_KPI.filter(function (d) { return d.k === kk; })[0]; if (!def || c[k] == null || c[k] === '') return;
+    var kk = NX_CRM_KPI_ALIAS[k] || k, def = nxCrmKpiLista().filter(function (d) { return d.k === kk; })[0]; if (!def || c[k] == null || c[k] === '') return;
     campos[kk] = def.multi ? String(c[k]).split(/,\s*(?=[A-ZÀ-Ý])/).map(function (x) { return x.trim(); }).filter(String) : String(c[k]).trim();
   });
   return Object.keys(campos).length ? { campos: campos, doAsana: true } : null;
@@ -2377,7 +2378,7 @@ function nxCrmKpi(u, req) {
     return nxCrmBuscar(u, { clienteId: c.id, eventos: req.eventos });
   }
   var campos = {};
-  NX_CRM_KPI.forEach(function (d) {
+  nxCrmKpiLista().forEach(function (d) {
     var v = (req.campos || {})[d.k]; if (v == null) return;
     /* aceita as opções da lista e também valores antigos que vieram do Asana */
     if (d.multi) { v = (Array.isArray(v) ? v : [v]).map(function (x) { return String(x).trim().slice(0, 160); }).filter(String).slice(0, 40); if (v.length) campos[d.k] = v; }
@@ -3086,7 +3087,7 @@ function nxCrmRespostasDe(uid, ini, negs, clis, cfg) {
 function nxCrmCfgEditar(u) {
   if (u.papel !== 'diretor') throw new Error('Só a Diretoria edita o CRM.');
   var cfg = nxCrmCfg();
-  return { ok: true, fases: cfg.fases, status: cfg.status, passos: cfg.passos, mostrarPassos: !!cfg.mostrarPassos, horario: cfg.horario, tiposAtividade: cfg.tiposAtividade, diasParado: cfg.diasParado };
+  return { ok: true, fases: cfg.fases, status: cfg.status, passos: cfg.passos, mostrarPassos: !!cfg.mostrarPassos, horario: cfg.horario, tiposAtividade: cfg.tiposAtividade, diasParado: cfg.diasParado, kpi: nxCrmKpiLista(), kpiPadrao: NX_CRM_KPI };
 }
 function nxCrmSalvarCfg(u, req) {
   if (u.papel !== 'diretor') throw new Error('Só a Diretoria edita o CRM.');
@@ -3102,6 +3103,7 @@ function nxCrmSalvarCfg(u, req) {
   out.tiposAtividade = lista(v.tiposAtividade); if (!out.tiposAtividade.length) out.tiposAtividade = cfg.tiposAtividade;
   out.diasParado = Math.max(1, Math.min(90, +v.diasParado || cfg.diasParado));
   var linha = nxLer('Config').filter(function (x) { return x.chave === 'crm'; })[0] || { chave: 'crm' };
+  if (linha.valor && linha.valor.kpi) out.kpi = linha.valor.kpi; /* os KPIs têm editor próprio */
   linha.valor = out; linha.atualizadoEm = new Date().toISOString(); linha.por = u.nome;
   nxGravar('Config', linha);
   return nxCrmCfgEditar(u);
@@ -3238,4 +3240,26 @@ function nxBancoHoras(uid, ini, sessoes, numeros) {
   l.forEach(function (x) { min += x.fim ? (+x.minutos || 0) : Math.round((nxSesMs(x.ult) - nxSesMs(x.inicio)) / 60000); dias[x.dia] = true; if (x.motivo === 'inatividade') pausas++; });
   var at = numeros ? (numeros.atividades || 0) + (numeros.ligacoes || 0) : 0;
   return { sessoes: l.length, minutos: min, dias: Object.keys(dias).length, pausas: pausas, mediaSessaoMin: l.length ? Math.round(min / l.length) : null, minPorAtividade: at ? Math.round(min / at * 10) / 10 : null, atividades: at };
+}
+
+/* ---------- KPIs de análise editáveis pela Diretoria (Diretoria → Metas, atividades e KPIs) ----------
+   Ficam na linha 'crm' da aba Config (campo kpi). Sem edição, vale a lista padrão NX_CRM_KPI.
+   As respostas são guardadas pelo nome do campo: renomear cria um campo novo (as respostas antigas continuam salvas). */
+function nxCrmKpiLista() { var c = nxCrmCfg(); return Array.isArray(c.kpi) && c.kpi.length ? c.kpi : NX_CRM_KPI; }
+function nxCrmSalvarKpi(u, req) {
+  if (u.papel !== 'diretor') throw new Error('Só a Diretoria edita os KPIs.');
+  var linha = nxLer('Config').filter(function (x) { return x.chave === 'crm'; })[0] || { chave: 'crm', valor: {} };
+  linha.valor = linha.valor || {};
+  if (req.padrao) delete linha.valor.kpi;
+  else {
+    var vistos = {}, l = (req.kpi || []).slice(0, 40).map(function (d) {
+      var k = nxTexto(d && d.k, 120), o = ((d && d.o) || []).map(function (x) { return nxTexto(x, 160); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 60);
+      return { k: k, multi: !!(d && d.multi), o: o };
+    }).filter(function (d) { if (!d.k || !d.o.length || vistos[d.k]) return false; vistos[d.k] = true; return true; });
+    if (!l.length) throw new Error('Deixe pelo menos um KPI com opções.');
+    linha.valor.kpi = l;
+  }
+  linha.atualizadoEm = new Date().toISOString(); linha.atualizadoPor = u.nome;
+  nxGravar('Config', linha);
+  return { ok: true, kpi: nxCrmKpiLista(), padrao: !linha.valor.kpi };
 }
