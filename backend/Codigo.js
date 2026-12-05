@@ -544,7 +544,7 @@ function doPost(e) {
 }
 
 /* ações que só leem dados (liberadas no "ver como" da Diretoria); as de "visto" são ignoradas nesse modo */
-var NX_LEITURA = ['condominios', 'condBaixarFoto', 'carregar', 'novidades', 'crmBuscar', 'crmCarregar', 'crmToques', 'crmMeuDia', 'crmProcurar', 'crmConversa', 'crmMidias', 'crmMetas', 'crmCalcConfig', 'crmCalcular', 'crmBaixarAnexo', 'crmBaixarMidia', 'baixarMaterial', 'baixarAnexo', 'baixarNF', 'crmAssinaturas'];
+var NX_LEITURA = ['condominios', 'condBaixarFoto', 'carregar', 'novidades', 'crmBuscar', 'crmCarregar', 'crmToques', 'crmMeuDia', 'crmProcurar', 'crmConversa', 'crmMidias', 'crmMetas', 'crmCalcConfig', 'crmCalcular', 'crmBaixarAnexo', 'crmBaixarMidia', 'baixarMaterial', 'baixarAnexo', 'baixarNF', 'crmAssinaturas', 'crmExplicacoes'];
 var NX_SO_VISTO = ['crmLido', 'crmMencaoVista', 'atividadeVista', 'correcaoVista', 'simulacaoVista'];
 function nxRotear(req) {
   var a = req.acao;
@@ -638,6 +638,8 @@ function nxRotear(req) {
   if (a === 'crmCalcConfig') return nxCrmCalcConfig(u);
   if (a === 'crmCalcular') return nxCrmCalcular(u, req);
   if (a === 'crmMetas') return nxCrmMetas(u, req);
+  if (a === 'crmExplicacoes') return nxCrmExplicacoes();
+  if (a === 'crmSalvarExplicacao') return nxComTrava(function () { return nxCrmSalvarExplicacao(u, req); });
   if (a === 'crmSalvarMetas') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmSalvarMetas(u, req); }); }
   if (a === 'crmLigarOrcamentos') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmLigarOrcamentos(u, req); }); }
   if (a === 'crmLeadsAtualizar') return nxComTrava(function () { return nxLeadsImportar(u, req); });
@@ -3317,6 +3319,21 @@ function nxCrmCfgEditar(u) {
   var cfg = nxCrmCfg();
   return { ok: true, fases: cfg.fases, status: cfg.status, passos: cfg.passos, mostrarPassos: !!cfg.mostrarPassos, horario: cfg.horario, tiposAtividade: cfg.tiposAtividade, diasParado: cfg.diasParado, kpi: nxCrmKpiLista(), kpiPadrao: NX_CRM_KPI,
            cores: cfg.cores, avisoFimExpediente: cfg.avisoFimExpediente, quenteDias: cfg.quenteDias, proporcao: cfg.proporcao, qualidade: cfg.qualidade };
+}
+/* textos do "CRM explicado": a Diretoria reescreve a explicação de cada item; vazio = texto padrão da página */
+function nxCrmExplicacoes() {
+  var l = nxLer('Config').filter(function (x) { return x.chave === 'explicacoes'; })[0];
+  return { ok: true, textos: (l && l.valor) || {} };
+}
+function nxCrmSalvarExplicacao(u, req) {
+  nxExigirDiretor(u);
+  var k = String(req.chave || '').slice(0, 60); if (!/^[a-zA-Z0-9.]+$/.test(k)) throw new Error('Item inválido.');
+  var l = nxLer('Config').filter(function (x) { return x.chave === 'explicacoes'; })[0] || { chave: 'explicacoes' }, v = l.valor || {};
+  if (req.padrao) delete v[k];
+  else v[k] = { titulo: nxTexto(req.titulo, 120), texto: String(req.texto || '').slice(0, 3000), por: u.nome, em: new Date().toISOString() };
+  l.valor = v; l.atualizadoEm = new Date().toISOString(); l.por = u.nome;
+  nxGravar('Config', l);
+  return { ok: true, textos: v };
 }
 function nxCrmSalvarCfg(u, req) {
   if (u.papel !== 'diretor') throw new Error('Só a Diretoria edita o CRM.');

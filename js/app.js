@@ -297,6 +297,7 @@ NX.nomeUsuario = function (id) { var u = S.users.filter(function (x) { return x.
 var ROTAS = [
   { id: 'inicio', t: 'Resumo comercial', ic: 'inicio', g: 'comercial' },
   { id: 'crm', t: 'CRM SOMMAR', ic: 'crm', g: 'comercial' },
+  { id: 'crmdemo', t: 'CRM explicado', ic: 'crm', g: 'comercial' },
   { id: 'metas', t: 'Metas e indicadores', ic: 'metas', mod: 'metas', g: 'comercial' },
   { id: 'proposta', t: 'Proposta comercial', ic: 'proposta', mod: 'proposta', g: 'comercial' },
   { id: 'historico', t: 'Histórico de orçamentos', ic: 'historico', mod: 'historico', g: 'comercial' },
