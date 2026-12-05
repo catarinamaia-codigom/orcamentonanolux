@@ -204,8 +204,7 @@ function quadro() {
   var cb = function (k, txt) { return '<button type="button" class="crm-cor ' + k + (F.ver === k ? ' on' : '') + '" data-ver="' + k + '"><i></i><b>' + nc(k) + '</b> ' + txt + '</button>'; };
   $('#crmCores').innerHTML = cb('vermelho', 'mais de ' + L.vermelho + ' dias sem contato nosso e nada agendado') + cb('amarelo', 'mais de ' + L.amarelo + ' dias sem retorno do cliente') + cb('verde', 'cliente falou nos últimos ' + L.verde + ' dias');
   $('#crmAviso').innerHTML = dir && D.semNegocio ? '<div class="inline" style="gap:10px;margin-top:10px;flex-wrap:wrap"><span class="tag alerta">' + D.semNegocio + ' cliente(s) cadastrados ainda sem fase no funil</span><button class="btn tiny ghost" id="crmCriar" type="button">Colocar todos em ' + esc(cfg.faseInicial || cfg.fases[1] || 'LEAD INBOUND') + '</button></div>' : '';
-  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmLeadsCfg" type="button">Leads do formulário: ajustes</button><button class="btn tiny ghost" id="crmAsana" type="button">Importar do Asana</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
-  var ba = $('#crmAsana'); if (ba) ba.onclick = importarAsana;
+  if (dir) $('#crmAviso').innerHTML += '<div class="inline" style="gap:10px;margin-top:10px"><button class="btn tiny ghost" id="crmLeadsCfg" type="button">Leads do formulário: ajustes</button><button class="btn tiny ghost" id="crmLigOrc" type="button">Ligar orçamentos aos clientes</button></div>';
   var blc = $('#crmLeadsCfg'); if (blc) blc.onclick = ajustesLeads;
   var bl = $('#crmLigOrc'); if (bl) bl.onclick = ligarOrcamentos;
   var bc = $('#crmCriar');
@@ -271,50 +270,6 @@ function ligarOrcamentos() {
     rodar(true);
   });
 }
-/* Diretoria: traz do Asana as tarefas de um responsável, uma fase por vez. Primeiro a prévia
-   (nada é gravado), depois a importação. Rodar de novo não duplica. */
-var ASANA_ORDEM = ['Negociação', 'Aguardando Medida', 'Em qualificação', 'LEAD INBOUND', 'Leads Formulário', 'Agenda Aplicação', 'Lead Futuro [FRIO]', 'Fechado com sucesso', 'Fechado sem sucesso', 'Parcerias'];
-function importarAsana() {
-  var ACAO = { criar: 'Novo', mesclar: 'Juntar com cliente existente', atualizar: 'Já importado (atualiza)' };
-  NX.modal('<div class="modal-h"><div><h2>Importar do Asana</h2><p>Uma fase por vez. A prévia não grava nada. Clientes com o mesmo telefone são juntados, e o histórico entra com as datas e autores do Asana.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
-    '<div class="modal-b"><div class="grid"><label class="f">Responsável no Asana<input type="text" id="aResp" value="Nathalie"></label>' +
-    '<label class="f">Fase<select id="aFase">' + ASANA_ORDEM.map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
-    '<label class="f full">Planilha do painel (opcional: se preencher, usa a planilha em vez da API do Asana)<input type="url" id="aPlan" placeholder="https://docs.google.com/spreadsheets/d/…"></label></div>' +
-    '<div class="inline" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn small" id="aPrev" type="button">Ver prévia</button><button class="btn small primary" id="aGo" type="button" disabled>Importar esta fase</button></div>' +
-    '<div id="aOut" style="margin-top:12px"></div><div class="err" id="aErr"></div></div>', function (m) {
-    var prevOk = '';
-    function rodar(simular) {
-      var fase = $('#aFase', m).value, itens = [], lidas = 0, fonte = '';
-      $('#aErr', m).textContent = ''; $('#aPrev', m).disabled = $('#aGo', m).disabled = true;
-      $('#aOut', m).innerHTML = '<p class="muted">' + (simular ? 'Lendo o Asana…' : 'Importando…') + '</p>';
-      var passo = function (offset) {
-        return NX.api('crmImportarAsana', { fase: fase, responsavel: $('#aResp', m).value, planilha: $('#aPlan', m).value, simular: simular, offset: offset, limite: 25 }).then(function (r) {
-          itens = itens.concat(r.itens); lidas += r.lidas || 0; fonte = r.fonte;
-          $('#aOut', m).innerHTML = '<p class="muted">' + itens.length + ' tarefa(s) até agora…</p>';
-          return r.proximo ? passo(r.proximo) : null;
-        });
-      };
-      passo('').then(function () {
-        var n = function (a) { return itens.filter(function (x) { return x.acao === a; }).length; };
-        var ev = itens.reduce(function (s, x) { return s + x.eventos; }, 0);
-        $('#aOut', m).innerHTML = '<p><b>' + esc(fase) + '</b> · ' + itens.length + ' tarefa(s) · ' + n('criar') + ' novo(s), ' + n('mesclar') + ' juntado(s), ' + n('atualizar') + ' já importado(s) · ' + ev + ' evento(s) de histórico' +
-          (simular ? ' · <span class="tag alerta">prévia, nada gravado</span>' : ' · <span class="tag faturado">importado</span>') + ' <span class="muted">(fonte: ' + esc(fonte) + ')</span></p>' +
-          (itens.length ? '<div class="tbl-wrap"><table class="t"><thead><tr><th>Cliente</th><th>Telefone</th><th>O que acontece</th><th class="right">Histórico</th><th>Atenção</th></tr></thead><tbody>' + itens.map(function (x) {
-            return '<tr><td>' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.nome) + '</a>' : esc(x.nome)) + (x.dados && x.dados.orcamento ? '<div class="muted" style="font-size:12px">' + brl(x.dados.orcamento) + (x.dados.area ? ' · ' + f2(x.dados.area) + ' m²' : '') + '</div>' : '') + '</td>' +
-              '<td class="nowrap">' + esc(x.telefone || '—') + '</td><td>' + esc(ACAO[x.acao] || x.acao) + (x.clienteExistente ? '<div class="muted" style="font-size:12px">' + esc(x.clienteExistente) + '</div>' : '') + '</td>' +
-              '<td class="right">' + x.eventos + '</td><td style="font-size:12.5px">' + (x.avisos.length ? '<span class="crm-red">' + x.avisos.map(esc).join('<br>') + '</span>' : '') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' : '<p class="muted">Nenhuma tarefa desse responsável nessa fase.</p>');
-        prevOk = simular ? fase : '';
-        $('#aPrev', m).disabled = false; $('#aGo', m).disabled = !prevOk || !itens.length;
-        if (!simular) carregar().then(quadro);
-      }).catch(function (e) { $('#aErr', m).textContent = e.message; $('#aOut', m).innerHTML = ''; $('#aPrev', m).disabled = false; });
-    }
-    $('#aFase', m).onchange = function () { prevOk = ''; $('#aGo', m).disabled = true; $('#aOut', m).innerHTML = ''; };
-    $('#aPrev', m).onclick = function () { rodar(true); };
-    $('#aGo', m).onclick = function () { if (prevOk && confirm('Importar ' + prevOk + ' para o CRM?')) rodar(false); };
-  });
-}
-
 /* bolinha com as iniciais do responsável (como no Asana) */
 function avatar(nome) {
   nome = String(nome || '').trim(); if (!nome) return '';
@@ -425,7 +380,7 @@ function novoCliente() {
 
 /* ================= ficha do cliente (abas) ================= */
 var ABAS = [['resumo', 'Resumo'], ['contato', 'Contato'], ['conversa', 'Conversa'], ['atividades', 'Atividades'], ['linha', 'Linha do tempo'], ['anexos', 'Anexos'], ['metricas', 'Métricas'], ['gestao', 'Análise da gestão']];
-var TIPO_EV = { recadastro: '🔥 Cadastrou novamente', importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
+var TIPO_EV = { recado: '✉', recadastro: '🔥 Cadastrou novamente', importacao: '📥 Histórico importado', duplicidade: '⚠ Possível duplicidade', comentario: '', fase: '', status: 'Atualização', cadastro: 'Cadastro', ligacao: 'Ligação', atividade: 'Atividade feita', anexo: 'Anexo', analise: 'Análise da gestão', bsc: 'BSC', historico: 'Asana', pedidoAcesso: 'Pedido de acesso', acesso: 'Acesso', obsMsg: '' };
 var RES_LIG = ['Atendeu', 'Não atendeu', 'Caixa postal', 'Pediu para ligar depois'];
 
 function ficha(clienteId, aba) {
@@ -443,14 +398,32 @@ function ficha(clienteId, aba) {
     desenhar();
   }).catch(function (e) { NX.toast(e.message, true); });
 
+  /* Diretoria: marca o cliente para dividir a comissão com um vendedor, se fechar */
+  function comissaoDividida(c, n) {
+    var cd = c.comissaoDividida, outro = cd ? cd.partes.filter(function (p) { return p.id !== S.user.id; })[0] : null, meu = cd ? (cd.partes.filter(function (p) { return p.id === S.user.id; })[0] || {}).pct : 50;
+    var pessoas = equipe().filter(function (u) { return u.id !== S.user.id; }), sug = outro ? outro.id : n.responsavelId;
+    NX.modal('<div class="modal-h"><div><h2>💰 Comissão dividida</h2><p>' + esc(c.nome) + ' · se este cliente fechar, a comissão do faturamento é dividida entre você e o vendedor escolhido.</p></div><button class="btn ghost small" data-fechar>Fechar</button></div>' +
+      '<div class="modal-b"><div class="grid"><label class="f">Dividir com<select id="cdV">' + pessoas.map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === sug ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f">Sua parte (%)<input type="number" id="cdP" min="1" max="99" value="' + (meu || 50) + '"></label></div>' +
+      '<p class="muted" id="cdT" style="font-size:12.5px;margin:10px 0 0"></p><div class="err" id="cdE"></div></div>' +
+      '<div class="modal-f">' + (cd ? '<button class="btn danger" id="cdDel" type="button" style="margin-right:auto">Desligar divisão</button>' : '') + '<button class="btn ghost" data-fechar>Cancelar</button><button class="btn primary" id="cdOk" type="button">' + (cd ? 'Salvar' : 'Ligar comissão dividida') + '</button></div>',
+      function (mm, fechar) {
+        mm.style.maxWidth = '520px';
+        var txt = function () { var p = Math.min(99, Math.max(1, +$('#cdP', mm).value || 50)), v = $('#cdV', mm); $('#cdT', mm).textContent = 'Você fica com ' + p + '% e ' + (v.options[v.selectedIndex] || {}).text + ' com ' + (100 - p) + '% da comissão. Vale para os faturamentos feitos daqui em diante.'; };
+        $('#cdP', mm).oninput = txt; $('#cdV', mm).onchange = txt; txt();
+        var ir = function (dados, b) { b.disabled = true; chamar('crmComissaoDividida', dados, dados.desligar ? 'Comissão dividida desligada' : 'Comissão dividida ligada').then(fechar).catch(function (e) { b.disabled = false; $('#cdE', mm).textContent = e.message; }); };
+        $('#cdOk', mm).onclick = function () { ir({ vendedorId: $('#cdV', mm).value, pctDiretor: +$('#cdP', mm).value || 50 }, this); };
+        var del = $('#cdDel', mm); if (del) del.onclick = function () { ir({ desligar: true }, this); };
+      });
+  }
   function desenhar() {
     var r = R, c = r.cliente, n = r.negocio || {}, cfg = r.config, s = r.situacao || {}, v = r.vigente, wa = linkWhats(c.telefone), dir = NX.eDiretor();
     var cont = $('#crmFicha', M); if (!cont) return;
     M.style.maxWidth = A === 'gestao' ? '1320px' : '1040px';
     cont.innerHTML = '<div class="modal-h crm-fh"><div style="min-width:0"><div class="inline" style="gap:10px;flex-wrap:wrap"><h2 style="margin:0">' + esc(c.nome) + '</h2>' + estrelas(n.prioridade, true) + tagsHtml(n, cfg) +
         (s.atrasado ? '<span class="tag crm-tag-atr">Atrasado</span>' : s.parado ? '<span class="tag crm-tag-parado">Parado</span>' : '') + '</div>' +
-        '<p>' + esc(c.telefone || 'sem telefone') + (c.origem ? ' · ' + esc(c.origem) : '') + '</p></div>' +
-        '<div class="inline" style="gap:8px">' + (wa ? '<a class="btn small crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener">' + WA + ' Abrir no WhatsApp</a>' : '') + '<button class="btn ghost small" id="fxF" type="button">Fechar</button></div></div>' +
+        '<p>' + esc(c.telefone || 'sem telefone') + (c.origem ? ' · ' + esc(c.origem) : '') + (c.comissaoDividida ? ' · <span class="tag crm-div-tag" title="Se fechar, a comissão é dividida">💰 Comissão dividida: ' + esc(c.comissaoDividida.partes.map(function (p) { return p.nome + ' ' + p.pct + '%'; }).join(' + ')) + '</span>' : '') + '</p></div>' +
+        '<div class="inline" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">' + (dir ? '<button class="btn small ghost" id="fxMsg" type="button" title="Mandar uma mensagem (notificação ou atividade) sobre este cliente">✉ Mensagem</button><button class="btn small ghost' + (c.comissaoDividida ? ' crm-div-on' : '') + '" id="fxCom" type="button" title="Comissão dividida entre você e um vendedor, se fechar">💰 ' + (c.comissaoDividida ? 'Comissão dividida' : 'Dividir comissão') + '</button>' : '') + (wa ? '<a class="btn small crm-wa-btn" href="' + wa + '" target="_blank" rel="noopener">' + WA + ' Abrir no WhatsApp</a>' : '') + '<button class="btn ghost small" id="fxF" type="button">Fechar</button></div></div>' +
       '<div class="crm-funil">' + funil(cfg, n.fase) + '</div>' +
       '<div class="crm-info">' +
         info('Responsável', dir ? '<select id="fResp" class="crm-inl">' + equipe().map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === n.responsavelId ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' : esc(n.responsavel || c.vendedor || '—')) +
@@ -625,7 +598,7 @@ function ficha(clienteId, aba) {
     if (e.naoRealizada) e = Object.assign({}, e, { texto: String(e.texto || '').replace(/^Não realizada · /, '') });
     var txt = esc(e.texto || '').replace(/(^|\s)@([A-Za-zÀ-ÿ][\wÀ-ÿ.]*(?:\s[A-ZÀ-Ý][\wÀ-ÿ]*)?)/g, '$1<b class="men">@$2</b>');
     return '<div class="crm-ev crm-ev-' + esc(e.tipo) + '"><span class="muted">' + quandoHora(e.em) + ' · ' + esc(e.por || '') + '</span><div>' + (tipo ? '<b>' + esc(tipo) + ':</b> ' : '') + txt + '</div>' +
-      (e.tipo === 'pedidoAcesso' ? (e.resolvido ? '<div class="muted" style="font-size:12px">' + (e.resolvido === 'liberado' ? '✓ Liberado' : '✕ Negado') + ' por ' + esc(e.resolvidoPor || '') + '</div>' : NX.eDiretor() ? '<div class="inline" style="gap:6px;margin-top:4px"><button type="button" class="btn tiny primary" data-lib="' + esc(e.id) + '">Liberar acesso</button><button type="button" class="btn tiny ghost" data-neg="' + esc(e.id) + '">Negar</button></div>' : '<div class="muted" style="font-size:12px">Aguardando a Diretoria</div>') : '') +
+      (e.tipo === 'pedidoAcesso' ? (e.resolvido ? '<div class="muted" style="font-size:12px">' + (e.resolvido === 'transferido' ? '⇄ Transferido' : e.resolvido === 'liberado' ? '✓ Compartilhado' : '✕ Negado') + ' por ' + esc(e.resolvidoPor || '') + '</div>' : NX.eDiretor() ? '<div class="inline" style="gap:6px;margin-top:4px"><button type="button" class="btn tiny primary" data-lib="' + esc(e.id) + '" title="O cliente continua de quem é; quem pediu passa a ver e pode mexer">Compartilhar</button><button type="button" class="btn tiny" data-trf="' + esc(e.id) + '" title="O cliente passa a ser de quem pediu (vira o responsável)">Transferir</button><button type="button" class="btn tiny ghost" data-neg="' + esc(e.id) + '">Negar</button></div>' : '<div class="muted" style="font-size:12px">Aguardando a Diretoria</div>') : '') +
       (e.tipo === 'analise' ? '<div class="crm-an">' + (e.bem ? '<p><b>Foi bem:</b> ' + esc(e.bem) + '</p>' : '') + (e.melhorar ? '<p><b>Melhorar:</b> ' + esc(e.melhorar) + '</p>' : '') + '</div>' : '') +
       (e.mensagem && e.mensagem.texto ? '<blockquote>' + esc(e.mensagem.texto) + '</blockquote>' : '') +
       (e.tipo !== 'bsc' && e.tipo !== 'analise' ? '<button type="button" class="crm-bsc-btn" data-bsc="' + esc(e.id) + '" title="Transformar em atividade do BSC">→ Atividade BSC</button>' : '') +
@@ -722,6 +695,9 @@ function ficha(clienteId, aba) {
     var erro = function (e) { var el = $('#fErr', m); if (el) el.textContent = e.message; };
     var trava = function (b, p) { b.disabled = true; return p.catch(function (e) { b.disabled = false; erro(e); }); };
     $('#fxF', m).onclick = function () { fecharM(); };
+    NX.crmFichaAtual = { id: c.id, nome: c.nome, telefone: c.telefone || '' };
+    var bMsg = $('#fxMsg', m); if (bMsg) bMsg.onclick = function () { NX.novoRecado({ clienteId: c.id, cliente: c.nome, para: n.responsavelId && n.responsavelId !== S.user.id ? [n.responsavelId] : [] }); };
+    var bCom = $('#fxCom', m); if (bCom) bCom.onclick = function () { comissaoDividida(c, n); };
     $$('[data-aba]', m).forEach(function (b) { b.onclick = function () { A = b.dataset.aba; desenhar(); }; });
     $$('.crm-fh [data-star]', m).forEach(function (b) { b.onclick = function () { var v = +b.dataset.star; chamar('crmMudar', { prioridade: (n.prioridade || 0) === v ? v - 1 : v }); }; });
     var rs = $('#fResp', m); if (rs) rs.onchange = function () { chamar('crmMudar', { responsavelId: rs.value }, 'Responsável alterado'); };
@@ -839,7 +815,8 @@ function ficha(clienteId, aba) {
     var lg = $('#lgOk', m); if (lg) lg.onclick = function () { trava(this, chamar('crmLigacao', { resultado: $('#lgR', m).value, minutos: $('#lgM', m).value, texto: $('#lgT', m).value }, 'Ligação registrada')); };
     /* linha do tempo → BSC */
     $$('[data-evx]', m).forEach(function (b) { b.onclick = function () { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Confirmar exclusão'; return; } chamar('crmExcluirEvento', { eventoId: b.dataset.evx }, 'Registro excluído'); }; });
-    $$('[data-lib]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.lib, liberar: true }, 'Acesso liberado')); }; });
+    $$('[data-lib]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.lib, liberar: true, modo: 'compartilhar' }, 'Cliente compartilhado')); }; });
+    $$('[data-trf]', m).forEach(function (b) { b.onclick = function () { if (!confirm('Transferir este cliente? Ele passa a ser de quem pediu (vira o responsável no funil).')) return; trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.trf, liberar: true, modo: 'transferir' }, 'Cliente transferido')); }; });
     $$('[data-neg]', m).forEach(function (b) { b.onclick = function () { trava(this, chamar('crmLiberarAcesso', { eventoId: b.dataset.neg, liberar: false }, 'Pedido negado')); }; });
     $$('[data-bsc]', m).forEach(function (b) { b.onclick = function () { var e = (R.eventos || []).concat(R.atividades || []).filter(function (x) { return x.id === b.dataset.bsc; })[0]; paraBsc('evento', e); }; });
     /* anexos */

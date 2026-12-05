@@ -17,6 +17,8 @@ NX.alertas = function () {
     if (a.status !== 'concluida' && a.prazo && a.prazo < hoje && a.responsavelId === me) g.push({ id: 'atr-' + a.id + '-' + hoje, t: 'Atividade atrasada', s: a.titulo + ' · prazo ' + NX.dataBR(a.prazo), at: a.id, nivel: 'alto' });
     else if (a.status === 'devolvida' && a.solicitanteId === me && !nova) g.push({ id: 'dev-' + a.id, t: 'Atividade esperando sua conferência', s: a.titulo, at: a.id, nivel: 'info' });
   });
+  /* mensagens da Diretoria (Threads) ainda não lidas */
+  (NX.recadosNovos ? NX.recadosNovos() : []).forEach(function (r) { g.unshift({ id: 'rec-' + r.id, t: '✉ ' + (r.titulo || 'Mensagem de ' + r.por), s: (r.cliente ? r.cliente + ' · ' : '') + String(r.texto || (r.imagem ? '📷 imagem' : '')).replace(/\s+/g, ' ').slice(0, 120), rec: r.id, nivel: 'alto' }); });
   var corr = S.correcoes || [];
   if (NX.eDiretor()) { var ab = corr.filter(function (x) { return x.status !== 'resolvida'; }); if (ab.length) g.push({ id: 'corr-' + ab.map(function (x) { return x.id.slice(0, 4); }).join(''), t: ab.length + (ab.length === 1 ? ' solicitação do sistema em aberto' : ' solicitações do sistema em aberto'), s: ab[0].texto.slice(0, 80), href: '#/diretoria', nivel: 'info' }); }
   corr.filter(function (x) { return x.porId === me && x.resposta && !x.vistoEm; }).forEach(function (x) { g.push({ id: 'resp-' + x.id, t: 'Resposta à sua solicitação do sistema', s: x.resposta.slice(0, 90), sol: true, nivel: 'info' }); });
@@ -64,12 +66,20 @@ NX.atualizarBarra = function () {
       '<button type="button" class="nb-sino' + (novos.length ? ' toca' : '') + (alto ? ' alto' : '') + '" data-ab="t" title="Alertas">' + SINO + (novos.length ? '<span class="nb-n">' + novos.length + '</span>' : '') + '</button></div></div>' +
     (aberto ? '<div class="nb-painel"><div class="nb-sec g"><h4>Gestão · atividades e solicitações</h4>' + (ng ? al.gestao.map(function (x) { return item(x, 'g'); }).join('') : '<p>Nada pendente.</p>') +
       '<a class="nb-link" href="#/atividades">Ver atividades e BSC →</a></div><div class="nb-sec c"><h4>Comercial · sistema de orçamentos</h4>' + (nc ? al.comercial.map(function (x) { return item(x, 'c'); }).join('') : '<p>Nada pendente.</p>') + '</div>' +
-      (novos.length ? '<button type="button" class="nb-lidos" data-ab="lidos">Marcar todos como vistos</button>' : '') + '</div>' : '');
+      (novos.length ? '<button type="button" class="nb-lidos" data-ab="lidos">Marcar todos como vistos</button>' : '') + notifLinha() + '</div>' : '');
   /* som quando chega alerta novo (só depois que a pessoa já usou a página) */
+  if (NX.notificarAlertas && !NX.verComo()) { NX.notificarAlertas(novos.map(function (x) { return Object.assign({}, x, { clique: function () { abrirAlerta(x); } }); }), !NX._notifJaRodou); NX._notifJaRodou = true; }
   var assinatura = novos.map(function (x) { return x.id; }).sort().join('|');
   if (novos.length && assinatura !== NX._ultimoSom) { NX._ultimoSom = assinatura; if (NX._jaTocou) tocar(); NX._jaTocou = true; }
   if (NX.badgeCorrecoes) NX.badgeCorrecoes();
 };
+function notifLinha() {
+  var st = NX.notifEstado ? NX.notifEstado() : 'indisponivel';
+  if (st === 'granted') return '<p class="nb-notif ok">🔔 Notificações do Mac ligadas</p>';
+  if (st === 'denied') return '<p class="nb-notif">🔕 As notificações estão bloqueadas neste navegador. Clique no cadeado ao lado do endereço do site → Notificações → Permitir.</p>';
+  if (st === 'default') return '<button type="button" class="nb-lidos nb-notif-b" data-ab="notif">🔔 Ativar notificações do Mac</button>';
+  return '';
+}
 function clique(e) {
   e.stopPropagation();
   var vc = e.target.closest('[data-vc]');
@@ -84,11 +94,16 @@ function clique(e) {
   var b = e.target.closest('[data-ab],[data-al]'); if (!b) return;
   if (NX.verComo() && b.dataset.ab === 'lidos') return;
   desbloquearSom();
+  if (b.dataset.ab === 'notif') { NX.pedirNotificacoes(); return; }
   if (b.dataset.ab === 'lidos') { var al = NX.alertas(); guardarVistos(vistos().concat(al.gestao.concat(al.comercial).map(function (x) { return x.id; }))); return NX.atualizarBarra(); }
   if (b.dataset.ab) { aberto = !aberto; return NX.atualizarBarra(); }
   var id = b.dataset.al, al2 = NX.alertas(), x = al2.gestao.concat(al2.comercial).filter(function (y) { return y.id === id; })[0];
-  guardarVistos(vistos().concat([id])); aberto = false; NX.atualizarBarra();
-  if (!x) return;
+  abrirAlerta(x || { id: id });
+}
+function abrirAlerta(x) {
+  guardarVistos(vistos().concat([x.id])); aberto = false; NX.atualizarBarra();
+  if (x.rec) { NX.marcarRecadoVisto([x.rec]); location.hash = '#/atividades?aba=mensagens'; return; }
+  if (x.at && NX.threadsAbaSet) NX.threadsAbaSet('bsc');
   if (x.at) { if (NX.rotaAtual() !== 'atividades') NX.ir('atividades'); setTimeout(function () { NX.abrirAtividade(x.at); }, 120); }
   else if (x.sol) NX.solicitacoes();
   else if (x.href) location.hash = x.href;
@@ -113,16 +128,26 @@ var timer = null;
 NX.iniciarNovidades = function () {
   clearInterval(timer);
   setTimeout(function () { if (S.user && S.token) NX.buscarNovidades(); }, 1500);
-  timer = setInterval(function () { if (document.visibilityState === 'visible' && S.user && S.token) NX.buscarNovidades(); }, 90000);
+  /* com a aba escondida também consulta (mais devagar), para a notificação do Mac chegar mesmo com outro site aberto */
+  var oculto = 0;
+  timer = setInterval(function () {
+    if (!S.user || !S.token) return;
+    if (document.visibilityState === 'visible') { oculto = 0; NX.buscarNovidades(); }
+    else if (++oculto % 2 === 0) NX.buscarNovidades();
+  }, 90000);
 };
 NX.buscarNovidades = function () {
   return NX.api('novidades', {}).then(function (r) {
     S.atividades = r.atividades || []; S.correcoes = r.correcoes || []; S.notas = r.notas || S.notas;
     if (Array.isArray(r.simulacoes)) S.simulacoes = r.simulacoes;
     if (r.crm) S.crmNovidades = r.crm;
+    if (Array.isArray(r.recados)) S.recados = r.recados;
+    S.avisos = r.avisos || [];
+    if (S.avisos.length && NX.mostrarAvisos) NX.mostrarAvisos(S.avisos);
+    if (NX.threadsRedesenhar) NX.threadsRedesenhar();
     (r.nfs || []).forEach(function (n) { var f = S.fats.filter(function (x) { return x.id === n.id; })[0]; if (f) f.nf = n.nf; });
     NX.atualizarBarra(); if (NX.badgeNotas) NX.badgeNotas(); if (NX.badgeSimulacoes) NX.badgeSimulacoes();
-    if (NX.rotaAtual() === 'atividades' && !document.querySelector('.modal-bg')) NX.paginas.atividades($('#view'));
+    if (NX.rotaAtual() === 'atividades' && !document.querySelector('.modal-bg') && (!NX.threadsAba || NX.threadsAba() === 'bsc')) NX.paginas.atividades($('#view'));
   }).catch(function () {});
 };
 })();

@@ -130,6 +130,7 @@ NX.recarregar = function () {
     S.user = r.usuario; S.cfg = C.mesclar(r.config); S.orcs = r.orcamentos || []; S.fats = r.faturamentos || []; S.users = r.usuarios || [];
     S.materiais = r.materiais || []; S.correcoes = r.correcoes || []; S.clientes = r.clientes || []; S.notas = r.notas || []; S.atividades = r.atividades || []; S.equipe = r.equipe || []; S.carregadoEm = Date.now();
     S.simServidor = Array.isArray(r.simulacoes); S.simulacoes = r.simulacoes || []; S.gestores = r.gestores || [];
+    S.recados = r.recados || [];
     return r;
   });
 };
@@ -309,7 +310,7 @@ var ROTAS = [
   { id: 'tabelas', t: 'Tabelas e comissões', ic: 'tabelas', mod: 'tabelas', g: 'regras' },
   { id: 'guia', t: 'Como montar seu orçamento', ic: 'guia', mod: 'guia', g: 'regras' },
   { id: 'materiais', t: 'Marketing e materiais', ic: 'materiais', mod: 'materiais', g: 'marketing' },
-  { id: 'atividades', t: 'Atividades e BSC', ic: 'atividades', g: 'demandas' },
+  { id: 'atividades', t: 'Threads', ic: 'atividades', g: 'demandas' },
   { id: 'diretoria', t: 'Painel da Diretoria', ic: 'diretoria', dir: true, g: 'diretoria' }
 ];
 /* setores do menu lateral: cada um recolhe e abre (e lembra); o do lugar em que você está abre sozinho */
@@ -319,28 +320,44 @@ var SETORES = [
   { id: 'regras', t: 'Tabelas e treinamento' },
   { id: 'marketing', t: 'Marketing' },
   { id: 'demandas', t: 'Demandas e gestão' },
-  { id: 'diretoria', t: 'Diretoria' },
-  { id: 'links', t: 'Links' }
+  { id: 'diretoria', t: 'Diretoria' }
 ];
-NX.ROTAS = ROTAS;
+NX.ROTAS = ROTAS; NX.SETORES = SETORES;
+/* menu padrão (setores e itens na ordem do código) e o organizado pela Diretoria (cfg.menu, vale para todos).
+   Página nova que ainda não está no menu salvo entra no fim do setor padrão dela. */
+NX.menuPadrao = function () {
+  return SETORES.map(function (g) { return { id: g.id, t: g.t, itens: ROTAS.filter(function (r) { return r.g === g.id; }).map(function (r) { return r.id; }).concat(g.id === 'demandas' ? ['_solicitacoes'] : []) }; });
+};
+NX.menuSetores = function () {
+  var m = S.cfg && S.cfg.menu && S.cfg.menu.setores;
+  if (!m || !m.length) return NX.menuPadrao();
+  var l = JSON.parse(JSON.stringify(m)), ja = {};
+  l.forEach(function (g) { g.itens = (g.itens || []).filter(function (id) { var ok = !ja[id] && (id === '_solicitacoes' || ROTAS.some(function (r) { return r.id === id; })); ja[id] = 1; return ok; }); });
+  NX.menuPadrao().forEach(function (gp) {
+    gp.itens.forEach(function (id) {
+      if (ja[id]) return;
+      var alvo = l.filter(function (g) { return g.id === gp.id; })[0];
+      if (!alvo) { alvo = { id: gp.id, t: gp.t, itens: [] }; l.push(alvo); }
+      alvo.itens.push(id); ja[id] = 1;
+    });
+  });
+  return l;
+};
 NX.paginas = {};
 function iniciais(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase(); }
 function montarCasca() {
-  var asana = NX.url(S.cfg.asanaUrl) || 'https://app.asana.com/';
   var root = NX.$('#root');
   root.innerHTML = (S.demo ? '<div class="demo-band">Modo demonstração — os dados ficam só neste navegador. <button class="btn tiny ghost" id="sairDemo">Sair do modo demonstração</button></div>' : '') +
     '<div class="shell"><aside class="side" id="side">' +
       '<button class="collapse-btn" id="collapse" title="Recolher/expandir menu">' + IC.chev + '</button>' +
       '<a class="brandbox" href="#/hub" title="Voltar ao HUB SOMMAR"><div><div class="logo">SOMMAR</div><div class="logo-sub">Plataforma de orçamentos</div></div></a>' +
       '<nav><a class="nav-a hub-link" href="#/hub" title="Voltar para a tela de início (HUB SOMMAR)">' + IC.hub + '<span class="label">Início · HUB SOMMAR</span></a>' +
-        '<div class="nav-tools"><button type="button" class="nav-tool" id="navAbrir">Abrir todos</button><button type="button" class="nav-tool" id="navFechar">Recolher todos</button></div>' +
-        SETORES.map(function (g) {
-          var itens = ROTAS.filter(function (r) { return r.g === g.id && (!r.dir || NX.eDiretor()) && NX.pode(r.mod); }).map(function (r) {
+        '<div class="nav-tools"><button type="button" class="nav-tool" id="navAbrir">Abrir todos</button><button type="button" class="nav-tool" id="navFechar">Recolher todos</button>' + (NX.eDiretor() ? '<button type="button" class="nav-tool nav-org" id="navOrg" title="Organizar o menu: mudar a ordem e os setores (vale para todos)">✎</button>' : '') + '</div>' +
+        NX.menuSetores().map(function (g) {
+          var itens = g.itens.map(function (id) { return ROTAS.filter(function (r) { return r.id === id; })[0] || (id === '_solicitacoes' ? { id: id } : null); }).filter(function (r) { return r && (r.id === '_solicitacoes' || ((!r.dir || NX.eDiretor()) && NX.pode(r.mod))); }).map(function (r) {
+            if (r.id === '_solicitacoes') return '<button class="nav-a" id="btnCorrecao" type="button" title="Pedir uma correção no sistema ou uma atividade a um gestor">' + IC.correcao + '<span class="label">Solicitações Sistema SOMMAR</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>';
             return '<a class="nav-a" href="#/' + r.id + '" data-rota="' + r.id + '" title="' + r.t + '">' + IC[r.ic] + '<span class="label">' + r.t + '</span>' + (r.id === 'simulacoes' ? '<span class="soon badge-sim" id="simBadge" hidden></span>' : r.id === 'notas' ? '<span class="soon badge-sim" id="nfBadge" hidden></span>' : '') + '</a>';
           });
-          if (g.id === 'demandas') itens.push('<button class="nav-a" id="btnCorrecao" type="button" title="Pedir uma correção no sistema ou uma atividade a um gestor">' + IC.correcao + '<span class="label">Solicitações Sistema SOMMAR</span>' + (NX.eDiretor() ? '<span class="soon" id="corrBadge"></span>' : '') + '</button>');
-          if (g.id === 'links') itens.push('<a class="nav-a" href="' + NX.esc(asana) + '" target="_blank" rel="noopener" title="Asana da SOMMAR (vendas)">' + IC.asana + '<span class="label">Asana SOMMAR</span></a>',
-            '<button class="nav-a" disabled title="Em breve: enviar os valores do orçamento para o cliente no Asana">' + IC.sync + '<span class="label">Atualizar Asana</span><span class="soon">em breve</span></button>');
           if (!itens.length) return '';
           return '<div class="nav-g" data-g="' + g.id + '"><button type="button" class="nav-gh" data-gh="' + g.id + '" aria-expanded="true"><span class="label">' + g.t + '</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="nav-gb">' + itens.join('') + '</div></div>';
         }).join('') +
@@ -356,6 +373,7 @@ function montarCasca() {
   NX.$('#scrim').onclick = function () { document.body.classList.remove('menu'); };
   NX.$('#btnSair').onclick = NX.pedirSair;
   NX.$('#btnEu').onclick = function () { document.body.classList.remove('menu'); NX.trocarSenha(false); };
+  var bo = NX.$('#navOrg'); if (bo) bo.onclick = function () { if (NX.organizarMenu) NX.organizarMenu(); };
   var bc = NX.$('#btnCorrecao'); if (bc) bc.onclick = function () { document.body.classList.remove('menu'); NX.solicitacoes(); };
   /* setores recolhíveis: lembra no navegador quais ficaram fechados */
   var fechados = {}; try { fechados = JSON.parse(localStorage.getItem('nx-setores') || '{}') || {}; } catch (e) {}
@@ -372,6 +390,7 @@ function montarCasca() {
 }
 NX.rotaAtual = function () { var h = (location.hash || '').replace(/^#\/?/, '').split('?')[0]; return h === 'hub' || !h ? 'hub' : ROTAS.some(function (r) { return r.id === h; }) ? h : 'inicio'; };
 var cascaMontada = false, rotaAnterior = null, liberado = false;
+NX.remontarCasca = function () { cascaMontada = false; navegar(); };
 NX.ir = function (rota) { if (location.hash === '#/' + rota) navegar(); else location.hash = '#/' + rota; };
 function navegar() {
   if (!S.user) return;
@@ -420,7 +439,7 @@ function navegar() {
     }).catch(function (e) { NX.toast(e.message, true); NX.ir('proposta'); });
     return;
   }
-  botaoMelhoria();
+  botaoMelhoria(); if (NX.botaoRecado) NX.botaoRecado();
   var view = NX.$('#view'); view.innerHTML = '';
   window.scrollTo(0, 0);
   document.title = def.t + ' · Nanolux SOMMAR';
@@ -623,8 +642,6 @@ NX.paginas.inicio = function (view) {
       (NX.pode('tabelas') ? '<a class="qbtn" href="#/tabelas">' + IC.tabelas + 'Tabelas e comissões<small>Preços, m² mínimo e regras</small></a>' : '') +
       (NX.pode('guia') ? '<a class="qbtn" href="#/guia">' + IC.guia + 'Como montar<small>Passo a passo do orçamento</small></a>' : '') +
       (NX.eDiretor() ? '<a class="qbtn" href="#/diretoria">' + IC.diretoria + 'Diretoria<small>Usuários, textos, materiais</small></a>' : '') +
-      '<a class="qbtn" href="' + NX.esc(NX.url(S.cfg.asanaUrl) || 'https://app.asana.com/') + '" target="_blank" rel="noopener">' + IC.asana + 'Asana SOMMAR<small>Informações de vendas</small></a>' +
-      '<button class="qbtn" disabled title="Em breve">' + IC.sync + 'Atualizar Asana<small>Em breve</small></button>' +
     '</div></div></div></div>';
   NX.$('#hNovo').onclick = function () { NX.proposta.novo(); };
   NX.$('[data-novo]', view).onclick = function (e) { e.preventDefault(); NX.proposta.novo(); };

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "SOMMAR · CRM no WhatsApp",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Painel do cliente, funil e toques do CRM SOMMAR dentro do WhatsApp Web.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "notifications"],
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://script.google.com/*",

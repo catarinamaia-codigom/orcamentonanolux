@@ -148,9 +148,11 @@ function corpo() {
     '<p class="muted" style="font-size:12px;margin:10px 0 0">Cartão parcelado: ' + (S.cfg.modoParcelado === 'parcelas' ? 'comissão dividida pelos meses das parcelas' : 'comissão integral no mês seguinte à 1ª parcela') + ' (definido pela Diretoria).</p></div>';
   if (dir) {
     var porV = {};
-    doVend.forEach(function (f) { var k = f.vendedorId; porV[k] = porV[k] || { nome: f.vendedor || NX.nomeUsuario(k), n: 0, com: 0, prox: 0 }; });
-    fats.forEach(function (f) { var v = porV[f.vendedorId]; v.n++; v.com += f.comissao || 0; });
-    agTodos.forEach(function (a) { if (a.mesComissao === prox) porV[a.fat.vendedorId].prox += a.valor; });
+    /* comissão dividida (cliente marcado pela Diretoria): cada parte entra com a sua porcentagem */
+    var partes = function (f) { return f.divisao && f.divisao.partes && f.divisao.partes.length ? f.divisao.partes : [{ id: f.vendedorId, nome: f.vendedor, pct: 100 }]; };
+    doVend.forEach(function (f) { partes(f).forEach(function (p) { var k = p.id; porV[k] = porV[k] || { nome: p.nome || NX.nomeUsuario(k), n: 0, com: 0, prox: 0 }; }); });
+    fats.forEach(function (f) { partes(f).forEach(function (p) { var v = porV[p.id]; v.n++; v.com += (f.comissao || 0) * p.pct / 100; }); });
+    agTodos.forEach(function (a) { if (a.mesComissao === prox) partes(a.fat).forEach(function (p) { porV[p.id].prox += a.valor * p.pct / 100; }); });
     var vs = Object.keys(porV).map(function (k) { return porV[k]; }).sort(function (a, b) { return b.com - a.com; });
     h += '<div class="card"><h2>Por vendedor</h2>' + (vs.length ? '<table class="t"><thead><tr><th>Vendedor</th><th class="right">Projetos</th><th class="right">Comissão no período</th><th class="right">A receber em ' + esc(NX.mesNome(prox, true)) + '</th></tr></thead><tbody>' +
       vs.map(function (v) { return '<tr><td><b>' + esc(v.nome) + '</b></td><td class="right">' + v.n + '</td><td class="right">' + brl(v.com) + '</td><td class="right"><b>' + brl(v.prox) + '</b></td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">Sem faturamentos.</p>') + '</div>';
@@ -164,7 +166,7 @@ function corpo() {
           '<td class="right nowrap"><b>' + brl(f.valorFinal) + '</b>' + (f.desconto > 0 ? '<div class="muted" style="font-size:12px">' + esc(f.nomeDesconto) + ' −' + brl(f.desconto) + '</div>' : '') + '</td>' +
           '<td><div class="stk">' + (f.pagamentos || []).map(function (p) { return '<span class="nowrap">' + esc(p.forma) + ' · ' + brl(p.valor) + '</span>'; }).join('') + '</div></td>' +
           '<td class="right nowrap">' + brl(f.baseComissao != null ? f.baseComissao : f.liquido) + (f.baseComissao == null ? '<div class="muted" style="font-size:11px" title="Faturado antes da regra nova. Use Alterar para recalcular.">regra antiga</div>' : '') + '</td><td class="right nowrap">' + (f.area > 0 ? brl(f.m2Efetivo) : '—') + '</td>' +
-          '<td class="right nowrap"><b style="color:#126e64">' + brl(f.comissao) + '</b><div class="muted" style="font-size:12px">' + NX.pctComissaoFat(f) + '</div></td>' +
+          '<td class="right nowrap"><b style="color:#126e64">' + brl(f.comissao) + '</b><div class="muted" style="font-size:12px">' + NX.pctComissaoFat(f) + '</div>' + (f.divisao ? '<div class="tag crm-div-tag" style="font-size:11px;margin-top:3px" title="Comissão dividida pela Diretoria">💰 ' + (f.minhaParte ? 'sua parte: ' + f.minhaParte + '% de ' + brl(f.comissaoTotal) : esc(f.divisao.partes.map(function (p) { return p.nome + ' ' + p.pct + '%'; }).join(' + '))) + '</div>' : '') + '</td>' +
           '<td><div class="acts" style="min-width:0"><button class="btn tiny ghost" data-verfat="' + f.id + '">Ver</button><button class="btn tiny ghost" data-altfat="' + f.id + '">Alterar</button><button class="btn tiny danger" data-delfat="' + f.id + '">Excluir</button></div>' + ((f.historico || []).length ? '<div class="muted" style="font-size:11px;margin-top:4px">alterado ' + f.historico.length + 'x</div>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">Nenhum projeto faturado' + (S.fats.length ? ' com esses filtros.' : ' ainda. Fature pelo Histórico de orçamentos.') + '</div>') + '</div>';
   $('#cBody').innerHTML = h;
