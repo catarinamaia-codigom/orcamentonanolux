@@ -28,3 +28,19 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, responder) {
   api(msg.acao, msg.dados).then(function (r) { responder({ ok: true, r: r }); }, function (e) { responder({ ok: false, erro: String(e && e.message || e) }); });
   return true; /* resposta assíncrona */
 });
+
+/* notificações do Mac (central de notificações) para alertas e mensagens da Diretoria */
+chrome.runtime.onMessage.addListener(function (msg) {
+  if (!msg || msg.tipo !== 'notificar') return false;
+  try {
+    chrome.notifications.create('sx-' + msg.id, { type: 'basic', iconUrl: 'icone128.png', title: String(msg.titulo || 'SOMMAR').slice(0, 120), message: String(msg.texto || '').slice(0, 300), priority: 2 });
+  } catch (e) {}
+  return false;
+});
+if (chrome.notifications && chrome.notifications.onClicked) chrome.notifications.onClicked.addListener(function (id) {
+  chrome.notifications.clear(id);
+  chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }, function (tabs) {
+    var t = tabs && tabs[0]; if (!t) return;
+    chrome.tabs.update(t.id, { active: true }); chrome.windows.update(t.windowId, { focused: true });
+  });
+});

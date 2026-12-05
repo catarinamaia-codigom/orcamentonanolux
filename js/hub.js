@@ -22,6 +22,7 @@ var IC = {
 function avisosGestao() {
   var me = S.user.id, l = (S.atividades || []).filter(function (a) { return !a.excluida && a.status !== 'concluida' && (a.responsavelId === me); }), n = (S.atividades || []).filter(function (a) { return NX.atividadeNova && NX.atividadeNova(a); }).length;
   var t = []; if (l.length) t.push(l.length + (l.length === 1 ? ' atividade com você' : ' atividades com você')); if (n) t.push(n + (n === 1 ? ' novidade' : ' novidades'));
+  var nm = NX.recadosNovos ? NX.recadosNovos().length : 0; if (nm) t.push(nm + (nm === 1 ? ' mensagem nova' : ' mensagens novas'));
   return t.length ? '<div class="hub-cnt g">● ' + esc(t.join(' · ')) + '</div>' : '';
 }
 function avisosComerciais() {
@@ -37,7 +38,7 @@ NX.paginas.hub = function (root) {
     { id: 'crm', ic: '<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>', eyebrow: 'Setor comercial', t: 'CRM SOMMAR', d: 'Funil, status do lead, última conversa e toques do WhatsApp.', href: '#/crm', ok: true },
     { id: 'metas', ic: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>', eyebrow: 'Setor comercial', t: 'Metas e indicadores', d: 'Atividades, ligações, clientes falados, personalização e faturamento de cada pessoa contra a meta.', href: '#/metas', ok: NX.pode('metas') },
     { id: 'mkt', ic: IC.mkt, eyebrow: 'Marketing e materiais', t: 'Materiais para o cliente', d: 'Catálogos, apresentações e PDFs prontos para baixar e enviar.', href: '#/materiais', ok: NX.pode('materiais') },
-    { id: 'ati', ic: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', eyebrow: 'Gestão · BSC', t: 'Atividades e solicitações', d: 'Peça atividades aos gestores e acompanhe pelo Balanced Scorecard.', href: '#/atividades', ok: true, extra: avisosGestao() },
+    { id: 'ati', ic: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', eyebrow: 'Gestão · BSC', t: 'Threads', d: 'Atividades e BSC, mensagens da Diretoria e avisos automáticos.', href: '#/atividades', ok: true, extra: avisosGestao() },
     { id: 'trc', ic: IC.trc, eyebrow: 'Treinamento', t: 'Treinamento comercial', d: 'Vídeos, materiais e provas para o time comercial.', breve: true },
     { id: 'trt', ic: IC.trt, eyebrow: 'Treinamento', t: 'Treinamento técnico', d: 'Aplicação, ficha técnica e certificação Nanolux.', breve: true },
     { id: 'frn', ic: IC.frn, eyebrow: 'Aplicadores certificados', t: 'Fornecedores validados', d: 'Fornecedores validados pela SOMMAR para reposição de materiais de aplicação.', breve: true }

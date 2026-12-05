@@ -113,7 +113,6 @@ Site para montar propostas comerciais Nanolux em PDF (formato apresentação 16:
 As abas `Usuarios`, `Orcamentos`, `Faturamentos`, `Config`, `Materiais`, `Correcoes`, `Simulacoes`, `Negocios`, `CrmEventos`, `Toques`, `Mensagens`, `Midias` e `Sugestoes` são criadas sozinhas na planilha. A coluna `json` guarda os dados completos: não edite à mão.
 Ao alterar `backend/Codigo.js` depois, faça **Implantar → Gerenciar implantações → editar → Nova versão** para a URL continuar a mesma. Se o Google pedir uma nova autorização (por exemplo, acesso ao Drive para os materiais em PDF), aceite.
 
-**Importar do Asana (CRM):** no Apps Script, em **Configurações do projeto → Propriedades do script**, crie `ASANA_TOKEN` com o token pessoal do Asana (o mesmo usado no painel SOMMAR Inteligência Comercial). Depois, na página CRM, a Diretoria usa **Importar do Asana**: escolhe o responsável e a fase, vê a prévia (não grava nada) e importa. O histórico entra com as datas e os autores do Asana, clientes com o mesmo telefone são juntados e rodar de novo não duplica. Sem o token, dá para usar a planilha do painel (abas `tarefas_snapshot_v2` e `stories_raw_v2`), mas ela não traz a descrição das tarefas.
 
 **Modo demonstração:** abra o site com `?demo=1` no fim do endereço. Ele usa o mesmo código do servidor, mas com uma planilha simulada salva só no navegador.
 
@@ -130,7 +129,6 @@ O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valend
 
 ## Ideias para depois
 
-- **Atualizar Asana**: enviar os valores do orçamento para o cliente no Asana (o botão já aparece no menu como "em breve").
 
 ## Arquivos
 
@@ -144,3 +142,14 @@ O login é feito por login, nome ou e-mail + senha (o PIN antigo continua valend
 - `lib/`: [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) e [pdf-lib](https://github.com/Hopding/pdf-lib) 1.17.1 (MIT), usada para juntar os PDFs
 
 A fonte é a Liberation Sans (SIL Open Font License 1.1), com as mesmas medidas da Arial.
+
+
+## Threads, notificações e menu (v0.16)
+- **Threads** (menu Demandas e gestão; antes "Atividades e BSC"): abas **Atividades e BSC**, **Mensagens** e, para a Diretoria, **Avisos automáticos**.
+- **Mensagem da Diretoria** (botão ✉ acima da 💡, ou ✉ Mensagem na ficha do cliente): para uma ou mais pessoas (ou todos), com título, texto, imagem, link e cliente do CRM. Chega como **notificação** (sino + notificação do Mac) ou como **atividade** do BSC. Ligada a um cliente, entra na linha do tempo dele e a pessoa passa a seguir o negócio. Aba `Recados` na planilha; imagens na pasta "Nanolux · Anexos de atividades" do Drive.
+- **Aviso automático**: abre como janela no HUB/CRM, na extensão ou nos dois, uma vez por pessoa (some no "Entendi"); pode ter data final e ser desligado.
+- **Notificações do Mac**: o site usa a Notification API do navegador (o navegador pede permissão no primeiro clique; dá para ativar no sino). A extensão usa `chrome.notifications` (permissão `notifications`).
+- **Pedido de acesso**: a Diretoria escolhe **Compartilhar** (continua do dono, quem pediu vê e mexe) ou **Transferir** (quem pediu vira responsável).
+- **Comissão dividida**: na ficha do cliente, a Diretoria liga a divisão com um vendedor (padrão 50/50). Os faturamentos feitos depois disso guardam a divisão; cada pessoa vê a sua parte em Comissões.
+- **Organizar menu** (✎ ao lado de "Recolher todos", só Diretoria): muda a ordem, os setores e os nomes dos setores para todos (Config `menu`).
+- O Asana saiu: sem botão no menu, sem "Atualizar Asana" e sem a importação. Os dados que já vieram do Asana continuam nas fichas.
