@@ -9,6 +9,30 @@ var ACEITA = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.svg,.mp4,.mov,.webm,.m4v,.m
 function dobra(id, titulo, sub, corpo, aberto) {
   return '<details class="card fold" data-fold="' + id + '"' + (aberto ? ' open' : '') + '><summary><h2>' + titulo + (sub ? ' <span class="opt">' + sub + '</span>' : '') + '</h2></summary><div class="fold-b">' + corpo + '</div></details>';
 }
+/* Banco Supabase (etapa 2): copia clientes e CRM para conferir. Nada muda no que o HUB mostra. */
+function editorBanco(el) {
+  if (!el) return;
+  function quando(iso) { return iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'; }
+  function desenhar(r, extra) {
+    var t = r.tabelas || [];
+    el.innerHTML = '<p class="muted" style="margin:0 0 10px;font-size:12.5px">Cópia dos clientes e do CRM para o banco novo, só para conferir os números. O HUB continua usando a planilha.</p>' +
+      (r.temChave ? '' :
+        '<div class="grid"><label class="f full">Chave secret do Supabase <span class="hint">(Project Settings → API Keys → Secret keys; começa com sb_secret_)</span><input type="password" id="bChave" autocomplete="off" placeholder="sb_secret_…"></label>' +
+        '<div class="full inline" style="justify-content:flex-end"><button class="btn dark small" id="bChaveOk" type="button">Salvar chave</button></div></div>' +
+        '<p class="muted" style="font-size:12px">A chave fica guardada só no Apps Script. Ela não aparece de novo aqui nem vai para o site.</p>') +
+      (r.temChave ? '<div class="inline" style="justify-content:space-between;margin-bottom:10px"><span class="muted" style="font-size:12.5px">Última cópia: ' + esc(quando(r.ultimaCopia)) + (extra ? ' · ' + esc(extra) : '') + '</span>' +
+        '<button class="btn dark small" id="bCopiar" type="button">Copiar para o banco</button></div>' +
+        '<table class="tbl" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Aba</th><th>Planilha</th><th>Banco</th><th></th></tr></thead><tbody>' +
+        t.map(function (x) { var ok = x.banco === x.planilha; return '<tr><td>' + esc(x.aba) + '</td><td style="text-align:center">' + x.planilha + '</td><td style="text-align:center">' + (x.banco == null ? '—' : x.banco) + '</td><td>' + (x.banco == null ? '' : ok ? '✓' : '<b style="color:#b45309">diferente</b>') + '</td></tr>'; }).join('') +
+        '</tbody></table>' : '') +
+      '<div class="err" id="bErr"></div>';
+    var bk = $('#bChaveOk', el);
+    if (bk) bk.onclick = function () { bk.disabled = true; NX.api('supaSalvarChave', { chave: $('#bChave', el).value }).then(function (r2) { NX.toast('Chave salva'); desenhar(r2); }).catch(function (e) { bk.disabled = false; $('#bErr', el).textContent = e.message; }); };
+    var bc = $('#bCopiar', el);
+    if (bc) bc.onclick = function () { bc.disabled = true; bc.textContent = 'Copiando… (pode levar 1 a 2 min)'; NX.api('supaCopiar', {}).then(function (r2) { NX.toast('Cópia feita em ' + r2.segundos + ' s'); desenhar(r2, r2.logins ? r2.logins + ' login(s) criado(s)' : ''); }).catch(function (e) { bc.disabled = false; bc.textContent = 'Copiar para o banco'; $('#bErr', el).textContent = e.message; }); };
+  }
+  NX.api('supaStatus', {}).then(function (r) { desenhar(r); }).catch(function (e) { el.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+}
 NX.paginas.diretoria = function (view) {
   if (!NX.eDiretor()) return NX.ir('inicio');
   cfg = JSON.parse(JSON.stringify(S.cfg));
@@ -63,6 +87,7 @@ NX.paginas.diretoria = function (view) {
         '<label class="f full">Razão social<input type="text" data-emp="razao"></label><label class="f">CNPJ<input type="text" data-emp="cnpj"></label><label class="f">Telefone<input type="text" data-emp="telefone"></label>' +
         '<label class="f">E-mail<input type="text" data-emp="email"></label><label class="f">Site<input type="text" data-emp="site"></label><label class="f full">Endereço <span class="hint">(opcional)</span><input type="text" data-emp="endereco"></label></div>', false) +
     '</div><div style="display:flex;flex-direction:column;gap:16px">' +
+      dobra('banco', 'Banco de dados (Supabase)', 'migração em teste: a planilha continua sendo a oficial', '<div id="dBanco"><p class="muted">Carregando…</p></div>', false) +
       dobra('corr', 'Solicitações Sistema SOMMAR', '<span id="dCorrN"></span>', '<div id="dCorr"></div>', true) +
       dobra('materiais', 'Materiais (biblioteca)', 'seções, subdivisões, arquivos, vídeos e links',
         '<p class="muted" style="margin:0 0 12px;font-size:12.5px">Os arquivos ficam numa pasta do seu Google Drive (“Nanolux · Materiais em PDF”). Vendedores e representantes baixam em <a href="#/materiais">Marketing e materiais</a>. Os <b>PDFs</b> também podem entrar no PDF completo da proposta e no PDF de faturamento (seção “Documentos do faturamento” já vem marcada). Vídeos grandes: envie para o Google Drive ou YouTube e cadastre o <b>link</b>.</p>' +
@@ -81,6 +106,7 @@ NX.paginas.diretoria = function (view) {
   NX.dobras(view, 'diretoria');
   organizarAbas(view);
   editorMetas($('#dMetas'));
+  editorBanco($('#dBanco'));
   editorKpi($('#dKpi'));
   var emp = cfg.empresa || C.CONFIG_PADRAO.empresa; $$('[data-emp]').forEach(function (i) { i.value = emp[i.dataset.emp] || ''; });
   $('#dAsana').value = cfg.asanaUrl || ''; $('#dWa').value = cfg.whatsapp || ''; $('#dNfse').value = cfg.nfseUrl || ''; $('#dWaNF').value = cfg.whatsappNF || '';
