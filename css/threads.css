@@ -1,0 +1,49 @@
+/* Threads (mensagens, avisos), botão ✉ da Diretoria, comissão dividida e organizar menu */
+.thr-abas{display:flex;gap:6px;margin:0 0 16px;padding:4px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:14px;width:max-content;max-width:100%;flex-wrap:wrap;backdrop-filter:blur(10px)}
+.thr-abas button{border:0;background:transparent;padding:8px 16px;border-radius:10px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.thr-abas button.on{background:var(--grad);color:#fff;box-shadow:0 4px 14px rgba(7,157,187,.25)}
+.thr-abas button.on .crm-n{background:#fff;color:var(--teal-dd)}
+.thr-lista{display:flex;flex-direction:column;gap:12px;max-width:900px}
+.thr-card{background:rgba(255,255,255,.78);border:1px solid var(--line);border-radius:16px;padding:14px 16px;backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(15,26,30,.05)}
+.thr-card.novo{border-color:#7fd0e0;box-shadow:0 0 0 3px rgba(7,157,187,.12)}
+.thr-card.aviso{border-left:4px solid #f0a020}
+.thr-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thr-top b{font-size:15px}
+.thr-meta{font-size:12px;margin-left:auto}
+.thr-txt{margin:8px 0 0;line-height:1.5;white-space:normal;color:var(--ink2)}
+.thr-img{margin:10px 0 0}
+.thr-img img,.thr-prev img{max-width:100%;max-height:420px;border-radius:12px;border:1px solid var(--line);display:block}
+.thr-prev img{max-height:160px;margin-top:6px}
+.thr-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.thr-form .seg{display:inline-flex;flex-wrap:wrap}
+.thr-para{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.thr-cli input{width:100%}
+.thr-sug{display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:220px;overflow:auto}
+.thr-sug button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+.thr-sug button:hover{border-color:var(--teal)}
+.thr-aviso .modal-h h2{color:#a35f00}
+/* botão ✉ maior, acima da lâmpada */
+.nx-recado{position:fixed;right:10px;bottom:58px;z-index:900;width:46px;height:46px;border-radius:50%;border:0;background:var(--grad);color:#fff;font-size:21px;line-height:1;padding:0;cursor:pointer;box-shadow:0 6px 18px rgba(7,157,187,.4)}
+.nx-recado:hover{transform:scale(1.08)}
+/* comissão dividida */
+.crm-div-tag{background:#fff4d6;color:#7a5200;border:1px solid #f0d58a}
+.btn.crm-div-on{background:#fff4d6;border-color:#f0d58a;color:#7a5200}
+/* notificações no painel do sino */
+.nb-notif{font-size:12px;margin:8px 0 0;color:var(--muted)}
+.nb-notif.ok{color:#2e7d43}
+.nb-notif-b{margin-top:6px}
+/* organizar o menu */
+.side .nav-tools .nav-org{flex:0 0 auto;padding-left:8px;padding-right:8px}
+.om-l{display:flex;flex-direction:column;gap:10px}
+.om-g{border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:8px}
+.om-gh{display:flex;gap:6px;align-items:center;cursor:grab}
+.om-gh input{flex:1;font-weight:700;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px 6px;font:inherit;font-weight:800}
+.om-gh input:focus{border-color:var(--line);background:#fff}
+.om-is{display:flex;flex-direction:column;gap:4px;margin-top:6px;min-height:28px}
+.om-i{display:flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;cursor:grab}
+.om-i.arrastando{opacity:.4}.om-i.sobre{border-color:var(--teal);box-shadow:0 -2px 0 var(--teal)}
+.om-n{flex:1}
+.om-al{color:var(--muted);cursor:grab}
+.om-b{border:1px solid var(--line);background:#fff;border-radius:6px;width:26px;height:24px;cursor:pointer;padding:0}
+.om-i select{max-width:150px;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+.om-vazio{font-size:12px;padding:6px}

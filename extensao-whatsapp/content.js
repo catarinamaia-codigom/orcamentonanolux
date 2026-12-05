@@ -115,6 +115,7 @@ var CSS = ':host{all:initial}[hidden]{display:none!important}*{box-sizing:border
   '.estr{display:flex;flex:none}.st{all:unset;cursor:pointer;font-size:18px;color:#cfd8dc;padding:0 1px}.st.on{color:#f5a623}' +
   '.funil{display:flex;gap:3px;margin:2px 0 8px}.funil i{flex:1;height:6px;border-radius:3px;background:#e3eaed}.funil i.f{background:#9fd7e3}.funil i.a{background:linear-gradient(90deg,#14a8c2,#60c24b)}' +
   '.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #cfdbe0;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:#fff}.chip.on{background:#e6f6fa;border-color:#079dbb;color:#05728c}' +
+  '.av-c{border-color:#f0c070;background:#fff8e8}.av-c h3{text-transform:none;letter-spacing:0;font-size:14px;color:#8a4f00;margin:0 0 6px}' +
   '.ses-c{border-color:#9fd8a8;background:#f3fbf1}.ses-c h3{text-transform:none;letter-spacing:0;font-size:14px;color:#1d4d22}.ses-c input[type=password],.ses-c textarea{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #cfdbe0;border-radius:8px;font:inherit}.ses-ops{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}.ses-ops label{display:flex;gap:6px;align-items:center;cursor:pointer}' +
   '.prox{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#eef8fb;border:1px solid #c6e8f0;border-radius:8px;padding:7px 9px;margin-bottom:8px;font-weight:600;font-size:12.5px}.px-bts{display:flex;gap:4px;flex-shrink:0}.px-bts .btn{white-space:nowrap}.prox.atr{background:#fff4f4;border-color:#f2b8b5;color:#b3261e}' +
   '.ck{flex-direction:row;align-items:center;gap:6px;font-weight:500;margin:0 0 4px}.ck input{width:auto}.ck.ok span{text-decoration:line-through;color:#64757d}' +
@@ -158,7 +159,7 @@ function render() {
     ['compacta', 'media', 'larga'].map(function (k) { return '<button class="ib' + (E.largura === k ? ' on' : '') + '" data-larg="' + k + '" title="Tamanho ' + k + '">' + ({ compacta: 'P', media: 'M', larga: 'G' })[k] + '</button>'; }).join('') +
     (E.usuario ? '<button class="ib mid' + (E.tela === 'midias' ? ' on' : '') + '" id="midias" title="Mensagens rápidas, vídeos, fotos e PDFs">MÍDIAS</button><button class="ib" id="atualizar" title="Atualizar (orçamentos novos, agenda, mídias)">↻</button>' : '') +
     (E.usuario ? '<button class="ib' + (E.tela === 'sug' ? ' on' : '') + '" id="sugB" title="Sugestões de melhoria">💡</button>' : '') + (E.usuario ? '<button class="ib" id="sairB" title="Sair (' + esc(E.usuario.nome) + ')">⏻</button>' : '') + '<button class="ib' + (E.ajustes ? ' on' : '') + '" id="aj" title="Ajustes e posição do painel">⚙</button><button class="ib" id="fechar" title="Recolher">✕</button></div>';
-  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.sesPop && E.sesPop.tipo === 'pausa' ? telaSessao() : (E.sesPop ? telaSessao() : '') + (E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa());
+  var corpo = E.ajustes ? telaAjustes() : !E.usuario ? telaLogin() : E.sesPop && E.sesPop.tipo === 'pausa' ? telaSessao() : (E.sesPop ? telaSessao() : '') + telaAviso() + (E.tela === 'midias' ? telaMidias() : E.tela === 'calc' ? telaCalc() : E.tela === 'sug' ? telaSug() : telaConversa());
   var hist = E.historico && E.usuario && !E.ajustes ? '<div class="hist" id="histBox">' + telaHist() + '</div>' : '';
   var rolagem = raiz.querySelector('.cols > .c'), topoRol = rolagem ? rolagem.scrollTop : 0;
   raiz.innerHTML = '<style>' + CSS + '</style><div class="p' + (horizontal() ? ' h' : '') + '">' + topo + (E.usuario && !E.ajustes ? barraAlertas() + barraDia() : '') +
@@ -178,7 +179,7 @@ function render() {
   var bag = raiz.getElementById('agB'); if (bag) bag.onclick = function () { E.agAberto = !E.agAberto; gravar({ agAberto: E.agAberto }); render(); if (E.agAberto) carregarAgenda(); };
   renderAgenda();
   var bs = raiz.getElementById('sugB'); if (bs) bs.onclick = function () { E.tela = E.tela === 'sug' ? '' : 'sug'; E.ajustes = false; render(); if (E.tela === 'sug') carregarSug(); };
-  ligar(); ligarAlertas(); ligarSessao();
+  ligar(); ligarAlertas(); ligarSessao(); ligarAviso();
   if (E.historico) ligarHist();
   if (E.tela === 'midias') ligarMidias();
   if (E.tela === 'calc') ligarCalc();
@@ -190,6 +191,7 @@ function render() {
 var ROT_AL = { recadastro: '🔥 Lead se cadastrou novamente! Quentinho!', cadastro: 'Novo lead do formulário', analise: 'Análise da gestão na sua conversa', obsMsg: 'A gestão comentou uma mensagem', comentario: 'Você foi marcado(a) num comentário', pedidoAcesso: 'Pedido de acesso a cliente', acesso: 'Acesso liberado', kpi: 'Análise estratégica', importacao: 'Histórico importado' };
 function listaAlertas() {
   var a = (E.meuDia && E.meuDia.alertas) || {}, l = [];
+  ((E.meuDia && E.meuDia.recados) || []).filter(function (r) { return r.tipo !== 'aviso'; }).slice().reverse().forEach(function (r) { l.push({ id: 'rec-' + r.id, rec: r.id, clienteId: r.clienteId || '', tel: r.telefone || '', gestao: true, t: '✉ ' + (r.titulo || 'Mensagem de ' + (r.por || 'Diretoria')) + (r.cliente ? ': ' + r.cliente : ''), s: String(r.texto || (r.imagem ? '📷 imagem' : '')).replace(/\s+/g, ' ') }); });
   (a.mencoes || []).slice().reverse().forEach(function (x) { l.push({ id: x.id, clienteId: x.clienteId, tel: x.telefone, gestao: /analise|obsMsg/.test(x.tipo), t: (ROT_AL[x.tipo] || 'Novidade no CRM') + (x.cliente ? ': ' + x.cliente : ''), s: (x.por ? x.por + ' · ' : '') + String(x.texto || '').replace(/\s+/g, ' ') }); });
   if (a.atrasados) l.push({ id: 'atr', t: a.atrasados + (a.atrasados === 1 ? ' cliente atrasado' : ' clientes atrasados'), s: 'a próxima atividade já passou da data' });
   if (a.parados) l.push({ id: 'par', t: a.parados + (a.parados === 1 ? ' cliente parado' : ' clientes parados'), s: 'sem nada agendado e sem contato recente' });
@@ -204,7 +206,8 @@ function barraAlertas() {
     '<div class="rol" id="alR" title="Clique para ver os alertas"><span style="animation-duration:' + dur + 's">' + esc(txt) + '</span></div></div>' +
     (E.alAberto ? '<div class="alL">' + l.map(function (x) {
       return '<div class="alI' + (x.gestao ? ' gest' : '') + '"><div class="tx"><b>' + esc(x.t) + '</b>' + (x.s ? '<span>' + esc(x.s) + '</span>' : '') + '</div>' +
-        (x.clienteId ? '<div class="bt">' + (x.tel ? '<button class="b" data-alwa="' + esc(x.tel) + '" data-alc="' + esc(x.clienteId) + '">Conversa</button>' : '') + '<button class="b" data-alcrm="' + esc(x.clienteId) + '">CRM</button><button class="b" data-alok="' + esc(x.clienteId) + '" title="Marcar como visto">✓</button></div>' : '') + '</div>';
+        (x.rec ? '<div class="bt">' + (x.clienteId ? '<button class="b" data-alcrm="' + esc(x.clienteId) + '">CRM</button>' : '') + '<button class="b" data-alrec="' + esc(x.rec) + '" title="Ver a mensagem no HUB (Threads)">Abrir</button><button class="b" data-alrok="' + esc(x.rec) + '" title="Marcar como lida">✓</button></div>' :
+        x.clienteId ? '<div class="bt">' + (x.tel ? '<button class="b" data-alwa="' + esc(x.tel) + '" data-alc="' + esc(x.clienteId) + '">Conversa</button>' : '') + '<button class="b" data-alcrm="' + esc(x.clienteId) + '">CRM</button><button class="b" data-alok="' + esc(x.clienteId) + '" title="Marcar como visto">✓</button></div>' : '') + '</div>';
     }).join('') + '</div>' : '');
 }
 function ligarAlertas() {
@@ -212,6 +215,9 @@ function ligarAlertas() {
   var b; if ((b = $('alB'))) b.onclick = tog; if ((b = $('alR'))) b.onclick = tog;
   var visto = function (cid) { api('crmMencaoVista', { clienteId: cid }).then(carregarDia).catch(function () {}); };
   raiz.querySelectorAll('[data-alwa]').forEach(function (x) { x.onclick = function () { visto(x.dataset.alc); abrirConversa(x.dataset.alwa); }; });
+  var recVisto = function (id) { if (E.meuDia && E.meuDia.recados) E.meuDia.recados = E.meuDia.recados.filter(function (r) { return r.id !== id; }); render(); api('recadoVisto', { ids: [id] }).catch(function () {}); };
+  raiz.querySelectorAll('[data-alrok]').forEach(function (x) { x.onclick = function () { recVisto(x.dataset.alrok); }; });
+  raiz.querySelectorAll('[data-alrec]').forEach(function (x) { x.onclick = function () { recVisto(x.dataset.alrec); abrirSite('#/atividades?aba=mensagens'); }; });
   raiz.querySelectorAll('[data-alcrm]').forEach(function (x) { x.onclick = function () { visto(x.dataset.alcrm); abrirSite('#/crm?cliente=' + encodeURIComponent(x.dataset.alcrm) + '&aba=conversa'); }; });
   raiz.querySelectorAll('[data-alok]').forEach(function (x) { x.onclick = function () { x.disabled = true; visto(x.dataset.alok); }; });
 }
@@ -242,7 +248,35 @@ function barraDia() {
   }).join('') + '</div>';
   return html;
 }
-function carregarDia() { if (!E.usuario) return; api('crmMeuDia', {}).then(function (r) { E.meuDia = r; avisoFimDia(r); if (!temFoco()) render(); }).catch(function () {}); }
+function carregarDia() { if (!E.usuario) return; api('crmMeuDia', {}).then(function (r) { E.meuDia = r; avisoFimDia(r); notificarNovos(); if (!temFoco()) render(); }).catch(function () {}); }
+/* alertas novos viram notificação do Mac (chrome.notifications, pelo background). Na 1ª vez só guarda o que já existia
+   (menos as mensagens e avisos da Diretoria, que notificam mesmo assim). */
+function notificarNovos() {
+  var l = listaAlertas().filter(function (x) { return x.id !== 'atr' && x.id !== 'par'; });
+  ((E.meuDia && E.meuDia.recados) || []).filter(function (r) { return r.tipo === 'aviso'; }).forEach(function (r) { l.push({ id: 'av-' + r.id, rec: r.id, t: '📣 ' + (r.titulo || 'Aviso da Diretoria'), s: r.texto || '' }); });
+  ler(['notificados']).then(function (st) {
+    var primeira = !Array.isArray(st.notificados), ja = st.notificados || [], novos = l.filter(function (x) { return ja.indexOf(x.id) < 0; });
+    if (!novos.length && !primeira) return;
+    novos.filter(function (x) { return !primeira || x.rec; }).slice(0, 5).forEach(function (x) {
+      try { chrome.runtime.sendMessage({ tipo: 'notificar', id: x.id, titulo: x.t, texto: x.s || '' }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+    });
+    gravar({ notificados: ja.concat(novos.map(function (x) { return x.id; })).slice(-400) });
+  });
+}
+/* avisos automáticos da Diretoria: cartão no topo do painel até clicar em "Entendi" */
+function avisoAtual() { return ((E.meuDia && E.meuDia.recados) || []).filter(function (r) { return r.tipo === 'aviso'; })[0] || null; }
+function telaAviso() {
+  var r = avisoAtual(); if (!r) return '';
+  return '<div class="card av-c"><h3>📣 ' + esc(r.titulo || 'Aviso da Diretoria') + '</h3>' + (r.texto ? '<p style="margin:0 0 8px;white-space:pre-wrap">' + esc(r.texto) + '</p>' : '') +
+    (r.imagem ? '<div id="avImg">' + (E.avImg && E.avImg.id === r.id ? '<img src="' + E.avImg.src + '" style="max-width:100%;border-radius:8px">' : '<button class="btn" id="avVer">📷 Ver imagem</button>') + '</div>' : '') +
+    (r.link ? '<p style="margin:6px 0"><a href="' + esc(r.link) + '" target="_blank" rel="noopener">Abrir link</a></p>' : '') +
+    '<div class="row" style="margin-top:8px"><span class="mut">' + esc(r.por || '') + '</span><span class="sp"></span><button class="btn pri" id="avOk">Entendi</button></div></div>';
+}
+function ligarAviso() {
+  var r = avisoAtual(), b; if (!r) return;
+  if ((b = $('avOk'))) b.onclick = function () { E.meuDia.recados = E.meuDia.recados.filter(function (x) { return x.id !== r.id; }); render(); api('recadoVisto', { ids: [r.id] }).catch(function () {}); };
+  if ((b = $('avVer'))) b.onclick = function () { b.disabled = true; api('recadoImagem', { id: r.id }).then(function (x) { E.avImg = { id: r.id, src: 'data:' + x.tipo + ';base64,' + x.base64 }; render(); }).catch(function (e) { b.disabled = false; b.textContent = e.message; }); };
+}
 /* depois do horário de fim de expediente (Diretoria → CRM), abre a lista dos clientes sem próxima atividade uma vez por dia */
 function avisoFimDia(r) {
   var l = r.semAgendaHoje || [], hr = r.avisoFimExpediente || '', d = new Date(), p2 = function (x) { return (x < 10 ? '0' : '') + x; };
