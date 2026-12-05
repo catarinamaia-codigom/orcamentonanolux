@@ -654,6 +654,9 @@ function nxRotear(req) {
   if (a === 'crmLeadsConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxLeadsSalvarCfg(u, req); }); }
   if (a === 'crmLeadsGatilho') { nxExigirDiretor(u); return nxLeadsInstalarGatilho(); }
   if (a === 'crmCriarNegocios') { nxExigirDiretor(u); return nxComTrava(function () { return nxCrmCriarNegocios(u); }); }
+  if (a === 'supaStatus') { nxExigirDiretor(u); return nxSupaStatus(); }
+  if (a === 'supaSalvarChave') { nxExigirDiretor(u); return nxSupaSalvarChave(req); }
+  if (a === 'supaCopiar') { nxExigirDiretor(u); return nxComTrava(function () { return nxSupaCopiar(u); }); }
   if (a === 'importarClientes') { nxExigirDiretor(u); return nxComTrava(function () { return nxImportarClientes(u); }); }
   if (a === 'salvarConfig') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarConfig(req.config); }); }
   if (a === 'salvarUsuario') { nxExigirDiretor(u); return nxComTrava(function () { return nxSalvarUsuario(req.usuario); }); }
@@ -3527,3 +3530,100 @@ function nxLeadsInstalarGatilho() {
   return { ok: true, gatilho: 'a cada 1 minuto' };
 }
 
+
+/* ===================== BANCO SUPABASE (migração, etapa 2) =====================
+   Copia clientes e CRM da planilha para o Supabase, só para conferir.
+   A planilha continua sendo a oficial: nada aqui muda o que o HUB mostra.
+   A chave secret fica só nas propriedades do script (SUPABASE_SECRET) e nunca volta para o site. */
+var NX_SUPA_URL = 'https://soamykpkalqnrpfwhrik.supabase.co';
+var NX_SUPA_TABELAS = [ /* aba da planilha → tabela do banco */
+  ['Usuarios', 'usuarios'], ['Clientes', 'clientes'], ['Negocios', 'negocios'], ['CrmEventos', 'crm_eventos'],
+  ['Toques', 'toques'], ['Atividades', 'atividades'], ['Condominios', 'condominios'], ['Orcamentos', 'orcamentos_cliente']
+];
+function nxSupaUrl() { return PropertiesService.getScriptProperties().getProperty('SUPABASE_URL') || NX_SUPA_URL; }
+function nxSupaChave() {
+  var k = PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET');
+  if (!k) throw new Error('Falta a chave secret do Supabase. Cole em Diretoria → Banco de dados.');
+  return k;
+}
+function nxSupaSalvarChave(req) {
+  var k = String(req.chave || '').trim();
+  if (!/^sb_secret_/.test(k)) throw new Error('Essa não parece a chave secret (ela começa com sb_secret_).');
+  var r = UrlFetchApp.fetch(nxSupaUrl() + '/rest/v1/usuarios?select=id&limit=1', { headers: { apikey: k }, muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('O Supabase recusou a chave (' + r.getResponseCode() + '): ' + r.getContentText().slice(0, 200));
+  PropertiesService.getScriptProperties().setProperty('SUPABASE_SECRET', k);
+  return nxSupaStatus();
+}
+function nxSupaPedir(metodo, caminho, corpo, extra) {
+  var h = { apikey: nxSupaChave() }, k;
+  for (k in (extra || {})) h[k] = extra[k];
+  var op = { method: metodo, headers: h, muteHttpExceptions: true };
+  if (corpo != null) { op.contentType = 'application/json'; op.payload = JSON.stringify(corpo); }
+  var r = UrlFetchApp.fetch(nxSupaUrl() + caminho, op), c = r.getResponseCode();
+  if (c >= 300) throw new Error('Supabase ' + c + ' em ' + caminho.split('?')[0] + ': ' + r.getContentText().slice(0, 300));
+  return r;
+}
+/* Tira do json o que não pode sair da planilha: PIN, senhas, tokens. */
+function nxSupaLimpo(o) {
+  var out = {}, k;
+  for (k in o) if (k !== '_linha' && !/^pin|^senha|hash$|token|segredo/i.test(k)) out[k] = o[k];
+  return out;
+}
+function nxSupaLinhas(aba) {
+  var agora = new Date().toISOString();
+  return nxLer(aba).filter(function (o) { return o && o.id; }).map(function (o) {
+    if (aba === 'Orcamentos') return { id: String(o.id), cliente_id: (o.dados && o.dados.clienteId) || o.clienteId || null, vendedor_id: o.vendedorId || null, excluido: !!o.excluido, copiado_em: agora };
+    return { id: String(o.id), dados: nxSupaLimpo(o), copiado_em: agora };
+  });
+}
+function nxSupaContar(tabela) {
+  var r = nxSupaPedir('get', '/rest/v1/' + tabela + '?select=id&limit=1', null, { Prefer: 'count=exact' });
+  var cr = r.getHeaders()['Content-Range'] || r.getHeaders()['content-range'] || '';
+  return +(String(cr).split('/')[1] || 0);
+}
+function nxSupaStatus() {
+  var temChave = !!PropertiesService.getScriptProperties().getProperty('SUPABASE_SECRET');
+  var cfg = nxSupaCfg(), tabelas = [];
+  if (temChave) NX_SUPA_TABELAS.forEach(function (t) {
+    var n = null; try { n = nxSupaContar(t[1]); } catch (e) {}
+    tabelas.push({ aba: t[0], tabela: t[1], planilha: nxLer(t[0]).filter(function (o) { return o && o.id; }).length, banco: n });
+  });
+  return { ok: true, url: nxSupaUrl(), temChave: temChave, ultimaCopia: cfg.ultimaCopia || '', tabelas: tabelas };
+}
+function nxSupaCfg() { var p = PropertiesService.getScriptProperties().getProperty('NX_SUPA_CFG'); try { return p ? JSON.parse(p) : {}; } catch (e) { return {}; } }
+/* Cada usuário ativo do HUB ganha um login no Supabase (e-mail interno, senha aleatória).
+   Na etapa 3 o Apps Script entrega a sessão ao site depois do login normal do HUB. */
+function nxSupaLogins() {
+  var r = nxSupaPedir('get', '/rest/v1/usuarios?select=id,auth_id,ativo&auth_id=is.null&ativo=is.true');
+  var faltam = JSON.parse(r.getContentText()), criados = 0;
+  faltam.forEach(function (x) {
+    var email = 'u-' + String(x.id).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '@hub.sommar.eco.br', aid = '';
+    var senha = Utilities.getUuid() + Utilities.getUuid();
+    var c = UrlFetchApp.fetch(nxSupaUrl() + '/auth/v1/admin/users', { method: 'post', contentType: 'application/json', headers: { apikey: nxSupaChave() }, muteHttpExceptions: true,
+      payload: JSON.stringify({ email: email, password: senha, email_confirm: true, app_metadata: { hub_id: x.id } }) });
+    if (c.getResponseCode() < 300) aid = JSON.parse(c.getContentText()).id;
+    else { /* já existia: procura pelo e-mail */
+      for (var pg = 1; pg <= 10 && !aid; pg++) {
+        var l = JSON.parse(nxSupaPedir('get', '/auth/v1/admin/users?per_page=100&page=' + pg).getContentText()).users || [];
+        l.forEach(function (au) { if (au.email === email) aid = au.id; });
+        if (l.length < 100) break;
+      }
+    }
+    if (aid) { nxSupaPedir('patch', '/rest/v1/usuarios?id=eq.' + encodeURIComponent(x.id), { auth_id: aid }, { Prefer: 'return=minimal' }); criados++; }
+  });
+  return criados;
+}
+function nxSupaCopiar(u) {
+  var ini = Date.now(), res = [];
+  NX_SUPA_TABELAS.forEach(function (t) {
+    var linhas = nxSupaLinhas(t[0]);
+    for (var i = 0; i < linhas.length; i += 500)
+      nxSupaPedir('post', '/rest/v1/' + t[1] + '?on_conflict=id', linhas.slice(i, i + 500), { Prefer: 'resolution=merge-duplicates,return=minimal' });
+    res.push({ aba: t[0], tabela: t[1], copiadas: linhas.length });
+  });
+  var logins = nxSupaLogins();
+  var cfg = nxSupaCfg(); cfg.ultimaCopia = new Date().toISOString(); cfg.por = u.nome;
+  PropertiesService.getScriptProperties().setProperty('NX_SUPA_CFG', JSON.stringify(cfg));
+  var st = nxSupaStatus(); st.copiadas = res; st.logins = logins; st.segundos = Math.round((Date.now() - ini) / 1000);
+  return st;
+}
