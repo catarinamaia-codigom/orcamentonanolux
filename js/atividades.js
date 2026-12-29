@@ -5,12 +5,14 @@ var NX = window.NX, S = NX.S;
 var $ = NX.$, $$ = NX.$$, esc = NX.esc;
 
 var BSC = NX.BSC = {
-  financeiro: { nome: 'Financeiro', cor: '#2e7d43', d: 'Resultado, custos, caixa, margem.' },
-  vendas: { nome: 'Vendas', cor: '#078ead', d: 'Propostas, faturamento, clientes, metas comerciais.' },
-  atracao: { nome: 'Atração', cor: '#d98200', d: 'Marketing, conteúdo, leads, parceiros.' },
-  entrega: { nome: 'Entrega', cor: '#5b4fe0', d: 'Aplicação, logística, qualidade, pós-venda.' },
-  lideranca: { nome: 'Liderança', cor: '#c2417d', d: 'Pessoas, treinamento, processos, cultura.' }
+  financeiro: { nome: 'Financeiro', cor: '#1c8243', d: 'Resultado, custos, caixa, margem.' },
+  vendas: { nome: 'Vendas', cor: '#2360d2', d: 'Propostas, faturamento, clientes, metas comerciais.' },
+  atracao: { nome: 'Atração', cor: '#6e47cc', d: 'Marketing, conteúdo, leads, parceiros.' },
+  entrega: { nome: 'Entrega', cor: '#c8102e', d: 'Aplicação, logística, qualidade, pós-venda.' },
+  lideranca: { nome: 'Liderança', cor: '#f6c122', texto: '#7a5600', d: 'Pessoas, treinamento, processos, cultura.' }
 };
+/* cor da área; no amarelo, o texto usa um tom mais escuro para dar leitura */
+function corBsc(k) { var b = BSC[k] || {}; return '--c:' + (b.cor || '#888') + (b.texto ? ';--ct:' + b.texto : ''); }
 var ORD = ['financeiro', 'vendas', 'atracao', 'entrega', 'lideranca'];
 var PRI = { baixa: 'Baixa', normal: 'Normal', alta: 'Alta', urgente: 'Urgente' };
 var STA = { aberta: ['Aberta', 'alerta'], andamento: ['Em andamento', 'valido'], devolvida: ['Devolvida', 'faturado'], concluida: ['Concluída', 'ok'] };
@@ -26,7 +28,7 @@ NX.atividadeNova = function (a) {
   var visto = (a.vistoPor || {})[me];
   return !visto || visto < a.atualizadoEm;
 };
-function tagBsc(k) { var b = BSC[k] || {}; return '<span class="bsc-tag" style="--c:' + (b.cor || '#888') + '">' + esc(b.nome || k) + '</span>'; }
+function tagBsc(k) { var b = BSC[k] || {}; return '<span class="bsc-tag" style="' + corBsc(k) + '">' + esc(b.nome || k) + '</span>'; }
 function tagSt(a) { var s = STA[a.status] || [a.status, 'valido']; return '<span class="tag ' + s[1] + '">' + s[0] + '</span>'; }
 function prazoTxt(a) { if (!a.prazo) return ''; var d = NX.dias(NX.hoje(), a.prazo); return '<span class="at-prazo' + (atrasada(a) ? ' late' : d != null && d <= 2 && a.status !== 'concluida' ? ' soon' : '') + '">' + (atrasada(a) ? 'atrasada · ' : '') + NX.dataBR(a.prazo) + '</span>'; }
 function equipe() { return S.equipe && S.equipe.length ? S.equipe : (S.users || []).map(function (u) { return { id: u.id, nome: u.nome, papel: u.papel }; }); }
@@ -48,7 +50,7 @@ NX.paginas.atividades = function (view) {
   var base = porAba(F.aba), mes = NX.hoje().slice(0, 7);
   var resumo = ORD.map(function (k) {
     var l = base.filter(function (a) { return a.bsc === k; }), ab = l.filter(function (a) { return a.status !== 'concluida'; }).length, at = l.filter(atrasada).length, co = l.filter(function (a) { return a.status === 'concluida' && String(a.concluidaEm).slice(0, 7) === mes; }).length;
-    return '<button type="button" class="bsc-tile' + (F.bsc === k ? ' on' : '') + '" data-bsc="' + k + '" style="--c:' + BSC[k].cor + '"><span class="n">' + esc(BSC[k].nome) + '</span><b>' + ab + '</b><small>aberta' + (ab === 1 ? '' : 's') + (at ? ' · <em>' + at + ' atrasada' + (at === 1 ? '' : 's') + '</em>' : '') + '</small><small>' + co + ' concluída' + (co === 1 ? '' : 's') + ' no mês</small></button>';
+    return '<button type="button" class="bsc-tile' + (F.bsc === k ? ' on' : '') + '" data-bsc="' + k + '" style="' + corBsc(k) + '"><span class="n">' + esc(BSC[k].nome) + '</span><b>' + ab + '</b><small>aberta' + (ab === 1 ? '' : 's') + (at ? ' · <em>' + at + ' atrasada' + (at === 1 ? '' : 's') + '</em>' : '') + '</small><small>' + co + ' concluída' + (co === 1 ? '' : 's') + ' no mês</small></button>';
   }).join('');
   var abas = [['minhas', 'Para mim'], ['pedi', 'Que pedi'], ['mencionado', 'Onde fui mencionado']].concat(dir ? [['todas', 'Todas da equipe']] : []);
   view.innerHTML = '<div class="page"><div class="page-head"><div><h1>Threads</h1><div class="sub">Atividades e BSC (Financeiro, Vendas, Atração, Entrega e Liderança), mensagens da Diretoria e avisos automáticos.</div></div>' +
@@ -60,7 +62,7 @@ NX.paginas.atividades = function (view) {
       (F.bsc ? '<button type="button" class="chip on" data-bsc="">' + esc(BSC[F.bsc].nome) + ' ✕</button>' : '') + '</div>' +
     '<div class="at-board">' + (F.bsc ? [F.bsc] : ORD).map(function (k) {
       var l = lista.filter(function (a) { return a.bsc === k; });
-      return '<section class="at-col" style="--c:' + BSC[k].cor + '"><h3>' + esc(BSC[k].nome) + ' <span>' + l.length + '</span></h3>' + (l.length ? l.map(cartao).join('') : '<p class="muted at-vazio">Nada aqui.</p>') + '</section>';
+      return '<section class="at-col" style="' + corBsc(k) + '"><h3>' + esc(BSC[k].nome) + ' <span>' + l.length + '</span></h3>' + (l.length ? l.map(cartao).join('') : '<p class="muted at-vazio">Nada aqui.</p>') + '</section>';
     }).join('') + '</div></div>';
   $('#atNova').onclick = function () { NX.formAtividade(); };
   $('#atSol').onclick = function () { NX.solicitacoes(); };
@@ -86,7 +88,7 @@ NX.formAtividade = function (a) {
     '<div class="modal-b"><div class="grid">' +
       '<label class="f full">O que precisa ser feito? <span style="color:var(--danger)">*</span><input type="text" id="afTit" maxlength="160" value="' + esc(a.titulo || '') + '" placeholder="Ex.: Folder do kit aplicador para a feira"></label>' +
       '<label class="f full">Detalhes<textarea id="afDesc" rows="4" placeholder="Contexto, o que se espera, links…">' + esc(a.descricao || '') + '</textarea></label>' +
-      '<div class="f full"><span>Perspectiva do BSC <span style="color:var(--danger)">*</span></span><div class="bsc-pick" id="afBsc">' + ORD.map(function (k) { return '<label class="bsc-opt" style="--c:' + BSC[k].cor + '"><input type="radio" name="afBsc" value="' + k + '"' + (a.bsc === k ? ' checked' : '') + '><b>' + BSC[k].nome + '</b><small>' + esc(BSC[k].d) + '</small></label>'; }).join('') + '</div></div>' +
+      '<div class="f full"><span>Perspectiva do BSC <span style="color:var(--danger)">*</span></span><div class="bsc-pick" id="afBsc">' + ORD.map(function (k) { return '<label class="bsc-opt" style="' + corBsc(k) + '"><input type="radio" name="afBsc" value="' + k + '"' + (a.bsc === k ? ' checked' : '') + '><b>' + BSC[k].nome + '</b><small>' + esc(BSC[k].d) + '</small></label>'; }).join('') + '</div></div>' +
       '<label class="f">Responsável <span style="color:var(--danger)">*</span><select id="afResp"><option value="">Escolha…</option>' + resp.map(function (u) { return '<option value="' + esc(u.id) + '"' + (a.responsavelId === u.id ? ' selected' : '') + '>' + esc(u.nome) + (u.papel === 'diretor' ? ' (gestor)' : '') + '</option>'; }).join('') + '</select></label>' +
       '<label class="f">Prazo<input type="date" id="afPrazo" value="' + esc(a.prazo || '') + '"></label>' +
       '<label class="f">Prioridade<select id="afPri">' + Object.keys(PRI).map(function (k) { return '<option value="' + k + '"' + ((a.prioridade || 'normal') === k ? ' selected' : '') + '>' + PRI[k] + '</option>'; }).join('') + '</select></label>' +
